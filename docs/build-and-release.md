@@ -98,8 +98,9 @@ The instrumented job installs Android platform 37.2, Build Tools 37.0.0, NDK
 30.0.16248370, and CMake 4.1.2, assembles both flavors with ABI splits disabled for test
 installation, checks the API 29 floor and `libanonero.so`, then runs connected tests.
 
-The hosted `ubuntu-24.04` runner does not expose `/dev/kvm`; the x86_64 emulator runs with
-`-accel off` and can take 10-16 minutes to boot. Run `43108046671` lost `system_server`
+The instrumented job uses `ubuntu-latest` and checks whether the runner
+exposes `/dev/kvm`. Without usable KVM, the x86_64 emulator uses software
+emulation. Past software-emulated runs took 10-16 minutes to boot. Run `43108046671` lost `system_server`
 during install, `43122308945` caught a SIGABRT while Gradle dexed the test APKs, and
 `43521054641` lost the `input`/`overlay` services immediately after a 630 s boot, before
 the test script. Run `43528256395` then passed both flavors after a 919 s boot. The

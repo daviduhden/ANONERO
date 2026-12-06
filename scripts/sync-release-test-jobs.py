@@ -82,7 +82,7 @@ def aggregate_job(names: list[str]) -> str:
     needs: [authorize, @NEEDS@]
     # Run the aggregate even if a required job failed or was skipped; reject it below.
     if: ${{ always() && needs.authorize.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     outputs:

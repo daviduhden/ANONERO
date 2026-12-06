@@ -71,6 +71,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 3. **Check permissions, triggers, and the owner gate.** Only `workflow_dispatch` may remain; no callable entry point is allowed. Every job must need `authorize`; keep
    `contents: read` as the default. Never expose signing or publishing environments to an untrusted ref.
 4. **Pin actions.** Use a full SHA and update the comment to the release version.
+   For a setup action shared by Tests and Release, update both workflows and
+   run `python3 scripts/sync-release-test-jobs.py --check`. Use `ubuntu-latest`
+   for hosted Linux jobs, including the generated aggregate. Preserve the Java
+   versions selected by each job and the cache policy of each workflow.
 5. **Preserve fail-closed checks.** New steps should `exit 1` on a failed invariant,
    not warn.
 6. **Check artifact paths.** Native layout is `external-libs/<abi>/` plus the

@@ -23,7 +23,7 @@ the default branch testing its dispatched revision may write. setup-gradle
 still validates wrapper integrity. The release generator strips the Tests
 cache inputs and checks that Gradle caching stays disabled. No change to the
 artifact repositories, pinned dependencies, retry count or device timeouts is
-required. See the pinned [save implementation](https://github.com/actions/setup-java/blob/77dd5b2ce225ea11469928ac317850245a74ae78/src/cleanup-java.ts).
+required. See the pinned [save implementation](https://github.com/actions/setup-java/blob/d1374f8ac74474200d16ef8ecee22c7ae7a51880/src/cleanup-java.ts).
 
 The release synchronization regression checks removal of cache inputs and
 rejects an unexpected cache policy. A future authorized Tests run must resolve

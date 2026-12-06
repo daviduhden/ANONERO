@@ -59,7 +59,7 @@ jobs:
     # This job is the single gate; every other job needs it, so a non-owner run has no
     # executable jobs. Repository settings must still protect workflow files and secrets.
     if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -83,7 +83,7 @@ jobs:
   unit:
     name: JVM unit tests
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -104,7 +104,7 @@ jobs:
           }
 
       - name: Set up Java 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -161,7 +161,7 @@ jobs:
     name: Android Lint
     needs: [authorize, unit]
     if: ${{ !cancelled() && needs.authorize.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
@@ -182,7 +182,7 @@ jobs:
           }
 
       - name: Set up Java 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -233,7 +233,7 @@ jobs:
   jni-contract:
     name: JNI symbol contract
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -271,7 +271,7 @@ jobs:
   i18n:
     name: Localization resources
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -289,7 +289,7 @@ jobs:
   native-language-policy:
     name: Kotlin and C++ architecture policy
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
@@ -312,7 +312,7 @@ jobs:
   native:
     name: Build native Monero/JNI archives
     needs: authorize
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
       contents: read
@@ -407,7 +407,7 @@ jobs:
   assemble:
     name: Assemble debug APKs and link JNI
     needs: [authorize, native]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
@@ -429,7 +429,7 @@ jobs:
           }
 
       - name: Set up Java 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
@@ -524,7 +524,7 @@ jobs:
     name: Instrumented tests (API ${{ matrix.api-level }})
     needs: [authorize, native, assemble]
     if: ${{ inputs.run_instrumented }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: read
@@ -558,7 +558,7 @@ jobs:
           }
 
       - name: Set up Java 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
