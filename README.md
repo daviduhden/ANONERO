@@ -44,6 +44,8 @@ correlation, or user behavior can still deanonymize activity. See
 | [`docs/development-iteration-modernization.md`](docs/development-iteration-modernization.md) | Recent changes and pending CI and device checks |
 | [`docs/architecture/repository-state.md`](docs/architecture/repository-state.md) | Audited state, evidence, decisions, blockers |
 | [`docs/architecture/dependencies.md`](docs/architecture/dependencies.md) | Dependency inventory and update record |
+| [`docs/github-security.md`](docs/github-security.md) | GitHub security integration state, local configuration, and administrative procedures |
+| [`.github/SECURITY.md`](.github/SECURITY.md) | Security policy, private vulnerability reporting, and coordinated disclosure |
 | [`PROGRESS.md`](PROGRESS.md), [`ROADMAP.md`](ROADMAP.md), [`TODO.md`](TODO.md) | Current progress, priorities, and actionable work |
 
 Agent-specific instructions live in [`AGENTS.md`](AGENTS.md) and `.agents/skills/`.
@@ -53,6 +55,17 @@ Agent-specific instructions live in [`AGENTS.md`](AGENTS.md) and `.agents/skills
 - Android 10 (API 29) or later.
 - Builds from this source cannot be installed or updated on Android 9 or earlier.
 - Supported ABIs: `arm64-v8a` and `armeabi-v7a`. There is no `x86_64` native target.
+
+## Security
+
+Report vulnerabilities privately through GitHub Private Vulnerability Reporting at
+<https://github.com/daviduhden/ANONERO/security/advisories/new>. Do not open a public
+issue for a security problem. See [`.github/SECURITY.md`](.github/SECURITY.md) for
+supported versions, scope, report contents, and coordinated disclosure. Never include
+seeds, passphrases, PINs, wallet files, keystores, or real addresses in a public report.
+
+GitHub security features and administrative steps are documented in
+[`docs/github-security.md`](docs/github-security.md).
 
 ## Download
 
@@ -204,6 +217,6 @@ and license notices apply to those portions.
 The current working tree adds retained ownership/retry for auxiliary wallets, atomic
 JNI output/history snapshots and four model constructor checks, coherent multi-recipient
 validation, guarded account/output actions and stale signature-result rejection. Legacy
-proxy setup now uses the common transport editor. Both workflows are dispatch-only;
-release embeds the synchronized required suite. See
+proxy setup now uses the common transport editor. All repository workflows are
+dispatch-only and owner-gated; release embeds the synchronized required suite. See
 [iteration report](docs/development-iteration-2026-11.md) for evidence and limitations.

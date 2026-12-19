@@ -20,6 +20,8 @@ replace them.
 | [`docs/development.md`](development.md) | Contributors | Repository layout, conventions, static checks, extension recipes |
 | [`docs/build-and-release.md`](build-and-release.md) | Build and release engineers | Gradle, native archives, CI, signing, releases |
 | [`docs/android-release-signing.md`](android-release-signing.md) | Release owners | Android signing custody, recovery and developer registration |
+| [`docs/github-security.md`](github-security.md) | Maintainers and security reviewers | GitHub security state, Dependabot/CodeQL/secret-scanning configuration, and administrative procedures |
+| [`.github/SECURITY.md`](../.github/SECURITY.md) | Users and security reporters | Supported versions, scope, private vulnerability reporting, coordinated disclosure |
 | [`docs/ci/README.md`](ci/README.md) | CI owners and maintainers | Historical failures, warnings, root causes, regression checks |
 | [`docs/development-iteration-approved-safety.md`](development-iteration-approved-safety.md) | Maintainers | Approved safety proposals, source changes and validation still required |
 | [`docs/architecture/repository-state.md`](architecture/repository-state.md) | Maintainers | Audited state, evidence, decisions, known gaps |

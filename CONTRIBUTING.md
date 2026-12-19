@@ -8,6 +8,26 @@ All changes must be appropriately tested and verified before submission, regardl
 
 Contributors are responsible for ensuring that their changes work as intended and do not introduce regressions.
 
+## Security reports
+
+Do not report security vulnerabilities in public issues, pull requests, discussions, or
+comments. Use GitHub Private Vulnerability Reporting at
+<https://github.com/daviduhden/ANONERO/security/advisories/new>. Private vulnerability
+reporting is enabled for this repository. See [`.github/SECURITY.md`](.github/SECURITY.md)
+for supported versions, scope, report contents, coordinated disclosure, and the
+dependency policy.
+
+Never include recovery seeds, passphrases, PINs, wallet files, keystores, API tokens, or
+real addresses in a report, issue, commit, test fixture, log, or CI artifact. Revoke any
+exposed credential with its issuer before discussing the affected location.
+
+## Secrets and credentials
+
+Do not commit keystores, signing properties, `.env` files, private keys, tokens, or
+credentials. Use GitHub Actions secrets and variables only in the matching protected
+environment, keep `.gitignore` and `.dockerignore` exclusions intact, and redact node or
+proxy credentials from logs and reports.
+
 ## Design expectations
 
 ANONERO is an anonymity-focused Monero wallet. Privacy and security are required pillars.
