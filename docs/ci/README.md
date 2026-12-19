@@ -7,8 +7,10 @@ validation.
 ## Scope and evidence
 
 - Repository: `daviduhden/ANONERO`, default branch `main`.
-- Workflows: `Tests`, `Build and publish APKs` and `Agent Knowledge Validation`. All are
-  manual-only and owner-gated.
+- Workflows: `Tests`, `Build and publish APKs`, `Dependency Review`, and `Agent Knowledge
+  Validation`. All are manual-only and owner-gated. GitHub-managed CodeQL default setup
+  and automatic dependency submission are remote features, not repository workflow files.
+  See [GitHub security integration](../github-security.md).
 - Historical baselines (see Latest evidence below):
   - `43528256395` (`0cf9db0`) — all jobs pass, including instrumented; anon and nero each
     ran one smoke test with zero failures. Boot took 919 s; lint is 0/0, 62 JVM tests per

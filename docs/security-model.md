@@ -61,6 +61,16 @@ for another.
 | Backup file | Portability | Confidentiality if the passphrase is weak; integrity for v1 only |
 | CI/release chain | Artifact provenance | A compromised dependency, action, runner, or signing secret |
 
+GitHub repository security controls add a separate administrative boundary:
+Private Vulnerability Reporting and draft repository security advisories are the private
+disclosure path; Dependabot alerts/security updates and the dependency graph (including
+automatic Gradle submission) monitor Maven/Gradle and Actions references; secret scanning
+and push protection guard pushes; and the GitHub-managed CodeQL default setup scans
+Actions, C/C++, and Python while Java/Kotlin coverage awaits owner action. Repository
+workflows remain manual-dispatch-only and owner-gated. GitHub-managed scanning and
+Dependabot run remotely, so local static checks cannot prove their state or findings.
+See [`docs/github-security.md`](github-security.md).
+
 ## 3. Threat model
 
 ### Adversaries and observations

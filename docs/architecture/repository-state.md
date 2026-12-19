@@ -203,7 +203,7 @@ decoy success waits for closure; NERO/DECOY export is refused before MAIN scratc
 Native snapshots fail atomically and four model constructors have static ABI guards.
 Payment validation uses checked input snapshots; account/output errors are visible and
 signature results are tied to input/session. Onboarding uses the common transport editor;
-transport persistence/VPN state is hardened. Both workflows are dispatch-only, with a
+transport persistence/VPN state is hardened. Repository workflows are dispatch-only, with a
 synchronized embedded release suite. See [report](../development-iteration-2026-11.md).
 Existing run 43633496677 passed source compilation, native/JVM/lint/assemble gates on
 committed a2c9cfb, but instrumentation failed before test execution. It does not validate
@@ -219,6 +219,20 @@ The current source includes SOCKS5 negotiation before external proxy readiness,
 wallet-chain-aware node selection, and stale LWS startup/reapply guards. The native
 adapter rejects unreadable message input and contains exceptions during transaction
 input conversion. See [iteration and evidence](../development-iteration-modernization.md).
+
+## GitHub security integration (2026-12-19)
+
+The repository now has a local security policy, issue-template contact link, Dependabot
+version-update configuration for Gradle and GitHub Actions, and a manual owner-gated
+Dependency Review workflow. Remote inspection found Private Vulnerability Reporting,
+Dependabot alerts/security updates, dependency graph/automatic submission, secret
+scanning, push protection, and CodeQL default setup (`actions`, `c-cpp`, `python`)
+enabled; eight transitive Gradle-tooling Dependabot alerts and thirteen CodeQL actions
+cache-poisoning alerts were open. The Tests workflow no longer accepts a revision
+redirect input, and cache-capable jobs check out only `${{ github.sha }}`; the CodeQL
+findings remain open until merge and rescan. No remote setting, ruleset, or branch
+protection was changed. See [`docs/github-security.md`](../github-security.md) for
+evidence, decisions, and pending administrative actions.
 
 ### Evidence after the bf1cf25 build
 

@@ -77,10 +77,18 @@ test passed on `42874760135` but is not stable on the KVM-less hosted runner.
 
 ## 4. GitHub Actions: test pipeline
 
-Both workflows accept only `workflow_dispatch`. The release workflow embeds the same
+All repository workflows accept only `workflow_dispatch`. The release workflow embeds the same
 required test jobs in its own execution; it does not call or dispatch another workflow. There are no `push`, `pull_request`, or tag triggers. Every other job depends on
 an `authorize` job that requires the repository owner as both `github.actor` and
 `github.triggering_actor`.
+
+The Tests workflow checks out only the dispatched commit (`github.sha`). It has no
+revision-redirect input, so a dispatch cannot run cache-capable jobs against another
+revision. The separate Dependency Review workflow is also owner-gated and manual-only;
+it compares dependency snapshots between owner-supplied base and head refs with
+vulnerability checks enabled, no license policy, and no pull-request write permission.
+See [`docs/github-security.md`](github-security.md) for the GitHub security configuration
+and administrative procedures.
 
 | Job | Purpose |
 | --- | --- |
@@ -114,13 +122,21 @@ relax the test gate to make the job green.
 Manual test run, from the GitHub Actions UI or CLI:
 
 ```sh
-gh workflow run test.yml \
-  -f ref=main \
+gh workflow run test.yml --ref main \
   -f run_instrumented=true
 ```
 
-`ref` is optional. Every job that invokes Gradle verifies that
-`gradle/wrapper/gradle-wrapper.jar` is present before invoking Gradle.
+Select the branch or tag to test with `--ref`; the workflow executes that dispatched
+commit and accepts no separate checkout ref input. Every job that invokes Gradle verifies
+that `gradle/wrapper/gradle-wrapper.jar` is present before invoking Gradle.
+
+Manual dependency review for proposed changes:
+
+```sh
+gh workflow run dependency-review.yml --ref main \
+  -f base=main \
+  -f head=refs/pull/123/head
+```
 
 ## 5. GitHub Actions: release pipeline
 

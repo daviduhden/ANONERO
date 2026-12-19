@@ -16,7 +16,8 @@ there are part of the project contract.
 | `app/src/androidTest/` | Instrumented tests (CI only) |
 | `external-libs/` | Pinned Monero and native dependency build |
 | `scripts/` | Static JNI and localization checks |
-| `.github/workflows/` | Test and release pipelines |
+| `.github/workflows/` | Test, release, dependency-review, and agent-knowledge workflows |
+| `.github/` | Security policy, issue configuration, Dependabot configuration, and workflows |
 | `docs/` | Architecture, security, features, build, state, and dependency documentation |
 | `.agents/` | Agent skills and index |
 
@@ -225,8 +226,9 @@ CI jobs (manual dispatch only; every job other than `authorize` needs the owner 
 
 Use `python3 scripts/check-kotlin-cancellation.py` for cancellation imports and
 `python3 scripts/sync-release-test-jobs.py --check` for dispatch-only shared jobs.
-After editing test jobs, `--write` regenerates only release's marked suite. Both workflows
-use manual dispatch exclusively. Python regression tests under scripts/tests, JVM tests
+After editing test jobs, `--write` regenerates only release's marked suite. `test.yml`
+and `release.yml` use manual dispatch exclusively; `dependency-review.yml` and
+`agent-knowledge-validation.yml` are also dispatch-only and owner-gated. Python regression tests under scripts/tests, JVM tests
 and Android tests are prepared/executed only in authorized CI. New strings*.xml feature
 catalogs are discovered in every supported locale. Follow the ownership/UI contracts in
 [iteration report](development-iteration-2026-11.md); do not infer runtime correctness.

@@ -17,8 +17,8 @@ Sources used:
 - Official project download/checksum files (OpenSSL, Unbound, CMake, Boost, zlib).
 - OSV API for the Maven artifacts listed below.
 
-Inventory size: 57 components or pins — 34 Android/Kotlin/SDK entries, 16 native or
-container entries, and 7 GitHub Actions. Transitive dependencies are not fully
+Inventory size: 58 components or pins — 34 Android/Kotlin/SDK entries, 16 native or
+container entries, and 8 GitHub Actions. Transitive dependencies are not fully
 enumerated; `kotlinx.coroutines` was promoted to a direct declaration.
 
 ## 1. Android, Kotlin, Gradle, and Jetpack
@@ -108,8 +108,11 @@ current release tag commit.
 | gradle/actions | v6.4.1 | `8da46b539cd8fe6ab27ca75128919a18d757604c` | Already latest |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Already latest |
 | `ReactiveCircus/android-emulator-runner` | v2.9.0 → **v2.38.0** | `a421e43855164a8197daf9d8d40fe71c6996bb0d` | Updated |
+| `actions/dependency-review-action` | **v5.0.1** | `bbc44d14a204704ccc493733616cd1e93a0321ec` | Added for the manual Dependency Review workflow |
 
-`v2.38.0` is the release that adds Build Tools 37.0.0 support.
+`v2.38.0` is the release that adds Build Tools 37.0.0 support. The dependency-review
+action is used only by the owner-gated manual workflow; its license policy is disabled
+because the project has not defined one.
 
 ## 4. Code and configuration changes
 
@@ -130,6 +133,25 @@ current release tag commit.
 No application source API changes were required by these updates. The AGP 9.5 and
 Gradle 9.9 APIs used by the project are the same APIs already used under AGP 9.3 and
 Gradle 9.7.
+
+### GitHub security automation (2026-12-19)
+
+- `.github/dependabot.yml` enables weekly version updates for Gradle (`/`) and GitHub
+  Actions (`/`), grouping minor/patch updates and leaving major updates separate.
+- Dependabot alerts, Dependabot security updates, the dependency graph, automatic
+  dependency submission, secret scanning, push protection, Private Vulnerability
+  Reporting, and CodeQL default setup (`actions`, `c-cpp`, `python`) are enabled
+  remotely and were inspected read-only on 2026-12-19.
+- The eight Dependabot alerts observed at baseline are transitive dependencies of the
+  Android/Gradle tooling classpath reported under `settings.gradle.kts` (Guava, Bouncy
+  Castle, `jose4j`, `jdom2`, `commons-lang3`, and `httpclient`). Gradle security updates
+  cannot automatically patch transitive entries submitted through the dependency
+  submission API; review the parent tooling dependency instead of dismissing alerts.
+- Native dependencies remain manual pins: Dependabot `docker` cannot resolve the
+  `FROM ${BASE}` digest indirection in `external-libs/Containerfile`, and the Monero
+  submodule is tied to the patch series and native build validation.
+- See [`docs/github-security.md`](../github-security.md) for current remote state,
+  administrative commands, SBOM export, and the attestation/Scorecard decisions.
 
 ## 4.1 Static analysis tooling (not build dependencies)
 
