@@ -30,14 +30,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 START = "  # BEGIN GENERATED TEST JOBS\n"
 END = "  # END GENERATED TEST JOBS\n"
-SOURCE_REF = "${{ needs.authorize.outputs.commit }}"
+SOURCE_REF = "${{ github.sha }}"
 RELEASE_REF = "${{ github.sha }}"
 
 
 TEST_JAVA_CACHE = """          cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.authorize.outputs.commit != github.sha }}
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 """
 
 
@@ -136,7 +136,7 @@ def generated_block(source: str) -> str:
         )
         or jobs.count("          cache-disabled: true\n")
         != jobs.count("uses: gradle/actions/setup-gradle@")
-        or SOURCE_REF in jobs
+        or (SOURCE_REF != RELEASE_REF and SOURCE_REF in jobs)
         or "uses: actions/cache@" in jobs
     ):
         raise ValueError("Unsupported shared job cache/ref format")

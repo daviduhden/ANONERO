@@ -292,7 +292,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if find . -name '*.java' -not -path './.git/*' -not -path './external-libs/*' -print -quit | grep -q .; then
+          if [[ -n "$(find . -name '*.java' -not -path './.git/*' -not -path './external-libs/*' -print -quit)" ]]; then
             echo "::error::Project-owned Java conflicts with the Kotlin/C++ architecture policy."
             exit 1
           fi
@@ -857,7 +857,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if find . -name '*.java' -not -path './external-libs/*' -not -path './.git/*' -print -quit | grep -q .; then
+          if [[ -n "$(find . -name '*.java' -not -path './external-libs/*' -not -path './.git/*' -print -quit)" ]]; then
             echo "::error::Project-owned Java conflicts with the Kotlin/C++ architecture policy."
             exit 1
           fi
@@ -1005,7 +1005,7 @@ jobs:
               elif (( ${#abis[@]} > 1 )); then
                 abi="universal"
                 for need in arm64-v8a armeabi-v7a; do
-                  printf '%s\n' "${abis[@]}" | grep -qx "$need" || {
+                  grep -qx "$need" < <(printf '%s\n' "${abis[@]}") || {
                     echo "::error::universal APK $apk is missing $need"
                     exit 1
                   }
@@ -1060,7 +1060,7 @@ jobs:
                 echo "::error::$apk minSdk is '$package_min_sdk', expected '$ANDROID_MIN_SDK' (Android 10)"
                 exit 1
               }
-              if printf '%s\n' "$badging" | grep -q 'application-debuggable'; then
+              if grep -q 'application-debuggable' <<< "$badging"; then
                 echo "::error::$apk is debuggable"
                 exit 1
               fi
@@ -1076,7 +1076,7 @@ jobs:
             done
 
             for need in arm64-v8a armeabi-v7a universal; do
-              printf '%s\n' "${seen[@]}" | grep -qx "$need" || {
+              grep -qx "$need" < <(printf '%s\n' "${seen[@]}") || {
                 echo "::error::$flavor did not produce $need"
                 exit 1
               }

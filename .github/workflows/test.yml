@@ -25,18 +25,13 @@ on:
         required: false
         type: boolean
         default: true
-      ref:
-        description: Git ref (tag, branch, or SHA) to check out
-        required: false
-        type: string
-        default: ""
 
 # Tests never need write access or production secrets.
 permissions:
   contents: read
 
 concurrency:
-  group: anonero-tests-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  group: anonero-tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -50,7 +45,9 @@ env:
   ANDROID_CMAKE: '4.1.2'
 
 # Release embeds the jobs from unit onward via scripts/sync-release-test-jobs.py.
-# Each workflow owns its authorization job and dispatch inputs.
+# Each workflow owns its authorization job and dispatch inputs. Every test job checks
+# out the dispatched commit directly; no input can redirect a cache-capable job to
+# another revision.
 jobs:
   authorize:
     name: Owner authorization
@@ -61,24 +58,12 @@ jobs:
     if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      commit: ${{ steps.revision.outputs.commit }}
+    permissions: {}
     steps:
       - name: Confirm repository owner
         shell: bash
         run: |
           echo "Owner authorization passed"
-
-      - name: Resolve requested revision once for all test jobs
-        id: revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.ref || github.sha }}
-          sparse-checkout: README.md
-          sparse-checkout-cone-mode: false
 
   unit:
     name: JVM unit tests
@@ -92,7 +77,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Verify Gradle wrapper
         shell: bash
@@ -111,7 +96,7 @@ jobs:
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.authorize.outputs.commit != github.sha }}
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -170,7 +155,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Verify Gradle wrapper
         shell: bash
@@ -189,7 +174,7 @@ jobs:
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.authorize.outputs.commit != github.sha }}
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -242,7 +227,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Compare Kotlin external declarations and JNI exports
         shell: bash
@@ -280,7 +265,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Check resource parity and hardcoded UI text
         shell: bash
@@ -298,13 +283,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Reject project-owned Java sources
         shell: bash
         run: |
           set -euo pipefail
-          if find . -name '*.java' -not -path './.git/*' -not -path './external-libs/*' -print -quit | grep -q .; then
+          if [[ -n "$(find . -name '*.java' -not -path './.git/*' -not -path './external-libs/*' -print -quit)" ]]; then
             echo "::error::Project-owned Java conflicts with the Kotlin/C++ architecture policy."
             exit 1
           fi
@@ -347,7 +332,7 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Verify pinned native inputs
         shell: bash
@@ -417,7 +402,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Verify Gradle wrapper
         shell: bash
@@ -436,7 +421,7 @@ jobs:
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.authorize.outputs.commit != github.sha }}
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -546,7 +531,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ needs.authorize.outputs.commit }}
+          ref: ${{ github.sha }}
 
       - name: Verify Gradle wrapper
         shell: bash
@@ -565,7 +550,7 @@ jobs:
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.authorize.outputs.commit != github.sha }}
+          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Free runner disk
         shell: bash
