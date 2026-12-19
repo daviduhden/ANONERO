@@ -1,14 +1,20 @@
 ---
 name: github-actions
-description: "Use when creating, auditing, or modifying ANONERO GitHub Actions workflows, test and build gates, native artifact handling, APK signing, checksum verification, or release publishing. Covers least privilege, pinned actions, and fail-closed release checks."
+description: "Use when creating, auditing, or modifying ANONERO GitHub Actions workflows, test and build gates, native artifact handling, APK signing, checksum verification, release publishing, Dependabot, CodeQL, secret scanning, issue templates, or repository security settings. Covers least privilege, pinned actions, and fail-closed release checks."
 ---
 
 # GitHub Actions and release pipeline
 
 ## When to use
 
-- Editing `.github/workflows/test.yml`, `release.yml` or `agent-knowledge-validation.yml`.
+- Editing `.github/workflows/test.yml`, `release.yml`, `dependency-review.yml`, or
+  `agent-knowledge-validation.yml`.
 - Adding/removing a job, cache, artifact, permission, trigger, secret, or action.
+- Editing `.github/SECURITY.md`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/`, or
+  `docs/github-security.md`.
+- Reviewing or recommending GitHub security settings (Private Vulnerability Reporting,
+  Dependabot, dependency graph, CodeQL, secret scanning, Actions permissions, rulesets,
+  branch protection, SBOM, attestations).
 - Auditing build/test/signing/release behavior.
 - Diagnosing a CI gate without running it locally.
 
@@ -17,8 +23,13 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - `AGENTS.md`
 - `.github/workflows/AGENTS.md`
 - `docs/architecture/dependencies.md`
+- `docs/github-security.md`
+- `.github/SECURITY.md`
+- `.github/dependabot.yml`
+- `.github/ISSUE_TEMPLATE/config.yml`
 - `.github/workflows/test.yml`
 - `.github/workflows/release.yml`
+- `.github/workflows/dependency-review.yml`
 - `scripts/check-jni-contract.py`
 - `scripts/check-i18n.py`
 - `external-libs/Makefile`
@@ -29,6 +40,28 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - All workflows use only `workflow_dispatch`; callable and automatic triggers are
   forbidden. Release embeds the required Tests jobs at the immutable dispatched main SHA and
   disabled Gradle caches, then aggregates all results and its same-run native artifact.
+- Every repository workflow has an owner `authorize` job. Every other job needs it,
+  including `dependency-review.yml`. Never add `pull_request`, `push`, `schedule`, or an
+  automatic security workflow to bypass the manual-only policy.
+- Tests checks out only `${{ github.sha }}`. Do not restore a dispatch ref input or a
+  needs-output commit redirect into cache-capable jobs; that source caused the CodeQL
+  actions cache-poisoning alerts. Cache writes remain limited to the default branch
+  testing its dispatched commit via `cache-read-only`.
+- The active CodeQL mechanism is GitHub-managed default setup for `actions`, `c-cpp`,
+  and `python` (Java/Kotlin pending owner action). Do not add `.github/workflows/codeql.yml`
+  while default setup is configured; the two mechanisms are incompatible.
+- Dependency Review is manual-only: owner-supplied `base`/`head`, vulnerability check on,
+  license check off (no project license policy), no `pull-requests: write`, no cache.
+- Secret scanning and push protection are remote settings; keep credential paths in
+  `.gitignore`/`.dockerignore` and never add scanning exclusions that hide files. Do not
+  add fake secret examples or commit real credentials.
+- Remote repository settings (PVR, Dependabot, CodeQL languages, secret-scanning options,
+  Actions permissions, rulesets, branch protection) are changed only with explicit owner
+  authorization and documented in `docs/github-security.md`. Do not dismiss alerts to make
+  checks pass.
+- Dependabot version updates cover Gradle (`/`) and GitHub Actions (`/`); the Monero
+  submodule, hash-pinned native downloads, and ARG-based Containerfile digest are manual
+  pins that require native validation and are intentionally not automated.
 - Every job depends on the `authorize` job, which requires
   `github.actor == github.repository_owner` and
   `github.triggering_actor == github.repository_owner`. A non-owner dispatch must have no
@@ -77,15 +110,20 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
    versions selected by each job and the cache policy of each workflow.
 5. **Preserve fail-closed checks.** New steps should `exit 1` on a failed invariant,
    not warn.
-6. **Check artifact paths.** Native layout is `external-libs/<abi>/` plus the
+6. **Check GitHub security integration.** Confirm `.github/SECURITY.md` is recognized
+   by path, issue config points to Private Vulnerability Reporting without exposing
+   public reporting, Dependabot manifests match real supported ecosystems, CodeQL default
+   setup is not duplicated by an advanced workflow, and no workflow adds automatic
+   triggers. Remote state verification is read-only unless the owner authorizes a change.
+7. **Check artifact paths.** Native layout is `external-libs/<abi>/` plus the
    generated `include/` and `VERSION` entries under `external-libs/`; the workflow
    accepts either a `native-out/` wrapper or the flat layout.
-7. **Check the release matrix.** Three versioned APKs per flavor, plus one canonical universal copy per flavor. Do not add an ABI
+8. **Check the release matrix.** Three versioned APKs per flavor, plus one canonical universal copy per flavor. Do not add an ABI
    without a native target.
-8. **Update documentation.** If the contract changes, update
-   `.github/workflows/AGENTS.md` and this skill.
-9. **State evidence.** Only a real CI run can validate YAML, action behavior, and
-   artifact contents. A local static parse is not a workflow run.
+9. **Update documentation.** If the contract changes, update
+   `.github/workflows/AGENTS.md`, `docs/github-security.md`, and this skill.
+10. **State evidence.** Only a real CI run can validate YAML, action behavior, and
+    artifact contents. A local static parse is not a workflow run.
 
 ## Release procedure
 
@@ -120,10 +158,25 @@ grep -n "uses:\|permissions:\|environment:\|secrets\.\|pull_request_target" .git
 grep -nE '^  (push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):' .github/workflows/*.yml
 grep -n "authorize\|github.repository_owner\|triggering_actor" .github/workflows/*.yml
 actionlint .github/workflows/*.yml
-yamllint -c .yamllint .github/workflows/*.yml
+yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
 zizmor --format plain .github/workflows
+python3 scripts/sync-release-test-jobs.py --check
+python3 scripts/validate-agent-knowledge.py --scope worktree
 bash -n .github/scripts/*.sh
 git diff --check
+```
+
+Read-only remote inspection is allowed to verify state (never mutate settings without
+explicit authorization):
+
+```sh
+gh api repos/daviduhden/ANONERO/code-scanning/default-setup
+gh api repos/daviduhden/ANONERO/code-scanning/alerts?state=open
+gh api repos/daviduhden/ANONERO/dependabot/alerts?state=open
+gh api repos/daviduhden/ANONERO/secret-scanning/alerts?state=open
+gh api repos/daviduhden/ANONERO/rulesets
+gh api repos/daviduhden/ANONERO/actions/permissions
+gh api repos/daviduhden/ANONERO/private-vulnerability-reporting
 ```
 
 If PyYAML is unavailable, do not install it; inspect the YAML manually and say so.
@@ -163,7 +216,11 @@ OpenSSL use its generated config and keep both API 29 Android targets.
 - [ ] Least privilege, pinned actions, no PR secret exposure.
 - [ ] `workflow_dispatch` only; no callable or automatic triggers.
 - [ ] Every job depends on the owner `authorize` gate.
+- [ ] Tests checks out only the dispatched `github.sha`; dependency review stays
+      vulnerability-only and read-only.
 - [ ] No cache in publishing.
+- [ ] Security policy, issue config, Dependabot configuration, and
+      `docs/github-security.md` are consistent; no active alert is dismissed.
 - [ ] All required gates intact.
 - [ ] All eight APK files and invariants verified before publish.
 - [ ] No debug signing, no asset overwrite.
@@ -227,3 +284,15 @@ post-job save and distinguish wrapper hits from dependency hits. Keep the lint
 verdict independent of JVM test success when ordering those jobs.
 
 When an artifact includes multiple Gradle result trees, check XML and device exit status within each flavor output before aggregating totals.
+
+Recheck the remote GitHub security baseline before making claims about enabled features.
+The 2026-12-19 baseline has Private Vulnerability Reporting, Dependabot alerts and
+security updates, dependency graph/automatic submission, secret scanning, push
+protection, and CodeQL default setup (`actions`, `c-cpp`, `python`) enabled; eight
+transitive Gradle-tooling Dependabot alerts and thirteen CodeQL actions
+cache-poisoning alerts were open. The local workflow removes the revision redirect that
+caused the CodeQL findings, but they remain open until the change is merged and scanned.
+Do not claim remote activation of `.github/SECURITY.md`, `.github/dependabot.yml`, the
+manual dependency-review workflow, or any administrative change before merge/owner
+action. Do not run `gh api` mutating commands or workflow dispatches without explicit
+authorization.

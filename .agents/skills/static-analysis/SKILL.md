@@ -31,6 +31,9 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 - `AGENTS.md`
 - `docs/architecture/repository-state.md`
 - `docs/architecture/dependencies.md`
+- `docs/github-security.md`
+- `.github/SECURITY.md`
+- `.github/dependabot.yml`
 - `docs/ci/README.md`
 - `docs/ci/historical-failures.md`
 - `scripts/check-jni-contract.py`
@@ -104,6 +107,8 @@ Verification: <CI job / test / device check still required>
 ```sh
 python3 scripts/check-jni-contract.py
 python3 scripts/check-i18n.py
+python3 scripts/sync-release-test-jobs.py --check
+python3 scripts/validate-agent-knowledge.py --scope worktree
 python3 - <<'PY'
 for p in ("scripts/check-jni-contract.py", "scripts/check-i18n.py"):
     compile(open(p, encoding="utf-8").read(), p, "exec")
@@ -119,12 +124,33 @@ grep -rn "setTrustedDaemon" app/src/main/java/io/anonero
 grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java/io/anonero
 ```
 
+GitHub security configuration checks:
+
+```sh
+yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
+actionlint .github/workflows/*.yml
+zizmor --offline --format plain .github/workflows
+grep -rnE '^  (push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):' .github/workflows/
+grep -rn "uses:" .github/workflows/*.yml
+grep -rnE 'uses:\s*[^@\s]+@(?![0-9a-f]{40})' .github/workflows/*.yml || true
+```
+
+Read-only GitHub API inspection (never mutate remote state, upload SARIF, or dismiss
+alerts without explicit authorization) may verify PVR, Dependabot, CodeQL, secret
+scanning, Actions permissions, rulesets, and alerts. Treat remote results as snapshot
+evidence tied to the date and commit; local files do not prove remote enablement.
+Check that SECURITY.md links to the real owner/repository URL, `.github/ISSUE_TEMPLATE/config.yml`
+does not invite public vulnerability reports, and Dependabot ecosystems match actual
+manifests rather than artificial files.
+
 ## Completion criteria
 
 - [ ] Scope, HEAD, and dirty state recorded.
 - [ ] Every finding has file:line evidence and a confidence level.
 - [ ] Runtime/cryptographic claims are marked unverified.
-- [ ] References and paths are real.
+- [ ] GitHub security claims distinguish local files, read-only remote snapshots, and
+      pending owner/merge validation.
+- [ ] References and paths are real; Markdown links resolve from their file location.
 - [ ] No build/test was run.
 - [ ] Limitations and recommended CI verification are explicit.
 

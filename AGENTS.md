@@ -238,6 +238,17 @@ threat models, regression requirements and remaining boundaries.
   Do not trigger, rerun, or cancel a
   workflow without explicit authorization; the agent is not authorized to start Actions.
   The owner gate and repository protections are described in `.github/workflows/AGENTS.md`.
+- **GitHub security configuration.** Keep the security policy, issue-template contact
+  link, Dependabot configuration, and manual dependency-review workflow aligned with
+  `.github/SECURITY.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/dependabot.yml`,
+  `.github/workflows/dependency-review.yml`, and `docs/github-security.md`. Do not
+  replace the active CodeQL default setup with an incompatible advanced workflow, and do
+  not add workflow triggers outside `workflow_dispatch`. Remote repository settings
+  (Private Vulnerability Reporting, Dependabot features, CodeQL languages, secret
+  scanning options, Actions permissions, rulesets, branch protection) change only with
+  explicit owner authorization and must be documented in `docs/github-security.md`.
+  Do not dismiss dependency, code-scanning, or secret-scanning alerts to make checks
+  pass; fix or record the technical blocker.
 - **Static linting and formatting are allowed.** Run the checked-in linters without
   compiling: `ktlint`, `clang-format --dry-run --Werror`, `ruff check` /
   `ruff format --check`, `shfmt -d`, `shellcheck`, `yamllint`, `zizmor`, and `actionlint`.
@@ -248,6 +259,11 @@ threat models, regression requirements and remaining boundaries.
 - **CI is the build authority.**
   - `.github/workflows/test.yml`: JVM unit tests, Android Lint, JNI symbol contract,
     localization, Kotlin/C++ policy, native archives, instrumented tests.
+  - `.github/workflows/dependency-review.yml`: owner-gated manual dependency review
+    between supplied base and head refs; vulnerability review only, no license policy.
+  - `.github/SECURITY.md` and `.github/dependabot.yml`: security reporting policy and
+    version-update configuration; remote activation of Dependabot version updates occurs
+    only after merge to the default branch.
   - `.github/workflows/release.yml`: required test suite, unsigned release APKs,
     isolated ANON/NERO signing with pinned certificates, checksum/signature verification,
     and separately approved GitHub Release publishing.
@@ -439,6 +455,7 @@ Keep instructions close to the code they govern:
 | New/changed architecture or build policy | `AGENTS.md`, affected directory `AGENTS.md`, `docs/README.md`, `docs/architecture/overview.md`, `docs/architecture/repository-state.md` |
 | New/changed subsystem procedure | Matching `.agents/skills/<name>/SKILL.md` and `.agents/SKILLS.md` |
 | New/changed CI gate or release step | `.github/workflows/AGENTS.md`, `github-actions` skill |
+| New/changed GitHub security feature or administrative procedure | `docs/github-security.md`, `github-actions` skill, `.github/workflows/AGENTS.md` when workflows change |
 | New persisted/legacy format | `compatibility-migrations` skill, compatibility section here |
 | Dependency/toolchain pin change | `docs/architecture/dependencies.md`, `external-libs/AGENTS.md`, `github-actions` skill |
 | Work status or next priorities | `PROGRESS.md`, `TODO.md`, `ROADMAP.md` |

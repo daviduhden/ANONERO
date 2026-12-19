@@ -6,7 +6,9 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 1. Workflows
 
 - `test.yml` — manually dispatched test suite; source of the generated release test jobs.
-  There is no `push` or `pull_request` trigger. Jobs:
+  There is no `push` or `pull_request` trigger. The only dispatch input is
+  `run_instrumented`; every job checks out the dispatched `${{ github.sha }}` directly,
+  with no revision-redirect input and no authorization-job commit output. Jobs:
   - `authorize`: owner gate; every other job needs it.
   - `unit`: JVM unit tests for `anon` and `nero`.
   - `lint`: Android Lint for both flavors; uploads HTML/XML reports.
@@ -39,11 +41,18 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `publish`: only when `publish == true`; re-checks the tag, verifies checksums, and
     publishes without overwriting existing assets.
 
+- `dependency-review.yml` — manually dispatched, owner-gated dependency review for
+  owner-supplied `base` and `head` refs. It uses the pinned
+  `actions/dependency-review-action` with vulnerability review enabled, license checks
+  disabled, no PR comment permission, `contents: read`, and no cache or secrets. It is
+  the manual-only alternative to a `pull_request` workflow; see
+  `docs/github-security.md`.
 - `agent-knowledge-validation.yml` — manually dispatched Python validator and CI-only
-  regression module. `authorize` gates the validation job. Full history is fetched at
-  the dispatched SHA; optional `base` compares its merge base against that SHA.
-  Worktree validation always runs; without `base`, synchronization of committed project
-  changes is not assessed. No Android build, cache, secrets or artifact upload is used.
+  regression module. `authorize` gates the validation job, which has explicit
+  `contents: read`. Full history is fetched at the dispatched SHA; optional `base`
+  compares its merge base against that SHA. Worktree validation always runs; without
+  `base`, synchronization of committed project changes is not assessed. No Android
+  build, cache, secrets or artifact upload is used.
 
 ## 2. Manual-only and owner authorization
 
@@ -61,10 +70,14 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   runnable jobs.
 - Repository settings remain part of the boundary. Recommend:
   - only the owner has write/admin access;
-  - branch protection on `main`, including required review for `.github/workflows/`;
+  - rulesets protecting `main` from deletion and force pushes and protecting `v*` tags;
+    require review for `.github/workflows/` only when a second reviewer is available,
+    because a sole maintainer must not be locked out of maintenance and required status
+    checks do not fit the manual-only workflow policy;
   - two app-specific signing environments and the publication-only `release`
     environment, each restricted to `main` with required reviewers;
   - Actions allowed actions restricted to the pinned set, with SHA pinning required.
+  See `docs/github-security.md` for the inspected state and exact administrative commands.
 - Release dispatch is restricted to `main`. Restrict environment deployment refs as
   a separate server-side control and review workflow changes before allowing them on
   `main`. Environment approval is required before the release key is made available.
@@ -87,6 +100,22 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   poisoning risk; keep `cache-disabled: true`.
 - Do not weaken or skip the `native-language-policy` job. Kotlin/Compose and C++/JNI
   are the permanent architecture; do not add another native runtime or FFI layer.
+- Do not add a revision-redirect input or pass a `workflow_dispatch` ref through a needs
+  output into cache-capable jobs. Every shared test checkout uses `${{ github.sha }}`;
+  only the default branch testing its dispatched commit may write the shared Gradle
+  dependency cache. This removes the CodeQL actions cache-poisoning finding at its source
+  instead of dismissing the alert.
+- Keep `dependency-review.yml` manual-only and owner-gated. Do not enable license checks
+  without an owner-defined license policy and do not grant `pull-requests: write`.
+- Keep the GitHub-managed CodeQL default setup as the active CodeQL mechanism unless an
+  explicit owner decision replaces it. Do not add a `codeql.yml` advanced workflow while
+  default setup is configured, and do not add automatic `push`, `pull_request`, or
+  `schedule` triggers to repository workflows.
+- Do not change remote GitHub security settings, rulesets, branch protection, Dependabot
+  features, CodeQL languages, secret-scanning options, or Actions permissions without
+  explicit owner authorization. Record approved changes in `docs/github-security.md`.
+- Never dismiss Dependabot, code-scanning, or secret-scanning alerts as a workaround.
+  Fix the source or document the technical blocker in `docs/github-security.md`.
 - Do not add a debug signing fallback to release builds.
 - Do not remove artifact verification, checksum verification, or signature
   verification.
@@ -150,6 +179,9 @@ grep -n "pull_request_target\|secrets\." .github/workflows/*.yml
 grep -nE '^  (push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):' .github/workflows/*.yml
 actionlint .github/workflows/*.yml
 zizmor --format plain .github/workflows
+yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
+python3 scripts/sync-release-test-jobs.py --check
+python3 scripts/validate-agent-knowledge.py --scope worktree
 git diff --check
 ```
 
@@ -170,6 +202,10 @@ Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
 - [ ] `workflow_dispatch` is the only entry point in all workflows; shared jobs and
       aggregate remain synchronized and fail closed.
 - [ ] Every job needs the `authorize` owner gate.
+- [ ] Test jobs check out only `${{ github.sha }}`; no dispatch input redirects a
+      cache-capable job to another revision.
+- [ ] Manual dependency review remains vulnerability-only with read-only permissions.
+- [ ] No advanced CodeQL workflow duplicates the active default setup.
 - [ ] No secret reachable from untrusted PR code.
 - [ ] No cache in publishing.
 - [ ] Test gates still required before build/sign/publish.
@@ -177,6 +213,10 @@ Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
 - [ ] Checksums and signatures verified before publication.
 - [ ] Kotlin/C++ policy intact.
 - [ ] Artifacts do not contain secrets or unintended wallet data.
+- [ ] Security policy, issue-template contact link, Dependabot configuration, and
+      `docs/github-security.md` remain consistent with the workflows.
+- [ ] No Dependabot, code-scanning, or secret-scanning alert is dismissed to hide a
+      failure; remote changes are authorized and documented.
 - [ ] Documentation updated; success is not claimed without a manual run by the owner.
 
 The JNI job additionally checks Kotlin cancellation imports and shared-job synchronization,
