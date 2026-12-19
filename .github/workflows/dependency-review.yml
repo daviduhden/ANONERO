@@ -1,0 +1,86 @@
+#
+# Copyright (c) 2026, David Uhden Collado
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Dependency Review
+
+# Manual-only like every other workflow in this repository. The owner supplies the
+# base and head refs, for example main and refs/pull/<number>/head. The dependency
+# review API compares dependency snapshots between the two revisions.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base git ref or commit to compare from (for example main)
+        required: true
+        type: string
+        default: "main"
+      head:
+        description: Head git ref, PR ref, or commit to compare (for example refs/pull/123/head)
+        required: true
+        type: string
+
+# The dependency review action only needs read access when it does not comment on a PR.
+permissions:
+  contents: read
+
+concurrency:
+  group: anonero-dependency-review-${{ github.ref }}-${{ inputs.base }}-${{ inputs.head }}
+  cancel-in-progress: true
+
+jobs:
+  authorize:
+    name: Owner authorization
+    # workflow_dispatch is not owner-only: collaborators with write access can
+    # dispatch this workflow. This job is the single gate; every other job needs it.
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - name: Confirm repository owner
+        shell: bash
+        run: |
+          echo "Owner authorization passed"
+
+  dependency-review:
+    name: Dependency review
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out dispatched source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ inputs.base }}
+          head-ref: ${{ inputs.head }}
+          # Vulnerability review only: the project has not defined a license policy.
+          vulnerability-check: true
+          license-check: false
+          fail-on-severity: high
+          fail-on-scopes: runtime,development
+          comment-summary-in-pr: never
+          show-patched-versions: true
+          show-openssf-scorecard: false
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 120
