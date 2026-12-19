@@ -293,13 +293,14 @@ language process-oriented rather than promising unverified service levels or rew
 The shared test-suite synchronizer requires every shared checkout to use
 `${{ github.sha }}`; release differs only by disabled Gradle caches and the aggregate
 job, not by checkout refs.
-The 2026-12-19 baseline has Private Vulnerability Reporting, Dependabot alerts and
-security updates, dependency graph/automatic submission, secret scanning, push
-protection, and CodeQL default setup (`actions`, `c-cpp`, `python`) enabled; eight
-transitive Gradle-tooling Dependabot alerts and thirteen CodeQL actions
-cache-poisoning alerts were open. The local workflow removes the revision redirect that
-caused the CodeQL findings, but they remain open until the change is merged and scanned.
-Do not claim remote activation of `.github/SECURITY.md`, `.github/dependabot.yml`, the
-manual dependency-review workflow, or any administrative change before merge/owner
-action. Do not run `gh api` mutating commands or workflow dispatches without explicit
-authorization.
+The post-merge verification at `215368f` on 2026-12-19 confirmed Private Vulnerability
+Reporting, Dependabot alerts and security updates, dependency graph/automatic
+submission, secret scanning, push protection, and CodeQL default setup (`actions`,
+`c-cpp`, `python`) enabled; `.github/SECURITY.md` is recognized; CodeQL actions
+cache-poisoning alerts cleared from 13 to 0 without dismissal; and Dependabot version
+updates opened two grouped PRs (#1 and #2) with automatic labels. Eight transitive
+Gradle-tooling Dependabot alerts remain open, Java/Kotlin is still absent from CodeQL
+default setup, and the manual dependency-review workflow has not yet had an
+owner-authorized run. Do not claim remote activation of future files or administrative
+changes before merge/owner action. Do not run `gh api` mutating commands or workflow
+dispatches without explicit authorization.

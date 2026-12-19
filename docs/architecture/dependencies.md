@@ -142,6 +142,11 @@ Gradle 9.7.
   dependency submission, secret scanning, push protection, Private Vulnerability
   Reporting, and CodeQL default setup (`actions`, `c-cpp`, `python`) are enabled
   remotely and were inspected read-only on 2026-12-19.
+- Post-merge verification at `215368f` confirmed Dependabot version updates are active:
+  grouped PR #1 bumps `gradle/actions/setup-gradle` 6.4.1 to 6.5.0 and grouped PR #2
+  contains 10 Gradle updates; both await maintainer review. CodeQL rescanned `215368f`
+  with zero open alerts, and no dependency versions were changed by the security
+  integration task.
 - The eight Dependabot alerts observed at baseline are transitive dependencies of the
   Android/Gradle tooling classpath reported under `settings.gradle.kts` (Guava, Bouncy
   Castle, `jose4j`, `jdom2`, `commons-lang3`, and `httpclient`). Gradle security updates

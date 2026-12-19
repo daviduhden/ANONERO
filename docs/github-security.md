@@ -1,9 +1,10 @@
 # GitHub security integration
 
-Audit date: 2026-12-19. Repository: `daviduhden/ANONERO` (public, default branch
-`main`). This document records the repository's GitHub security configuration, the
-local files that implement it, and the administrative steps that require the repository
-owner's explicit authorization.
+Audit date: 2026-12-19; post-merge verification at `215368f` on 2026-12-19.
+Repository: `daviduhden/ANONERO` (public, default branch `main`). This document
+records the repository's GitHub security configuration, the local files that implement
+it, and the administrative steps that require the repository owner's explicit
+authorization.
 
 The repository keeps its manual-dispatch-only CI contract from `AGENTS.md`. Security
 workflows in this repository must use only `workflow_dispatch` and every executable job
@@ -16,20 +17,20 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
 
 | Feature | State | Evidence and notes |
 | --- | --- | --- |
-| Security policy | Not recognized remotely; configured locally | `.github/SECURITY.md` added locally. GitHub reports no security policy until the change is merged to `main`. Private vulnerability reporting is already enabled. |
+| Security policy | Enabled and verified remotely | GitHub reports `securityPolicyUrl == https://github.com/daviduhden/ANONERO/security/policy` and `isSecurityPolicyEnabled == true` after `215368f`. Private vulnerability reporting is enabled. |
 | Security advisories | Available; no published advisories | Public repository with GitHub Security Advisories and CVE request support. Draft advisories and CVE requests are only created or published by the owner. |
 | Private Vulnerability Reporting | Enabled and verified | GitHub API reports `private-vulnerability-reporting.enabled == true`. The private report URL is `https://github.com/daviduhden/ANONERO/security/advisories/new`. |
 | Dependabot alerts | Enabled and verified | Vulnerability alerts endpoint returned HTTP 204. Eight open alerts were observed at the baseline; all are transitive build-tooling dependencies reported under `settings.gradle.kts`. |
 | Dependabot security updates | Enabled and verified | `automated-security-fixes.enabled == true`, `paused == false`. Gradle security updates have an upstream limitation: transitive dependencies submitted through the dependency submission API cannot be patched automatically unless a direct parent declaration or lockfile can be updated. |
-| Dependabot version updates | Configured locally; pending merge | `.github/dependabot.yml` adds Gradle and GitHub Actions version updates. Version updates start after the file reaches the default branch. |
-| Dependency graph | Enabled and verified | Five manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
-| Dependency Review | Configured locally; pending validation | Manual `.github/workflows/dependency-review.yml` uses `actions/dependency-review-action` pinned to `v5.0.1`. Automatic `pull_request` review is incompatible with the manual-only workflow policy. |
-| Code Scanning | Enabled and verified remotely | CodeQL default setup is configured for `actions`, `c-cpp`, and `python` with the default query suite, `remote` threat model, and weekly schedule. A Java/Kotlin analysis failed earlier and is not currently in the selected language list. |
+| Dependabot version updates | Enabled and verified | `.github/dependabot.yml` reached `main`; GitHub opened grouped PRs #1 (`github-actions` group: `gradle/actions/setup-gradle` 6.4.1 to 6.5.0) and #2 (`gradle` group: 10 updates) with automatic `dependencies`, `github_actions`, and `java` labels. Both remain open for maintainer review. |
+| Dependency graph | Enabled and verified | Six manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
+| Dependency Review | Configured and workflow active; pending owner run | Manual `.github/workflows/dependency-review.yml` is active on the default branch and uses `actions/dependency-review-action` pinned to `v5.0.1`. Automatic `pull_request` review is incompatible with the manual-only workflow policy; no owner-authorized run has been recorded yet. |
+| Code Scanning | Enabled and verified remotely; 0 open alerts | CodeQL default setup is configured for `actions`, `c-cpp`, and `python` with the default query suite, `remote` threat model, and weekly schedule. Analyses at `215368f` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. A Java/Kotlin analysis failed earlier and is not currently in the selected language list. |
 | CodeQL | Default setup active | No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible. The code scanning default setup is a GitHub-managed workflow, not a repository workflow file. |
 | SARIF Integration | Not configured | CodeQL default setup currently covers `actions`, `c-cpp`, and `python`; Java/Kotlin is not selected yet. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
 | Secret Scanning | Enabled and verified | `secret_scanning.status == enabled`; zero open secret-scanning alerts were observed. Generic non-provider patterns and validity checks are disabled in the repository settings. |
 | Push Protection | Enabled and verified | `secret_scanning_push_protection.status == enabled`. Bypass policy remains the GitHub default; the repository is effectively owner-maintained. |
-| GitHub Actions hardening | Implemented and statically verified | Actions are pinned to full commit SHAs with version comments; default `GITHUB_TOKEN` permission is read-only; jobs use explicit least-privilege permissions, timeouts, concurrency groups, and `persist-credentials: false`. The test workflow no longer accepts a revision redirect input, removing the cache-poisoning source reported by CodeQL. |
+| GitHub Actions hardening | Implemented and verified statically and by post-merge CodeQL rescan | Actions are pinned to full commit SHAs with version comments; default `GITHUB_TOKEN` permission is read-only; jobs use explicit least-privilege permissions, timeouts, concurrency groups, and `persist-credentials: false`. The test workflow no longer accepts a revision redirect input; CodeQL rescanned `215368f` with zero open alerts after the merge. Remote Actions allowlist and SHA-pinning enforcement still need owner action. |
 | Artifact Attestations | Not implemented | Release assets already have per-app v2/v3 signatures, pinned certificate checks, and `SHA256SUMS`. Adding `actions/attest` would change the release trust boundary and needs explicit owner authorization plus a pinned action and CI validation. |
 | SBOM | Available through GitHub; no extra workflow | The dependency graph provides SPDX 2.3 export. Native inputs are pinned and inventoried in `docs/architecture/dependencies.md` and `external-libs/build.sh`; GitHub's SBOM does not describe those manually pinned sources. |
 | Repository Rulesets | Not configured | API returned zero rulesets. Recommended rules are described below and require owner action. |
@@ -70,11 +71,11 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
   scripts use the standard library.
 - No `ignore` rule suppresses security updates. Major Gradle and GitHub Actions updates
   are intentionally left outside the minor/patch groups so they arrive separately.
-- No custom labels or commit-message prefix are set: the repository has no dependency
-  labels, so Dependabot's default dependency/ecosystem labels are created automatically,
-  and leaving `commit-message` unset lets Dependabot follow the repository's detected
-  style. Production, debug, and test declarations in the Gradle manifests are all
-  eligible for version updates.
+- No custom labels or commit-message prefix are set: the repository had no dependency
+  labels, so Dependabot created its default `dependencies` and ecosystem labels (`java`,
+  `github_actions`) automatically; PR titles follow the detected
+  `build(deps): bump ...` style. Production, debug, and test declarations in the Gradle
+  manifests are all eligible for version updates.
 
 ## 3. GitHub-managed features requiring administrative action
 
@@ -218,10 +219,23 @@ gh api repos/daviduhden/ANONERO/rulesets
 Keep the existing environment settings: all three release environments already require
 reviewers, deny administrator bypass, and restrict deployment to `main`.
 
-### 3.5 Remote verification after local changes are merged
+### 3.5 Post-merge verification (2026-12-19, `215368f`)
 
-These repository files do not take effect remotely until they are committed and pushed
-to the default branch with the owner's authorization:
+The repository files are on `main` and the following state was verified read-only:
+
+- GitHub recognizes `.github/SECURITY.md` via the security policy API.
+- `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/config.yml`, and
+  `.github/workflows/dependency-review.yml` are present on the default branch.
+- CodeQL analyses for `actions`, `c-cpp`, and `python` succeeded at `215368f`; open
+  code-scanning alerts dropped from 13 to 0 without dismissing any alert.
+- Dependabot version updates are active and opened two grouped pull requests (#1 and #2)
+  with automatic labels. They await maintainer review; no dependency versions were
+  changed as part of the security integration.
+- Eight transitive Gradle-tooling Dependabot alerts remain open.
+- The manual Dependency Review workflow and the administrative changes in sections
+  3.1–3.4 still require owner action.
+
+Verification commands:
 
 ```sh
 gh api repos/daviduhden/ANONERO/contents/.github/SECURITY.md >/dev/null
@@ -230,12 +244,8 @@ gh api repos/daviduhden/ANONERO/contents/.github/ISSUE_TEMPLATE/config.yml >/dev
 gh api repos/daviduhden/ANONERO/contents/.github/workflows/dependency-review.yml >/dev/null
 gh api repos/daviduhden/ANONERO/code-scanning/alerts?state=open
 gh api repos/daviduhden/ANONERO/dependabot/alerts?state=open
+gh pr list --state open
 ```
-
-After merge, confirm that the security policy is recognized, Dependabot opens no
-unexpected volume of pull requests, the manual dependency-review workflow passes in an
-owner-authorized run, and the CodeQL Actions analysis no longer reports the cache
-poisoning findings from the removed revision input.
 
 ## 4. Existing alerts and pending risks
 
@@ -247,20 +257,19 @@ poisoning findings from the removed revision input.
   overrides without a build/test plan; the Gradle Dependabot limitation prevents
   automatic security-update PRs for these transitive entries. Review the parent tooling
   dependency and native/Gradle compatibility before changing pins.
-- **Code scanning alerts (13 at baseline):** All were
-  `actions/cache-poisoning/poisonable-step` findings in `.github/workflows/test.yml`
+- **Code scanning alerts (resolved after merge):** The 13 baseline findings were
+  `actions/cache-poisoning/poisonable-step` alerts in `.github/workflows/test.yml`
   caused by the workflow-dispatch `ref` input flowing through the authorization job
-  output into cache-capable jobs. The local workflow now checks out only
-  `${{ github.sha }}` and no longer exposes that input. The alerts remain open until the
-  change is merged and CodeQL scans the new revision; do not dismiss them manually.
+  output into cache-capable jobs. The workflow now checks out only `${{ github.sha }}`
+  and no longer exposes that input. CodeQL rescanned `215368f` with zero open
+  code-scanning alerts; no alert was dismissed manually.
 - **No Gradle lockfile or dependency verification metadata:** Dependency resolution is
   not pinned beyond the version catalog. Generating and validating a lockfile or
   verification metadata requires a CI Gradle resolution step, not a local build.
-- **Dependabot version updates need a remote check after merge:** The YAML was validated
-  structurally and against the published options reference, but only GitHub's live
-  Dependabot parser can confirm scheduling and grouped PR behavior. Watch the first
-  update cycle for excessive or incompatible PRs; adjust groups/limits without hiding
-  security updates.
+- **Dependabot version updates are active:** The first cycle produced two grouped PRs
+  rather than per-dependency PRs, confirming the grouping and label configuration. Keep
+  watching subsequent cycles for excessive or incompatible PRs; adjust groups/limits
+  without hiding security updates.
 - **CodeQL Java/Kotlin coverage is incomplete** until the default setup language list is
   updated and the analysis succeeds. The C/C++ and Python analyses cover the JNI adapter
   and scripts; the Actions analysis covers workflow security findings.
@@ -318,8 +327,9 @@ Local static validation performed for this change:
 - `python3 scripts/validate-agent-knowledge.py --scope worktree`
 - `git diff --check` and Markdown link/path checks
 
-Local validation cannot prove remote GitHub behavior. The following remain pending:
-repository recognition of `.github/SECURITY.md`, Dependabot version-update pull
-requests, the dependency-review workflow in an owner run, CodeQL rescanning after
-merge, remote ruleset/secret-scanning/actions-setting changes, and any future
-attestation/SBOM publication.
+Post-merge remote verification confirmed security policy recognition, successful CodeQL
+analyses at `215368f`, closure of the 13 actions alerts, and active grouped Dependabot
+version updates. Still pending: an owner-authorized Dependency Review run, the
+administrative changes in sections 3.1–3.4, review/merge decisions for Dependabot PRs
+#1 and #2, and any future attestation/SBOM publication. Local static validation cannot
+prove runtime action behavior or remote settings beyond the observed snapshot.

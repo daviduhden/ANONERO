@@ -222,17 +222,20 @@ input conversion. See [iteration and evidence](../development-iteration-moderniz
 
 ## GitHub security integration (2026-12-19)
 
-The repository now has a local security policy, issue-template contact link, Dependabot
-version-update configuration for Gradle and GitHub Actions, and a manual owner-gated
-Dependency Review workflow. Remote inspection found Private Vulnerability Reporting,
-Dependabot alerts/security updates, dependency graph/automatic submission, secret
-scanning, push protection, and CodeQL default setup (`actions`, `c-cpp`, `python`)
-enabled; eight transitive Gradle-tooling Dependabot alerts and thirteen CodeQL actions
-cache-poisoning alerts were open. The Tests workflow no longer accepts a revision
-redirect input, and cache-capable jobs check out only `${{ github.sha }}`; the CodeQL
-findings remain open until merge and rescan. No remote setting, ruleset, or branch
-protection was changed. See [`docs/github-security.md`](../github-security.md) for
-evidence, decisions, and pending administrative actions.
+The security policy, issue-template contact link, Dependabot version-update
+configuration for Gradle and GitHub Actions, and manual owner-gated Dependency Review
+workflow are on `main`. Post-merge inspection at `215368f` confirmed that GitHub
+recognizes `.github/SECURITY.md`, CodeQL analyses for `actions`, `c-cpp`, and `python`
+succeeded with zero open code-scanning alerts (the 13 baseline actions cache-poisoning
+findings closed after the revision redirect was removed), and Dependabot version updates
+opened two grouped pull requests (#1 and #2) with automatic labels. Private Vulnerability
+Reporting, Dependabot alerts/security updates, dependency graph/automatic submission,
+secret scanning, push protection, and CodeQL default setup remain enabled; eight
+transitive Gradle-tooling Dependabot alerts remain open. No dependency versions, remote
+setting, ruleset, or branch protection were changed. Java/Kotlin CodeQL coverage and the
+manual Dependency Review run still require owner action. See
+[`docs/github-security.md`](../github-security.md) for evidence, decisions, and pending
+administrative actions.
 
 ### Evidence after the bf1cf25 build
 
