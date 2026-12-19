@@ -286,6 +286,13 @@ verdict independent of JVM test success when ordering those jobs.
 When an artifact includes multiple Gradle result trees, check XML and device exit status within each flavor output before aggregating totals.
 
 Recheck the remote GitHub security baseline before making claims about enabled features.
+Base CodeQL coverage statements on the languages returned by
+`repos/<owner>/<repo>/code-scanning/default-setup`; do not claim Java/Kotlin coverage
+while it is absent from the selected language list. Keep `SECURITY.md` remediation
+language process-oriented rather than promising unverified service levels or rewards.
+The shared test-suite synchronizer requires every shared checkout to use
+`${{ github.sha }}`; release differs only by disabled Gradle caches and the aggregate
+job, not by checkout refs.
 The 2026-12-19 baseline has Private Vulnerability Reporting, Dependabot alerts and
 security updates, dependency graph/automatic submission, secret scanning, push
 protection, and CodeQL default setup (`actions`, `c-cpp`, `python`) enabled; eight

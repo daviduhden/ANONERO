@@ -64,25 +64,25 @@ security advisory.
 
 ## Coordinated disclosure
 
-The maintainer will use the private advisory to assess the report, reproduce the issue,
-and coordinate a fix. No fixed response or resolution deadline, bug bounty, or monetary
-reward is promised. Information will remain private until the maintainer publishes a
-security advisory or mutually agrees to disclosure with the reporter. Please keep the
-report and any attachments private until then.
+The private advisory is used to assess the report, reproduce the issue, and coordinate
+a fix. No fixed response or resolution deadline, bug bounty, or monetary reward is
+promised. Information is kept private until a security advisory is published or
+disclosure is mutually agreed with the reporter. Please keep the report and any
+attachments private until then.
 
 ## Assessment and remediation
 
-For a confirmed vulnerability, the maintainer will:
+For a confirmed vulnerability, the remediation process uses:
 
-1. keep the discussion and fix in a draft GitHub Security Advisory and, when needed, a
-   temporary private fork;
-2. identify affected versions or commits, determine the fix, and add regression tests
-   where possible;
-3. request a CVE identification number from GitHub when a CVE is appropriate, and
-   include the fixed version in the advisory before publishing;
-4. coordinate publication with the release that contains the fix, updating the release
+1. a draft GitHub Security Advisory and, when needed, a temporary private fork for
+   discussion and the fix;
+2. identified affected versions or commits and a fix with regression tests where
+   possible;
+3. a GitHub CVE identification request when appropriate, with the fixed version included
+   in the advisory before publishing;
+4. publication coordinated with the release that contains the fix, updating release
    notes or changelog where the project tracks them;
-5. credit the reporter in the advisory if they request it and accept the credit.
+5. reporter credit in the advisory when requested and accepted.
 
 Reports are handled through GitHub Security Advisories. Do not put vulnerability
 details in public issues, pull requests, CI logs, or documentation. If a credential is

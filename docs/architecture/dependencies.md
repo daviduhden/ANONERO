@@ -1,6 +1,6 @@
 # Dependency inventory and update record
 
-Audit date: 2026-11-09. Refresh: 2026-11-26 (AndroidX lint advisories). Base commit: `ed8b097`.
+Audit date: 2026-11-09. Refresh: 2026-12-19 (GitHub security automation). Base commit: `ed8b097`.
 
 This record covers direct and relevant transitive dependencies, toolchains, native
 pins, GitHub Actions, and container inputs. Versions were checked against official

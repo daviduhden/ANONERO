@@ -19,7 +19,8 @@
 
 The supported format is the repository's indentation-based workflow layout, not
 arbitrary YAML. test.yml owns shared jobs from unit through the end of the file.
-Only checkout refs and Gradle cache policy differ in the release copy.
+Both workflows check out the dispatched github.sha; release strips Gradle dependency
+caches and appends the required-suite aggregate job.
 """
 
 import argparse
@@ -31,7 +32,6 @@ ROOT = Path(__file__).resolve().parents[1]
 START = "  # BEGIN GENERATED TEST JOBS\n"
 END = "  # END GENERATED TEST JOBS\n"
 SOURCE_REF = "${{ github.sha }}"
-RELEASE_REF = "${{ github.sha }}"
 
 
 TEST_JAVA_CACHE = """          cache: gradle
@@ -123,9 +123,8 @@ def generated_block(source: str) -> str:
     refs = jobs.count(f"          ref: {SOURCE_REF}\n")
     if not checkouts or refs != checkouts:
         raise ValueError("Unsupported shared job cache/ref format")
-    # Bind every release checkout to the dispatched commit and avoid artifacts
-    # from a Gradle cache populated outside the release run.
-    jobs = jobs.replace(SOURCE_REF, RELEASE_REF)
+    # Shared checkouts already use the dispatched commit; avoid artifacts from a
+    # Gradle cache populated outside the release run.
     java_steps = jobs.count("uses: actions/setup-java@")
     if not java_steps or jobs.count(TEST_JAVA_CACHE) != java_steps:
         raise ValueError("Unsupported shared job cache/ref format")
@@ -136,7 +135,6 @@ def generated_block(source: str) -> str:
         )
         or jobs.count("          cache-disabled: true\n")
         != jobs.count("uses: gradle/actions/setup-gradle@")
-        or (SOURCE_REF != RELEASE_REF and SOURCE_REF in jobs)
         or "uses: actions/cache@" in jobs
     ):
         raise ValueError("Unsupported shared job cache/ref format")
