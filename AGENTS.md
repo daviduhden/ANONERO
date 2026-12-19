@@ -485,8 +485,10 @@ Rules for documentation:
   broader runtime and device behavior remains unverified.
 - The Monero submodule is uninitialized locally; CI checks it out.
 - The native toolchain (CMake 4.4.5, NDK r30, Boost 1.92.0, zlib 1.4) and the Android
-  toolchain (AGP 9.5.1, Gradle 9.9.0, CMake 4.1.2, NDK 30) build in CI; the project-owned
-  adapter uses `-Werror` and compiled without warnings in `43521054641`.
+  toolchain (AGP 9.5.3, Gradle 9.9.4, CMake 4.1.2, NDK 30) are the current pins; the
+  project-owned adapter uses `-Werror` and compiled without warnings in `43521054641`.
+  Dependabot PRs #1/#2 merged the AGP/Gradle/Kotlin/wrapper updates on 2026-12-19;
+  manual Tests workflow execution is required to validate that revision.
 - Multi-transport support (embedded/external Tor, i2pd/InviZible/official I2P Java, system VPN, custom SOCKS5) is
   implemented and statically reviewed. Live provider availability, DNS behavior,
   wallet2 `socks5://`/HTTPS handling, and Android per-app VPN routing remain unverified.

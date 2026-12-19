@@ -48,8 +48,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   actions cache-poisoning alerts. Cache writes remain limited to the default branch
   testing its dispatched commit via `cache-read-only`.
 - The active CodeQL mechanism is GitHub-managed default setup for `actions`, `c-cpp`,
-  and `python` (Java/Kotlin pending owner action). Do not add `.github/workflows/codeql.yml`
-  while default setup is configured; the two mechanisms are incompatible.
+  and `python`. Java/Kotlin default-setup validation failed and was not retained on
+  2026-12-19; do not add `.github/workflows/codeql.yml` while default setup is configured
+  or claim Java/Kotlin coverage without a successful analysis and readback.
 - Dependency Review is manual-only: owner-supplied `base`/`head`, vulnerability check on,
   license check off (no project license policy), no `pull-requests: write`, no cache.
 - Secret scanning and push protection are remote settings; keep credential paths in
@@ -293,14 +294,17 @@ language process-oriented rather than promising unverified service levels or rew
 The shared test-suite synchronizer requires every shared checkout to use
 `${{ github.sha }}`; release differs only by disabled Gradle caches and the aggregate
 job, not by checkout refs.
-The post-merge verification at `215368f` on 2026-12-19 confirmed Private Vulnerability
-Reporting, Dependabot alerts and security updates, dependency graph/automatic
-submission, secret scanning, push protection, and CodeQL default setup (`actions`,
-`c-cpp`, `python`) enabled; `.github/SECURITY.md` is recognized; CodeQL actions
-cache-poisoning alerts cleared from 13 to 0 without dismissal; and Dependabot version
-updates opened two grouped PRs (#1 and #2) with automatic labels. Eight transitive
-Gradle-tooling Dependabot alerts remain open, Java/Kotlin is still absent from CodeQL
-default setup, and the manual dependency-review workflow has not yet had an
-owner-authorized run. Do not claim remote activation of future files or administrative
-changes before merge/owner action. Do not run `gh api` mutating commands or workflow
-dispatches without explicit authorization.
+The post-merge and administrative verification at `39877dd` on 2026-12-19 confirmed
+Private Vulnerability Reporting, Dependabot alerts and security updates, dependency
+graph/automatic submission, secret scanning, push protection, and CodeQL default setup
+(`actions`, `c-cpp`, `python`) enabled; `.github/SECURITY.md` is recognized; CodeQL
+actions cache-poisoning alerts cleared from 13 to 0 without dismissal; Dependabot PRs
+#1/#2 merged (setup-gradle v6.5.0, AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4) and open
+Dependabot alerts dropped from 8 to 0; Actions permissions are restricted to the exact
+pinned-action allowlist with SHA pinning required; and active rulesets protect `main`
+and `v*` tags. Java/Kotlin CodeQL default-setup validation failed and was not retained,
+secret-scanning generic/validity settings remained disabled after the API update, and
+manual Dependency Review/Tests workflow execution remains the validation authority for
+the merged dependency updates. Do not claim remote activation of future files or
+administrative changes before merge/owner action. Do not run `gh api` mutating commands
+or workflow dispatches without explicit authorization.

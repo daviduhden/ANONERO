@@ -224,16 +224,21 @@ input conversion. See [iteration and evidence](../development-iteration-moderniz
 
 The security policy, issue-template contact link, Dependabot version-update
 configuration for Gradle and GitHub Actions, and manual owner-gated Dependency Review
-workflow are on `main`. Post-merge inspection at `215368f` confirmed that GitHub
+workflow are on `main`. Post-merge inspection at `39877dd` confirmed that GitHub
 recognizes `.github/SECURITY.md`, CodeQL analyses for `actions`, `c-cpp`, and `python`
 succeeded with zero open code-scanning alerts (the 13 baseline actions cache-poisoning
 findings closed after the revision redirect was removed), and Dependabot version updates
-opened two grouped pull requests (#1 and #2) with automatic labels. Private Vulnerability
-Reporting, Dependabot alerts/security updates, dependency graph/automatic submission,
-secret scanning, push protection, and CodeQL default setup remain enabled; eight
-transitive Gradle-tooling Dependabot alerts remain open. No dependency versions, remote
-setting, ruleset, or branch protection were changed. Java/Kotlin CodeQL coverage and the
-manual Dependency Review run still require owner action. See
+opened grouped PRs #1 and #2 with automatic labels. The maintainer merged both PRs:
+`gradle/actions/setup-gradle` is v6.5.0, AGP is 9.5.3, Kotlin is 2.5.0, Gradle is 9.9.4,
+Compose BOM is 2026.12.00, Haze is 2.3.0, Hummingbird is 1.8.0, and Sonner is 0.5.0;
+open Dependabot alerts dropped from 8 to 0 without dismissal. Administrative hardening
+on 2026-12-19 restricted Actions to the exact pinned-action allowlist with SHA pinning
+required and created active `protect-main` and `protect-release-tags` rulesets. Secret
+scanning and push protection remain enabled; generic non-provider patterns and validity
+checks remain disabled after the API update, and the CodeQL `java-kotlin` default-setup
+validation failed and was not retained. Private Vulnerability Reporting, dependency
+graph/automatic submission, and Dependabot alerts/security updates remain enabled. The
+manual Dependency Review and Tests workflows still need owner-authorized execution. See
 [`docs/github-security.md`](../github-security.md) for evidence, decisions, and pending
 administrative actions.
 

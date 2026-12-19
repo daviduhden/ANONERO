@@ -66,10 +66,12 @@ Private Vulnerability Reporting and draft repository security advisories are the
 disclosure path; Dependabot alerts/security updates and the dependency graph (including
 automatic Gradle submission) monitor Maven/Gradle and Actions references; secret scanning
 and push protection guard pushes; and the GitHub-managed CodeQL default setup scans
-Actions, C/C++, and Python while Java/Kotlin coverage awaits owner action. Repository
-workflows remain manual-dispatch-only and owner-gated. GitHub-managed scanning and
-Dependabot run remotely, so local static checks cannot prove their state or findings.
-See [`docs/github-security.md`](github-security.md).
+Actions, C/C++, and Python after Java/Kotlin default-setup validation failed and was not
+retained. Actions permissions require selected pinned actions and SHA pinning, and
+active rulesets protect `main` and `v*` release tags. Repository workflows remain
+manual-dispatch-only and owner-gated. GitHub-managed scanning and Dependabot run
+remotely, so local static checks cannot prove their state or findings. See
+[`docs/github-security.md`](github-security.md).
 
 ## 3. Threat model
 

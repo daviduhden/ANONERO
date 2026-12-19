@@ -1,6 +1,6 @@
 # Dependency inventory and update record
 
-Audit date: 2026-11-09. Refresh: 2026-12-19 (GitHub security automation). Base commit: `ed8b097`.
+Audit date: 2026-11-09. Refresh: 2026-12-19 (GitHub security automation and Dependabot PRs #1/#2). Base commit: `ed8b097`.
 
 This record covers direct and relevant transitive dependencies, toolchains, native
 pins, GitHub Actions, and container inputs. Versions were checked against official
@@ -25,10 +25,10 @@ enumerated; `kotlinx.coroutines` was promoted to a direct declaration.
 
 | Component | Before | After | Latest stable checked | Status |
 | --- | --- | --- | --- | --- |
-| Android Gradle Plugin | 9.3.3 | **9.5.1** | 9.5.1 | Updated |
-| Gradle wrapper | 9.7.0 | **9.9.0** | 9.9.0 | Updated, SHA-256 pinned |
-| Kotlin / KGP / Compose compiler / serialization plugin | 2.4.21 | 2.4.21 | 2.4.21 (2.5.0-Beta2 excluded) | Already latest stable |
-| Compose BOM | 2026.09.00 | **2026.11.01** | 2026.11.01 | November lint advisory |
+| Android Gradle Plugin | 9.3.3 | **9.5.3** | 9.5.3 | Updated by Dependabot PR #2 |
+| Gradle wrapper | 9.7.0 | **9.9.4** | 9.9.4 | Updated by Dependabot PR #2, SHA-256 pinned |
+| Kotlin / KGP / Compose compiler / serialization plugin | 2.4.21 | **2.5.0** | 2.5.0 | Updated by Dependabot PR #2 |
+| Compose BOM | 2026.09.00 | **2026.12.00** | 2026.12.00 | Updated by Dependabot PR #2 |
 | `androidx.core:core-ktx` | 1.19.1 | 1.19.1 | 1.19.1 | Already latest stable |
 | `androidx.lifecycle` | 2.11.0 | **2.11.1** | 2.11.1 | November lint advisory |
 | `androidx.activity:activity-compose` | 1.13.0 | 1.13.0 | 1.13.0 (1.14.0-alpha03 excluded) | Already latest stable |
@@ -40,13 +40,13 @@ enumerated; `kotlinx.coroutines` was promoted to a direct declaration.
 | Espresso | 3.7.0 | 3.7.0 | 3.7.0 (3.8.0-alpha03 excluded) | Already latest stable |
 | JUnit 4 | 4.13.2 | 4.13.2 | 4.13.2 | Already latest stable |
 | Koin BOM | 4.2.2 | 4.2.2 | 4.2.2 (4.3.0-Beta1 excluded) | Already latest stable |
-| kotlinx.serialization JSON | 1.12.0 | **1.13.0** | 1.13.0 | Updated; built on Kotlin 2.4.10 (project uses 2.4.21) and reverts the 1.12 exception-wrapping change |
+| kotlinx.serialization JSON | 1.12.0 | **1.13.0** | 1.13.0 | Updated; built on Kotlin 2.4.10 (project now uses Kotlin 2.5.0) and reverts the 1.12 exception-wrapping change |
 | kotlinx.coroutines | transitive | **1.11.0 (explicit)** | 1.11.0 | Declared directly; was previously resolved transitively |
 | kmp-tor runtime | 2.6.0 | 2.6.0 | 2.6.0 | Already latest stable |
 | kmp-tor resource-exec-tor | 409.5.0 | 409.5.0 | 409.5.0 | Already latest stable |
-| Haze / Haze Blur | 2.1.0 | 2.1.0 | 2.1.0 | Already latest stable |
-| Hummingbird UR | 1.7.6 | 1.7.6 | 1.7.6 | Already latest stable |
-| Sonner | 0.4.0 | 0.4.0 | 0.4.0 | Already latest stable |
+| Haze / Haze Blur | 2.1.0 | **2.3.0** | 2.3.0 | Updated by Dependabot PR #2; requires API 24 and compileSdk 37.1+ (project floor API 29, compileSdk 37.2) |
+| Hummingbird UR | 1.7.6 | **1.8.0** | 1.8.0 | Updated by Dependabot PR #2 |
+| Sonner | 0.4.0 | **0.5.0** | 0.5.0 | Updated by Dependabot PR #2 |
 | BoofCV core | 1.6.0 | 1.6.0 | 1.6.0 | Already latest stable |
 | ZXing core | 3.5.4 | 3.5.4 | 3.5.4 | Already latest stable |
 | Timber | 5.0.1 | 5.0.1 | 5.0.1 | Already latest stable |
@@ -105,7 +105,7 @@ current release tag commit.
 | `actions/download-artifact` | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | Already latest |
 | `actions/setup-java` | v6.3.0 | `d1374f8ac74474200d16ef8ecee22c7ae7a51880` | Updated |
 | `android-actions/setup-android` | v4.0.4 | `be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd` | Already latest |
-| gradle/actions | v6.4.1 | `8da46b539cd8fe6ab27ca75128919a18d757604c` | Already latest |
+| gradle/actions | **v6.5.0** | `e8fca55a592a1b6a1217db26eec54c8faaf5aceb` | Updated by Dependabot PR #1 |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | Already latest |
 | `ReactiveCircus/android-emulator-runner` | v2.9.0 → **v2.38.0** | `a421e43855164a8197daf9d8d40fe71c6996bb0d` | Updated |
 | `actions/dependency-review-action` | **v5.0.1** | `bbc44d14a204704ccc493733616cd1e93a0321ec` | Added for the manual Dependency Review workflow |
@@ -116,11 +116,12 @@ because the project has not defined one.
 
 ## 4. Code and configuration changes
 
-- `gradle/libs.versions.toml`: AGP 9.5.1; explicit kotlinx-coroutines 1.11.0 entry.
-- `gradle/wrapper/gradle-wrapper.properties`: Gradle 9.9.0 and official SHA-256.
-- `gradle/wrapper/gradle-wrapper.jar`: official Gradle 9.9.0 wrapper JAR, verified
-  against the published `gradle-9.9.0-wrapper.jar.sha256`
-  (`621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8`).
+- `gradle/libs.versions.toml`: AGP 9.5.3, Kotlin 2.5.0, Compose BOM 2026.12.00,
+  Haze 2.3.0, Hummingbird 1.8.0, Sonner 0.5.0, and explicit kotlinx-coroutines 1.11.0.
+- `gradle/wrapper/gradle-wrapper.properties`: Gradle 9.9.4 and SHA-256
+  `b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b`.
+  Dependabot PR #2 also updated `gradlew` and `gradlew.bat`; the wrapper JAR is unchanged
+  in that PR and remains checked in for CI validation.
 - `app/build.gradle.kts`: `compileSdkMinor = 2`, NDK 30.0.16248370, CMake 4.1.2,
   explicit kotlinx-coroutines dependency, updated comments.
 - `app/CMakeLists.txt`: minimum CMake 3.22 (compatible with CMake 4.x).
@@ -142,16 +143,20 @@ Gradle 9.7.
   dependency submission, secret scanning, push protection, Private Vulnerability
   Reporting, and CodeQL default setup (`actions`, `c-cpp`, `python`) are enabled
   remotely and were inspected read-only on 2026-12-19.
-- Post-merge verification at `215368f` confirmed Dependabot version updates are active:
-  grouped PR #1 bumps `gradle/actions/setup-gradle` 6.4.1 to 6.5.0 and grouped PR #2
-  contains 10 Gradle updates; both await maintainer review. CodeQL rescanned `215368f`
-  with zero open alerts, and no dependency versions were changed by the security
-  integration task.
-- The eight Dependabot alerts observed at baseline are transitive dependencies of the
-  Android/Gradle tooling classpath reported under `settings.gradle.kts` (Guava, Bouncy
-  Castle, `jose4j`, `jdom2`, `commons-lang3`, and `httpclient`). Gradle security updates
-  cannot automatically patch transitive entries submitted through the dependency
-  submission API; review the parent tooling dependency instead of dismissing alerts.
+- Dependabot PR #1 (grouped `github-actions-minor-patch`: `gradle/actions/setup-gradle`
+  6.4.1 to 6.5.0) and PR #2 (grouped `gradle-minor-patch`: 10 Android/Kotlin/Gradle
+  updates) were merged by the maintainer. The repository pins now match the merged
+  versions above.
+- Dependabot alerts dropped from 8 open alerts to **0 open alerts** after PR #2 merged;
+  the baseline alerts were transitive Android/Gradle tooling dependencies reported under
+  `settings.gradle.kts` (Guava, Bouncy Castle, `jose4j`, `jdom2`, `commons-lang3`, and
+  `httpclient`). No alert was dismissed manually.
+- Administrative hardening applied on 2026-12-19: Actions restricted to selected pinned
+  actions with `sha_pinning_required: true`; active rulesets `protect-main` and
+  `protect-release-tags`; CodeQL default setup validation requested with `java-kotlin`;
+  secret-scanning generic pattern and validity-check API update left the settings
+  unchanged (still disabled). Manual workflow execution is the validation authority for
+  the merged dependency updates.
 - Native dependencies remain manual pins: Dependabot `docker` cannot resolve the
   `FROM ${BASE}` digest indirection in `external-libs/Containerfile`, and the Monero
   submodule is tied to the patch series and native build validation.
@@ -200,7 +205,7 @@ invocation cannot reformat the vendored Monero tree.
   ML-KEM key derivation, removed XMSS/LMS) are not used by ANONERO; the project imports
   only `SHA256Digest`, `PKCS5S2ParametersGenerator`, `KeyParameter`, and `Base64`.
 - kotlinx.serialization 1.13.0 is built on Kotlin 2.4.10 and reverts the exception
-  wrapping introduced in 1.12.0; the project uses Kotlin 2.4.21 and still catches
+  wrapping introduced in 1.12.0; the project now uses Kotlin 2.5.0 and still catches
   `SerializationException` in the node and backup serializers.
 - No connection, proxy, LWS, Keystore, or Monero protocol behavior was changed by
   these dependency updates.
@@ -228,9 +233,12 @@ These updates are **not** validated until GitHub Actions succeeds:
 - `native`: CMake 4.4.5 + NDK r30 + Boost 1.92 + zlib 1.4 must produce the Monero
   archives; this is the highest-risk update.
 - `instrumented`: API 35 emulator with compileSdk 37.2/NDK 30.
-- `release`: AGP 9.5.1 + Gradle 9.9.0 must build six APKs, with the existing
+- `release`: AGP 9.5.3 + Gradle 9.9.4 must build six APKs, with the existing
   verification of IDs, versions, minSdk, ABIs, `libanonero.so`, signatures, and
   checksums.
+- The merged Dependabot PR #1/#2 updates (AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0,
+  Compose BOM 2026.12.00, Haze 2.3.0, Hummingbird 1.8.0, Sonner 0.5.0,
+  setup-gradle v6.5.0) require a manual owner-authorized Tests workflow run on `main`.
 - A future dependency lockfile/verification task should be added in CI if reproducible
   resolution is required.
 

@@ -1,10 +1,10 @@
 # GitHub security integration
 
-Audit date: 2026-12-19; post-merge verification at `215368f` on 2026-12-19.
-Repository: `daviduhden/ANONERO` (public, default branch `main`). This document
-records the repository's GitHub security configuration, the local files that implement
-it, and the administrative steps that require the repository owner's explicit
-authorization.
+Audit date: 2026-12-19; post-merge verification at `39877dd` and administrative
+hardening applied on 2026-12-19. Repository: `daviduhden/ANONERO` (public, default
+branch `main`). This document records the repository's GitHub security configuration,
+the local files that implement it, and the administrative steps that require the
+repository owner's explicit authorization.
 
 The repository keeps its manual-dispatch-only CI contract from `AGENTS.md`. Security
 workflows in this repository must use only `workflow_dispatch` and every executable job
@@ -20,23 +20,23 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
 | Security policy | Enabled and verified remotely | GitHub reports `securityPolicyUrl == https://github.com/daviduhden/ANONERO/security/policy` and `isSecurityPolicyEnabled == true` after `215368f`. Private vulnerability reporting is enabled. |
 | Security advisories | Available; no published advisories | Public repository with GitHub Security Advisories and CVE request support. Draft advisories and CVE requests are only created or published by the owner. |
 | Private Vulnerability Reporting | Enabled and verified | GitHub API reports `private-vulnerability-reporting.enabled == true`. The private report URL is `https://github.com/daviduhden/ANONERO/security/advisories/new`. |
-| Dependabot alerts | Enabled and verified | Vulnerability alerts endpoint returned HTTP 204. Eight open alerts were observed at the baseline; all are transitive build-tooling dependencies reported under `settings.gradle.kts`. |
-| Dependabot security updates | Enabled and verified | `automated-security-fixes.enabled == true`, `paused == false`. Gradle security updates have an upstream limitation: transitive dependencies submitted through the dependency submission API cannot be patched automatically unless a direct parent declaration or lockfile can be updated. |
-| Dependabot version updates | Enabled and verified | `.github/dependabot.yml` reached `main`; GitHub opened grouped PRs #1 (`github-actions` group: `gradle/actions/setup-gradle` 6.4.1 to 6.5.0) and #2 (`gradle` group: 10 updates) with automatic `dependencies`, `github_actions`, and `java` labels. Both remain open for maintainer review. |
+| Dependabot alerts | Enabled and verified; 0 open alerts | Open alert count is 0 after Dependabot PR #2 merged. All eight baseline transitive tooling alerts (Guava, Bouncy Castle, `jose4j`, `jdom2`, `commons-lang3`, `httpclient`) closed without manual dismissal. |
+| Dependabot security updates | Enabled and verified | `automated-security-fixes.enabled == true`, `paused == false`; no open alerts currently. Gradle security updates retain the upstream limitation for transitive dependencies submitted through the dependency submission API when no direct parent declaration or lockfile can be updated. |
+| Dependabot version updates | Enabled and verified | Grouped PRs #1 (`github-actions`: `gradle/actions/setup-gradle` 6.4.1 to 6.5.0) and #2 (`gradle`: 10 updates including AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4) were merged by the maintainer. Automatic `dependencies`, `github_actions`, and `java` labels and grouped PR behavior were confirmed. |
 | Dependency graph | Enabled and verified | Six manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
 | Dependency Review | Configured and workflow active; pending owner run | Manual `.github/workflows/dependency-review.yml` is active on the default branch and uses `actions/dependency-review-action` pinned to `v5.0.1`. Automatic `pull_request` review is incompatible with the manual-only workflow policy; no owner-authorized run has been recorded yet. |
-| Code Scanning | Enabled and verified remotely; 0 open alerts | CodeQL default setup is configured for `actions`, `c-cpp`, and `python` with the default query suite, `remote` threat model, and weekly schedule. Analyses at `215368f` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. A Java/Kotlin analysis failed earlier and is not currently in the selected language list. |
-| CodeQL | Default setup active | No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible. The code scanning default setup is a GitHub-managed workflow, not a repository workflow file. |
-| SARIF Integration | Not configured | CodeQL default setup currently covers `actions`, `c-cpp`, and `python`; Java/Kotlin is not selected yet. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
-| Secret Scanning | Enabled and verified | `secret_scanning.status == enabled`; zero open secret-scanning alerts were observed. Generic non-provider patterns and validity checks are disabled in the repository settings. |
+| Code Scanning | Enabled and verified remotely for `actions`, `c-cpp`, `python`; 0 open alerts | CodeQL default setup uses the default query suite, `remote` threat model, and weekly schedule. Analyses at `39877dd` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. The 2026-12-19 Java/Kotlin validation run (50507717872) failed with `unsuccessful execution, exit code: 0` and the language was not retained. |
+| CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin needs a separate build-strategy decision before retrying. |
+| SARIF Integration | Not configured | CodeQL default setup covers `actions`, `c-cpp`, and `python`; Java/Kotlin remains uncovered because default-setup autobuild fails. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
+| Secret Scanning | Enabled and verified; 0 open alerts | `secret_scanning.status == enabled`; zero open secret-scanning alerts. Non-provider patterns and validity checks remain disabled: the 2026-12-19 API update returned 200 but the readback stayed disabled, so the feature is not applied for this repository/plan. |
 | Push Protection | Enabled and verified | `secret_scanning_push_protection.status == enabled`. Bypass policy remains the GitHub default; the repository is effectively owner-maintained. |
-| GitHub Actions hardening | Implemented and verified statically and by post-merge CodeQL rescan | Actions are pinned to full commit SHAs with version comments; default `GITHUB_TOKEN` permission is read-only; jobs use explicit least-privilege permissions, timeouts, concurrency groups, and `persist-credentials: false`. The test workflow no longer accepts a revision redirect input; CodeQL rescanned `215368f` with zero open alerts after the merge. Remote Actions allowlist and SHA-pinning enforcement still need owner action. |
-| Artifact Attestations | Not implemented | Release assets already have per-app v2/v3 signatures, pinned certificate checks, and `SHA256SUMS`. Adding `actions/attest` would change the release trust boundary and needs explicit owner authorization plus a pinned action and CI validation. |
+| GitHub Actions hardening | Configured and verified | Actions are pinned to full commit SHAs with version comments; default `GITHUB_TOKEN` permission is read-only; jobs use explicit least-privilege permissions, timeouts, concurrency groups, and `persist-credentials: false`. Remote Actions permissions now use `allowed_actions: selected` with exact pinned-action patterns and `sha_pinning_required: true`. CodeQL rescans confirmed zero open alerts. |
+| Artifact Attestations | Not implemented; evaluated | Release assets already have per-app v2/v3 signatures, pinned certificate checks, and `SHA256SUMS`. Adding `actions/attest` would change the release trust boundary and was deferred pending an explicit signing/provenance decision. |
 | SBOM | Available through GitHub; no extra workflow | The dependency graph provides SPDX 2.3 export. Native inputs are pinned and inventoried in `docs/architecture/dependencies.md` and `external-libs/build.sh`; GitHub's SBOM does not describe those manually pinned sources. |
-| Repository Rulesets | Not configured | API returned zero rulesets. Recommended rules are described below and require owner action. |
-| Branch Protection | Not configured | The `main` branch protection API returned HTTP 404. Recommended ruleset/branch-protection settings are described below. |
+| Repository Rulesets | Enabled and verified | Active rulesets `protect-main` (id 29990281, `~DEFAULT_BRANCH`, deletion and non-fast-forward blocked) and `protect-release-tags` (id 29990282, `refs/tags/v*`, deletion and non-fast-forward blocked), with no bypass actors. |
+| Branch Protection | Not configured; covered by ruleset | The classic `main` branch protection API remains HTTP 404, but ruleset `protect-main` enforces deletion and force-push restrictions without requiring reviews or status checks that would block a sole maintainer or conflict with manual-only CI. |
 | Environments | Configured and verified | `android-anon-release`, `android-nero-release`, and `release` require reviewers, set `can_admins_bypass == false`, and allow deployments only from the custom `main` branch policy. |
-| Actions permissions | Verified; hardening recommended | Actions enabled, `allowed_actions == all`, `sha_pinning_required == false`, default workflow permissions `read`, and Actions cannot approve pull requests. Restricting allowed actions and requiring SHA pinning is recommended. |
+| Actions permissions | Configured and verified | Actions enabled with `allowed_actions == selected`, `sha_pinning_required == true`, `github_owned_allowed == false`, `verified_allowed == false`, and exact `owner/repo@*` patterns for the eight actions in use. Default workflow permissions remain `read` and Actions cannot approve pull requests. |
 | Releases and tags | None observed | GitHub Releases and tags lists were empty at the baseline, so no published-advisory/tag remediation is possible yet. |
 
 ## 2. Local configuration
@@ -77,17 +77,19 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
   `build(deps): bump ...` style. Production, debug, and test declarations in the Gradle
   manifests are all eligible for version updates.
 
-## 3. GitHub-managed features requiring administrative action
+## 3. Administrative settings and verification
 
-Do not run these commands without explicit authorization from the repository owner.
-They change remote repository settings. Commands use `gh` authenticated as an account
-with repository administration permission.
+These remote repository settings were applied on 2026-12-19 with explicit owner
+authorization. Commands use `gh` authenticated as an account with repository
+administration permission. Do not change them further without owner authorization.
 
 ### 3.1 Enable Java/Kotlin in CodeQL default setup
 
-The current default setup covers `actions`, `c-cpp`, and `python`. Earlier Java/Kotlin
-autobuild failed, so it is not selected. Add `java-kotlin` and monitor the resulting
-validation run:
+The default setup covered `actions`, `c-cpp`, and `python`; earlier Java/Kotlin
+autobuild failed. On 2026-12-19 the setup was updated to include `java-kotlin` and a
+CodeQL validation run (50507717872) was started. The validation analysis failed with
+`unsuccessful execution, exit code: 0`, and the readback still lists only `actions`,
+`c-cpp`, and `python`. The request used:
 
 ```sh
 gh api -X PATCH repos/daviduhden/ANONERO/code-scanning/default-setup --input - <<'JSON'
@@ -107,18 +109,20 @@ gh api repos/daviduhden/ANONERO/code-scanning/default-setup
 gh api 'repos/daviduhden/ANONERO/code-scanning/analyses?per_page=10'
 ```
 
-If the Java/Kotlin default analysis still fails because no build is available, do not
-add a second advanced CodeQL workflow while default setup remains configured. Make a
-separate decision between fixing the default setup and replacing it with an advanced
-workflow; an advanced workflow would need a manual-only-compatible design or an explicit
-change to the repository CI policy.
+Because the Java/Kotlin default analysis fails without a supported build, do not add a
+second advanced CodeQL workflow while default setup remains configured. Make a separate
+decision between fixing the default setup and replacing it with an advanced workflow;
+an advanced workflow would need a manual-only-compatible design and a working Android
+build strategy, or an explicit change to the repository CI policy.
 
 ### 3.2 Secret scanning generic patterns and validity checks
 
-Secret scanning and push protection are already enabled. Generic/non-provider patterns
-and validity checks are disabled. If the account's plan supports them, enable them in
-Settings → Security and quality → Secret Protection, or check the current REST schema
-and update the repository setting:
+Secret scanning and push protection are enabled. Generic/non-provider patterns and
+validity checks are disabled; an authorized repository PATCH on 2026-12-19 returned
+HTTP 200 but the readback remained disabled, so this feature is not applied for the
+current repository/plan. If it becomes available, enable it in Settings → Security and
+quality → Secret Protection, or check the current REST schema and update the repository
+setting:
 
 ```sh
 gh api -X PATCH repos/daviduhden/ANONERO --input - <<'JSON'
@@ -137,9 +141,8 @@ Do not add path exclusions that hide test fixtures or configuration files from s
 
 ### 3.3 Restrict Actions and require SHA pinning
 
-All current workflow actions already use full commit SHAs, but the repository setting
-still allows any action. Restrict the allowlist to the actions this repository uses and
-require SHA pinning:
+All current workflow actions use full commit SHAs. The repository setting was
+restricted on 2026-12-19 to the exact action allowlist and SHA pinning was required:
 
 ```sh
 gh api -X PUT repos/daviduhden/ANONERO/actions/permissions --input - <<'JSON'
@@ -176,8 +179,10 @@ Do not allow unpinned tags; `sha_pinning_required` enforces full-length commit S
 ### 3.4 Protect `main` and release tags with rulesets
 
 The repository is maintained by one owner and its required checks run only by manual
-dispatch. Do not require PR reviews or required status checks that the owner cannot
-satisfy or that would block direct maintenance. Recommended baseline rules:
+dispatch. On 2026-12-19 the two baseline rulesets `protect-main` and
+`protect-release-tags` were created active with no bypass actors. Do not require PR
+reviews or required status checks that the owner cannot satisfy or that would block
+direct maintenance. Applied rules:
 
 - Branch ruleset for `~DEFAULT_BRANCH` (`main`): block deletions and non-fast-forward
   (force) pushes. Leave required reviews and required status checks unset unless a review
@@ -219,21 +224,23 @@ gh api repos/daviduhden/ANONERO/rulesets
 Keep the existing environment settings: all three release environments already require
 reviewers, deny administrator bypass, and restrict deployment to `main`.
 
-### 3.5 Post-merge verification (2026-12-19, `215368f`)
+### 3.5 Post-merge and administrative verification (2026-12-19, `39877dd`)
 
 The repository files are on `main` and the following state was verified read-only:
 
 - GitHub recognizes `.github/SECURITY.md` via the security policy API.
 - `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/config.yml`, and
   `.github/workflows/dependency-review.yml` are present on the default branch.
-- CodeQL analyses for `actions`, `c-cpp`, and `python` succeeded at `215368f`; open
+- CodeQL analyses for `actions`, `c-cpp`, and `python` succeeded at `39877dd`; open
   code-scanning alerts dropped from 13 to 0 without dismissing any alert.
-- Dependabot version updates are active and opened two grouped pull requests (#1 and #2)
-  with automatic labels. They await maintainer review; no dependency versions were
-  changed as part of the security integration.
-- Eight transitive Gradle-tooling Dependabot alerts remain open.
-- The manual Dependency Review workflow and the administrative changes in sections
-  3.1–3.4 still require owner action.
+- Dependabot version updates opened grouped PRs #1 and #2; both were merged by the
+  maintainer and open Dependabot alerts dropped from 8 to 0.
+- Actions permissions are restricted to the exact pinned-action allowlist with SHA
+  pinning required; rulesets `protect-main` and `protect-release-tags` are active.
+- Secret-scanning non-provider patterns and validity checks remain disabled after the
+  API update; CodeQL Java/Kotlin validation is tracked by run 50507717872.
+- Manual workflow execution remains the validation authority for the merged dependency
+  updates and code changes.
 
 Verification commands:
 
@@ -249,14 +256,11 @@ gh pr list --state open
 
 ## 4. Existing alerts and pending risks
 
-- **Dependabot alerts (8 at baseline):** Guava, Bouncy Castle (`bcprov-jdk18on`,
-  `bcpkix-jdk18on`), `jose4j`, `jdom2`, `commons-lang3`, and `httpclient` are reported as
-  transitive dependencies under `settings.gradle.kts` from the Android/Gradle tooling
-  classpath. The application's direct Bouncy Castle catalog pin is already 1.87, but
-  the tooling classpath carries 1.80.2. Do not dismiss these alerts or add blanket
-  overrides without a build/test plan; the Gradle Dependabot limitation prevents
-  automatic security-update PRs for these transitive entries. Review the parent tooling
-  dependency and native/Gradle compatibility before changing pins.
+- **Dependabot alerts (resolved):** The eight baseline alerts (Guava, Bouncy Castle,
+  `jose4j`, `jdom2`, `commons-lang3`, `httpclient`) were transitive Android/Gradle
+  tooling dependencies reported under `settings.gradle.kts`. Merging Dependabot PR #2
+  (AGP 9.5.3 and related Gradle updates) reduced the open alert count to 0; no alert was
+  dismissed manually.
 - **Code scanning alerts (resolved after merge):** The 13 baseline findings were
   `actions/cache-poisoning/poisonable-step` alerts in `.github/workflows/test.yml`
   caused by the workflow-dispatch `ref` input flowing through the authorization job
@@ -267,12 +271,14 @@ gh pr list --state open
   not pinned beyond the version catalog. Generating and validating a lockfile or
   verification metadata requires a CI Gradle resolution step, not a local build.
 - **Dependabot version updates are active:** The first cycle produced two grouped PRs
-  rather than per-dependency PRs, confirming the grouping and label configuration. Keep
+  rather than per-dependency PRs; both were merged and resolved all open alerts. Keep
   watching subsequent cycles for excessive or incompatible PRs; adjust groups/limits
   without hiding security updates.
-- **CodeQL Java/Kotlin coverage is incomplete** until the default setup language list is
-  updated and the analysis succeeds. The C/C++ and Python analyses cover the JNI adapter
-  and scripts; the Actions analysis covers workflow security findings.
+- **CodeQL Java/Kotlin coverage remains incomplete:** validation run 50507717872 failed
+  with `unsuccessful execution, exit code: 0` and the default setup did not retain
+  `java-kotlin`. Do not claim coverage until a supported build strategy and successful
+  analysis exist. The C/C++ and Python analyses cover the JNI adapter and scripts; the
+  Actions analysis covers workflow security findings.
 - **Native inputs outside GitHub dependency graph:** `external-libs/build.sh`,
   `external-libs/Makefile`, the Containerfile, the Monero submodule, and the patch
   series are manually pinned and reviewed. Dependency graph/Dependabot coverage does not
@@ -327,9 +333,12 @@ Local static validation performed for this change:
 - `python3 scripts/validate-agent-knowledge.py --scope worktree`
 - `git diff --check` and Markdown link/path checks
 
-Post-merge remote verification confirmed security policy recognition, successful CodeQL
-analyses at `215368f`, closure of the 13 actions alerts, and active grouped Dependabot
-version updates. Still pending: an owner-authorized Dependency Review run, the
-administrative changes in sections 3.1–3.4, review/merge decisions for Dependabot PRs
-#1 and #2, and any future attestation/SBOM publication. Local static validation cannot
-prove runtime action behavior or remote settings beyond the observed snapshot.
+Post-merge and administrative remote verification confirmed security policy recognition,
+successful CodeQL analyses for `actions`, `c-cpp`, and `python`, closure of the 13
+actions alerts, Dependabot PRs #1 and #2 merged with 0 open Dependabot alerts, restricted
+Actions permissions with SHA pinning, and active `main`/`tag` rulesets. The Java/Kotlin
+CodeQL validation failed and was not retained. Still pending: execution of the manual
+Dependency Review and Tests workflows, secret-scanning generic/validity availability, a
+Java/Kotlin CodeQL build-strategy decision, and any future attestation/SBOM publication.
+Local static validation cannot prove runtime action behavior or remote settings beyond
+the observed snapshot.

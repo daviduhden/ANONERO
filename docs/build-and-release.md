@@ -8,9 +8,9 @@ in [`architecture/dependencies.md`](architecture/dependencies.md).
 
 | Input | Current pin | Source |
 | --- | --- | --- |
-| Gradle | 9.9.0 | `gradle/wrapper/gradle-wrapper.properties` + wrapper JAR |
-| Android Gradle Plugin | 9.5.1 | `gradle/libs.versions.toml` |
-| Kotlin / Compose compiler | 2.4.21 | `gradle/libs.versions.toml` |
+| Gradle | 9.9.4 | `gradle/wrapper/gradle-wrapper.properties` + wrapper JAR |
+| Android Gradle Plugin | 9.5.3 | `gradle/libs.versions.toml` |
+| Kotlin / Compose compiler | 2.5.0 | `gradle/libs.versions.toml` |
 | Java build JDK | 17 | workflows; AGP 9.5 minimum/default |
 | compileSdk / targetSdk | 37.2 / 37.0 | `app/build.gradle.kts` |
 | Build Tools | 37.0.0 | `app/build.gradle.kts` |
