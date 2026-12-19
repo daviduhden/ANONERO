@@ -488,7 +488,8 @@ Rules for documentation:
   toolchain (AGP 9.5.3, Gradle 9.9.4, CMake 4.1.2, NDK 30) are the current pins; the
   project-owned adapter uses `-Werror` and compiled without warnings in `43521054641`.
   Dependabot PRs #1/#2 merged the AGP/Gradle/Kotlin/wrapper updates on 2026-12-19;
-  manual Tests workflow execution is required to validate that revision.
+  manual Tests run 50507978927 validated that revision with all nine jobs passing after
+  an authorized lint-only rerun for Maven Central HTTP 429 (CI-039).
 - Multi-transport support (embedded/external Tor, i2pd/InviZible/official I2P Java, system VPN, custom SOCKS5) is
   implemented and statically reviewed. Live provider availability, DNS behavior,
   wallet2 `socks5://`/HTTPS handling, and Android per-app VPN routing remain unverified.

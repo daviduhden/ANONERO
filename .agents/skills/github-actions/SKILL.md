@@ -303,8 +303,12 @@ actions cache-poisoning alerts cleared from 13 to 0 without dismissal; Dependabo
 Dependabot alerts dropped from 8 to 0; Actions permissions are restricted to the exact
 pinned-action allowlist with SHA pinning required; and active rulesets protect `main`
 and `v*` tags. Java/Kotlin CodeQL default-setup validation failed and was not retained,
-secret-scanning generic/validity settings remained disabled after the API update, and
-manual Dependency Review/Tests workflow execution remains the validation authority for
-the merged dependency updates. Do not claim remote activation of future files or
-administrative changes before merge/owner action. Do not run `gh api` mutating commands
-or workflow dispatches without explicit authorization.
+and secret-scanning generic/validity settings remained disabled after the API update.
+Owner-authorized manual workflows at `6bc0920` validated the integration: Agent Knowledge
+Validation 50507973602 and Dependency Review 50507976575 (`937020a` to `39877dd`) passed,
+and Tests 50507978927 passed all nine jobs after a lint-only rerun for Maven Central HTTP
+429 (CI-039). Preserve the initial lint failure evidence before a permitted failed-job
+rerun; do not retry through `run-gradle-ci.sh` after Gradle tasks start or relax lint.
+Do not claim remote activation of future files or administrative changes before
+merge/owner action. Do not run `gh api` mutating commands or workflow dispatches without
+explicit authorization.

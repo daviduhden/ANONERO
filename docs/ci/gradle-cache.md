@@ -88,3 +88,26 @@ routes wipe writes through `SharedPreferences.commitEdit` and documents the
 scoped UseKtx exception there. The helper returns the synchronous disk-write
 verdict needed by its callers. These changes address all ten historical sites
 in source. The missing reports on `9734264` leave current lint results unknown.
+
+## CI-039 recurrence on 6bc0920
+
+[Tests run 50507978927](https://github.com/daviduhden/ANONERO/actions/runs/50507978927)
+tested `6bc0920cc12fae4f508859e8c1d303f468b07fb7` after the Dependabot
+PR #1/#2 merge. On the first attempt, owner authorization, JNI symbol contract,
+Kotlin/C++ policy, JVM unit tests, localization, native archives, debug APK
+assembly/linking and API 35 instrumentation all passed. Android Lint failed
+after 1m13s during dependency resolution, before producing lint XML, because
+Maven Central returned HTTP 429 while resolving test/tooling artifacts
+(`org.hamcrest:hamcrest-library:1.3`, `kotlinx-coroutines-test:1.11.0`,
+`error_prone_annotations:2.30.0`, and related entries). The Gradle task had
+already started, so the bounded root-classpath retry wrapper intentionally did
+not retry.
+
+The failure was an external rate limit, not a source or merged-dependency
+defect. The first attempt and its logs/artifacts were preserved. After an
+authorized `gh run rerun --failed`, only Android Lint was rerun; it completed
+in 4m7s and the Tests run finished green with all nine jobs passing. The
+existing wrapper and cache policy remain unchanged: do not retry through the
+wrapper after Gradle tasks start, and do not hide the diagnostic or relax Lint.
+Future cold-cache or rate-limited lint runs can still require upstream access
+or an explicit owner-authorized failed-job rerun.

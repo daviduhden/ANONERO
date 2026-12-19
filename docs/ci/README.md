@@ -83,6 +83,18 @@ provide them.
 
 ## Latest evidence
 
+- [Tests 50507978927](https://github.com/daviduhden/ANONERO/actions/runs/50507978927)
+  at `6bc0920` passed all nine jobs after one owner-authorized lint-only rerun.
+  The first Android Lint attempt hit Maven Central HTTP 429 during dependency
+  resolution; the other eight jobs passed initially, and the lint rerun passed
+  in 4m7s. [CI-039](gradle-cache.md#ci-039-recurrence-on-6bc0920) records the
+  external rate-limit diagnosis and preserved evidence.
+- [Agent Knowledge Validation 50507973602](https://github.com/daviduhden/ANONERO/actions/runs/50507973602)
+  and [Dependency Review 50507976575](https://github.com/daviduhden/ANONERO/actions/runs/50507976575)
+  passed at `6bc0920`; the dependency review compared `937020a` to `39877dd`
+  and confirmed the Dependabot dependency changes introduced no known
+  vulnerability findings under the configured high-severity policy.
+
 - [Tests 45848781860](https://github.com/daviduhden/ANONERO/actions/runs/45848781860)
   at `9734264` passed eight of nine jobs. Maven Central HTTP 429 stopped
   Android Lint during configuration on both attempts. The debug APKs linked

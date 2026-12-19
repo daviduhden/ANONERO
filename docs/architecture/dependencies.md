@@ -146,7 +146,9 @@ Gradle 9.7.
 - Dependabot PR #1 (grouped `github-actions-minor-patch`: `gradle/actions/setup-gradle`
   6.4.1 to 6.5.0) and PR #2 (grouped `gradle-minor-patch`: 10 Android/Kotlin/Gradle
   updates) were merged by the maintainer. The repository pins now match the merged
-  versions above.
+  versions above. Manual Tests run 50507978927 at `6bc0920` passed all nine jobs after
+  one lint-only rerun for a Maven Central HTTP 429 (CI-039); JVM tests, lint, native
+  archives, debug APK assembly and API 35 instrumentation passed.
 - Dependabot alerts dropped from 8 open alerts to **0 open alerts** after PR #2 merged;
   the baseline alerts were transitive Android/Gradle tooling dependencies reported under
   `settings.gradle.kts` (Guava, Bouncy Castle, `jose4j`, `jdom2`, `commons-lang3`, and
@@ -155,8 +157,9 @@ Gradle 9.7.
   actions with `sha_pinning_required: true`; active rulesets `protect-main` and
   `protect-release-tags`; CodeQL default setup validation requested with `java-kotlin`;
   secret-scanning generic pattern and validity-check API update left the settings
-  unchanged (still disabled). Manual workflow execution is the validation authority for
-  the merged dependency updates.
+  unchanged (still disabled). Maintainer-authorized manual workflow execution (Agent
+  Knowledge Validation 50507973602, Dependency Review 50507976575, and Tests 50507978927
+  at `6bc0920`) validated the merged dependency updates.
 - Native dependencies remain manual pins: Dependabot `docker` cannot resolve the
   `FROM ${BASE}` digest indirection in `external-libs/Containerfile`, and the Monero
   submodule is tied to the patch series and native build validation.
@@ -238,7 +241,8 @@ These updates are **not** validated until GitHub Actions succeeds:
   checksums.
 - The merged Dependabot PR #1/#2 updates (AGP 9.5.3, Gradle 9.9.4, Kotlin 2.5.0,
   Compose BOM 2026.12.00, Haze 2.3.0, Hummingbird 1.8.0, Sonner 0.5.0,
-  setup-gradle v6.5.0) require a manual owner-authorized Tests workflow run on `main`.
+  setup-gradle v6.5.0) were validated by manual Tests run 50507978927 on `6bc0920`
+  (all nine jobs passed after one lint-only rerun for Maven Central HTTP 429).
 - A future dependency lockfile/verification task should be added in CI if reproducible
   resolution is required.
 

@@ -24,7 +24,7 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
 | Dependabot security updates | Enabled and verified | `automated-security-fixes.enabled == true`, `paused == false`; no open alerts currently. Gradle security updates retain the upstream limitation for transitive dependencies submitted through the dependency submission API when no direct parent declaration or lockfile can be updated. |
 | Dependabot version updates | Enabled and verified | Grouped PRs #1 (`github-actions`: `gradle/actions/setup-gradle` 6.4.1 to 6.5.0) and #2 (`gradle`: 10 updates including AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4) were merged by the maintainer. Automatic `dependencies`, `github_actions`, and `java` labels and grouped PR behavior were confirmed. |
 | Dependency graph | Enabled and verified | Six manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
-| Dependency Review | Configured and workflow active; pending owner run | Manual `.github/workflows/dependency-review.yml` is active on the default branch and uses `actions/dependency-review-action` pinned to `v5.0.1`. Automatic `pull_request` review is incompatible with the manual-only workflow policy; no owner-authorized run has been recorded yet. |
+| Dependency Review | Enabled and verified | Manual `.github/workflows/dependency-review.yml` uses `actions/dependency-review-action` pinned to `v5.0.1`. Owner-authorized run 50507976575 passed for base `937020a` → head `39877dd`, covering the merged Dependabot PR #1/#2 dependency changes with vulnerability checks enabled and license checks disabled. |
 | Code Scanning | Enabled and verified remotely for `actions`, `c-cpp`, `python`; 0 open alerts | CodeQL default setup uses the default query suite, `remote` threat model, and weekly schedule. Analyses at `39877dd` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. The 2026-12-19 Java/Kotlin validation run (50507717872) failed with `unsuccessful execution, exit code: 0` and the language was not retained. |
 | CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin needs a separate build-strategy decision before retrying. |
 | SARIF Integration | Not configured | CodeQL default setup covers `actions`, `c-cpp`, and `python`; Java/Kotlin remains uncovered because default-setup autobuild fails. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
@@ -238,9 +238,13 @@ The repository files are on `main` and the following state was verified read-onl
 - Actions permissions are restricted to the exact pinned-action allowlist with SHA
   pinning required; rulesets `protect-main` and `protect-release-tags` are active.
 - Secret-scanning non-provider patterns and validity checks remain disabled after the
-  API update; CodeQL Java/Kotlin validation is tracked by run 50507717872.
-- Manual workflow execution remains the validation authority for the merged dependency
-  updates and code changes.
+  API update; CodeQL Java/Kotlin validation run 50507717872 failed and was not retained.
+- Manual workflow execution at `6bc0920`: Agent Knowledge Validation run 50507973602
+  passed; Dependency Review run 50507976575 passed for `937020a` → `39877dd`; Tests run
+  50507978927 passed all nine jobs after an owner-authorized lint-only rerun. The first
+  Android Lint attempt hit Maven Central HTTP 429 (CI-039) and was preserved; the rerun
+  passed, including JVM tests, native archives, debug APK assembly and API 35
+  instrumentation.
 
 Verification commands:
 
@@ -336,9 +340,11 @@ Local static validation performed for this change:
 Post-merge and administrative remote verification confirmed security policy recognition,
 successful CodeQL analyses for `actions`, `c-cpp`, and `python`, closure of the 13
 actions alerts, Dependabot PRs #1 and #2 merged with 0 open Dependabot alerts, restricted
-Actions permissions with SHA pinning, and active `main`/`tag` rulesets. The Java/Kotlin
-CodeQL validation failed and was not retained. Still pending: execution of the manual
-Dependency Review and Tests workflows, secret-scanning generic/validity availability, a
-Java/Kotlin CodeQL build-strategy decision, and any future attestation/SBOM publication.
-Local static validation cannot prove runtime action behavior or remote settings beyond
-the observed snapshot.
+Actions permissions with SHA pinning, active `main`/`tag` rulesets, and successful
+Agent Knowledge Validation, Dependency Review, and Tests workflows at `6bc0920`. The
+Tests run required one owner-authorized lint-only rerun after a Maven Central HTTP 429;
+the final run passed all nine jobs. The Java/Kotlin CodeQL validation failed and was not
+retained. Still pending: secret-scanning generic/validity availability, a Java/Kotlin
+CodeQL build-strategy decision, and any future attestation/SBOM publication. Local
+static validation cannot prove runtime action behavior or remote settings beyond the
+observed snapshot.

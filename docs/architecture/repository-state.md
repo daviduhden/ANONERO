@@ -237,10 +237,13 @@ required and created active `protect-main` and `protect-release-tags` rulesets. 
 scanning and push protection remain enabled; generic non-provider patterns and validity
 checks remain disabled after the API update, and the CodeQL `java-kotlin` default-setup
 validation failed and was not retained. Private Vulnerability Reporting, dependency
-graph/automatic submission, and Dependabot alerts/security updates remain enabled. The
-manual Dependency Review and Tests workflows still need owner-authorized execution. See
-[`docs/github-security.md`](../github-security.md) for evidence, decisions, and pending
-administrative actions.
+graph/automatic submission, and Dependabot alerts/security updates remain enabled.
+Owner-authorized manual workflows at `6bc0920` ran after the documentation commit:
+Agent Knowledge Validation 50507973602 and Dependency Review 50507976575 (`937020a` to
+`39877dd`) passed; Tests 50507978927 passed all nine jobs after a lint-only rerun for
+Maven Central HTTP 429 (CI-039), validating JVM tests, lint, native archives, debug APK
+assembly and API 35 instrumentation. See [`docs/github-security.md`](../github-security.md)
+for evidence, decisions, and pending administrative actions.
 
 ### Evidence after the bf1cf25 build
 
