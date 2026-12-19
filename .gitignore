@@ -36,9 +36,17 @@ local.properties
 .kotlin
 app/anon/release/*.json
 app/anon/stageNet/*.json
-# Signing keystores must never be committed
+# Signing keystores and local credential files must never be committed
 *.jks
 *.keystore
+keystore.properties
+signing.properties
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
 
 # Python tooling caches
 __pycache__/

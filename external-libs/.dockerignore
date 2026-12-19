@@ -15,7 +15,10 @@
 # limitations under the License.
 #
 
-# Avoid sending prior build outputs and patch rejects into the build context.
+# Avoid sending prior build outputs, VCS metadata, credentials, and patch rejects
+# into the build context.
+.git/
+.git
 arm64-v8a/
 armeabi-v7a/
 linux-x86_64/
@@ -23,3 +26,13 @@ include/
 VERSION
 patches/*.rej
 patches/*.orig
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+keystore.properties
+signing.properties
