@@ -150,3 +150,8 @@ AndroidX library updates are resolved in the Android application. Check their
 AAR manifest floors and compile SDK requirements against API 29 and the Android
 toolchain. An AndroidX advisory alone does not require a change to Monero's ABI
 list, the native API selector or the NDK pin.
+
+When B2 reports no matching Histogram install alternative, inspect the
+local visibility requirement against the parent Jamroot. Keep the parent
+hidden visibility and warning flags intact. Reassess the Android-only
+workaround on every Boost update and check both ABI outputs and JNI links.

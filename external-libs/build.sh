@@ -214,6 +214,12 @@ dep_boost() {
 		--with-serialization --with-system --with-thread --with-locale
 		threading=multi)
 	if android; then
+		# Boost.Histogram #433. The local requirement also reaches generated
+		# install aliases. Retain the parent hidden visibility and warning flags.
+		local histogram=libs/histogram/build.jam
+		grep -Eq '^[[:space:]]+<visibility>hidden[[:space:]]*$' Jamroot
+		[[ $(grep -Ec '^[[:space:]]+<local-visibility>hidden[[:space:]]*$' "$histogram") == 1 ]]
+		sed -i '/^[[:space:]]*<local-visibility>hidden[[:space:]]*$/d' "$histogram"
 		echo "using clang : android : ${CXX} : <compileflags>--sysroot=${TC}/sysroot <compileflags>-I${PREFIX}/include <linkflags>--sysroot=${TC}/sysroot <linkflags>-L${PREFIX}/lib <linkflags>-liconv <archiver>${AR} <ranlib>${RANLIB} ;" >user-config.jam
 		./b2 "${B2[@]}" --user-config=user-config.jam runtime-link=static \
 			--build-dir=android --stagedir=android \
