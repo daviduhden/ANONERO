@@ -29,13 +29,12 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 ## Read first
 
 - `AGENTS.md`
-- `docs/architecture/repository-state.md`
+- `docs/features.md`
 - `docs/architecture/dependencies.md`
 - `docs/github-security.md`
 - `.github/SECURITY.md`
 - `.github/dependabot.yml`
 - `docs/ci/README.md`
-- `docs/ci/historical-failures.md`
 - `scripts/check-jni-contract.py`
 - `scripts/check-i18n.py`
 - `app/build.gradle.kts`
@@ -51,7 +50,7 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
    secrets, CI.
 3. **Inventory every diagnosis.** For each compile error, warning, test failure, crash,
    JNI/sanitizer diagnostic, or historical CI failure, record the run/commit, root cause,
-   related files, equivalent patterns, fix, and regression check in `docs/ci/`. Read logs
+   related files, equivalent patterns, fix, and regression check in a private incident report. Read logs
    and retained reports from successful and cancelled runs as well. Bind evidence to the tested SHA. Parse
    retained reports for failures, errors and skips, and distinguish runner
    cancellation from a test failure. Separate build warnings

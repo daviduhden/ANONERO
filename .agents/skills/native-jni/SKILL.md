@@ -130,7 +130,7 @@ boundary. Use a fixed JVM error on native failure and preserve pending JVM
 exceptions. A failed Polyseed lookup may reach the legacy mnemonic only when
 wallet2 returns normally with false. Secret display callers must surface the
 localized failure without logging material or treating the failed read as an
-unlock. See [seed JNI failure paths](../../../docs/ci/seed-jni-boundary.md).
+unlock. See [seed JNI failure paths](../../../docs/architecture/jni-boundary.md).
 
 Keep allocating transaction review accessors inside a native exception boundary.
 A failed read must raise a fixed Java error rather than collapse into an ordinary

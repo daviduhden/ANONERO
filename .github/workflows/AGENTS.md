@@ -27,7 +27,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `run_instrumented`: pass through to `test.yml`; default `true`.
   Jobs:
   - `authorize`: owner gate; every other job needs it.
-  - required suite: embeds the eight Tests jobs using the immutable dispatched main commit;
+  - required suite: embeds the eight Tests jobs using the immutable dispatched beta commit;
     `test` aggregates all results and the same-run native artifact before build.
   - `build`: verifies version/tag, enforces the Kotlin/C++ policy, installs native
     archives, builds unsigned release APKs, verifies package ID, version, minSdk,
@@ -83,9 +83,11 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- Release dispatch is restricted to `main`. Restrict environment deployment refs as
-  a separate server-side control and review workflow changes before allowing them on
-  `main`. Environment approval is required before the release key is made available.
+- On this release branch, dispatch only from `2.0.0-beta` with
+  `v2.0.0-beta.1`. The usual main-only environment policies will block this
+  run. Obtain explicit owner permission before temporarily adding that exact
+  branch to each environment. Keep required reviews and the existing main
+  policies. Remove only the new policies when the run ends.
 - The gate compares the actor with `github.repository_owner`. A transfer to an
   organization changes that value, so no user actor would match; revisit the gate before
   transferring the repository. Failing closed is intentional.
@@ -139,7 +141,10 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- A `v*` tag must match `versionName` and point at the dispatched and tested SHA.
+- Require the complete version, including the beta suffix, code 4, and the
+  same SHA for the tag, dispatch, native manifest and publishing checkout.
+  Check signed ELF architectures and compare the uploaded draft digests
+  before publishing the pre-release. Never reuse an existing release.
 - Expected artifacts: three APKs per flavor (`arm64-v8a`, `armeabi-v7a`, universal)
   for `anon` and `nero`. The two canonical universal copies bring the signed file count to eight.
 - Expected application IDs: `dev.uhden.anon` and `dev.uhden.nero`.
@@ -234,8 +239,7 @@ device and grant the job user read/write permission if needed. Preserve bounded
 software emulation when the device is absent. Missing reports, a failed flavor,
 or a guest service failure still fail instrumentation. Retry only a documented,
 explicit attach failure with healthy guest services. Keep both flavor exit results.
-Optional emulator animation settings are disabled after run 43633496677 failed before the
-repository test script; readiness, instrumentation, report and nonzero-test gates remain.
+Keep optional emulator animation settings disabled. The readiness, instrumentation, report and nonzero-test gates remain.
 
 CI Gradle steps before emulator startup may use `.github/scripts/run-gradle-ci.sh`
 to retry once after Maven Central returns HTTP 429 during root classpath resolution.

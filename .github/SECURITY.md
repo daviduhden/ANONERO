@@ -2,15 +2,12 @@
 
 ## Supported versions
 
-ANONERO currently maintains a single development line on `main`. There are no
-maintained release branches. Security fixes are prepared for `main` and shipped in the
-next published release; only the latest release published on the [GitHub Releases
-page](https://github.com/daviduhden/ANONERO/releases) is supported for security fixes.
-Older releases, debug builds, `stageNet` builds, and locally built APKs are not
-separately supported.
-
-If no release has been published yet, security fixes apply to the current `main`
-branch.
+Security fixes are developed on `main`. Only the latest published
+[release](https://github.com/daviduhden/ANONERO/releases) receives security
+support. Before the first release, fixes apply to `main`. A release branch
+may receive targeted fixes without a separate support commitment. Older
+releases, debug builds, `stageNet` builds, and local builds have no separate
+support policy.
 
 ## Scope
 
@@ -37,7 +34,7 @@ Out of scope unless the project's integration is the cause:
 
 Use [GitHub Private Vulnerability Reporting](https://github.com/daviduhden/ANONERO/security/advisories/new)
 for security vulnerabilities. This is the preferred and only documented private
-channel. Private vulnerability reporting is enabled for this repository. If you cannot
+channel. If you cannot
 open the form, open the repository's **Security and quality** tab and select **Report a
 vulnerability**.
 
@@ -97,9 +94,7 @@ the GitHub Advisory Database where applicable.
 
 ANONERO pins direct Android dependencies in `gradle/libs.versions.toml`, native source
 and toolchain inputs by version and hash in `external-libs/build.sh`, the Monero source
-by git submodule and patch series, and GitHub Actions by full commit SHA. GitHub
-dependency graph, Dependabot alerts, Dependabot security updates, secret scanning, and
-push protection are enabled. Dependabot version updates are configured in
+by git submodule and patch series, and GitHub Actions by full commit SHA. Dependabot version updates are configured in
 `.github/dependabot.yml`.
 
 Report a vulnerability in an ANONERO dependency privately if the issue affects this

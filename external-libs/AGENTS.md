@@ -141,7 +141,7 @@ The OpenSSL Android API selector patch is separate from the Monero series.
 The container builds it from the checksum-pinned OpenSSL release and checks the
 generated NDK compiler and macro flags before compiling. Keep API 29 for both
 Android targets and validate application of the patch against the pinned source
-after any OpenSSL update. See [W-008](../docs/ci/openssl-android-api.md).
+after any OpenSSL update. See [CI troubleshooting](../docs/ci/README.md).
 
 AndroidX library updates are resolved in the Android application. Check their
 AAR manifest floors and compile SDK requirements against API 29 and the Android
