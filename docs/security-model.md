@@ -415,3 +415,16 @@ data, key formats or identifiers are introduced. Cancel during log clearing
 and dispatch, then reopen each profile. Check clipboard, notifications and
 the absence of background spend access. If teardown fails, block promotion,
 preserve recovery files and investigate before retrying.
+
+### Stable tag and signing boundary
+
+The unprefixed tag `2.0.0` falls outside a `v*` ruleset. Protect that
+exact tag against deletion and replacement before creating it. A writer
+could otherwise redirect a trusted download to a different commit.
+Dispatch from reviewed main with the existing per-app environment gates,
+require the tag, checkout and build SHA to agree, and compare the signed
+draft against the run before publication. No wallet data belongs in these
+checks. Existing package identities and API 29 must survive upgrades.
+Test stale tags, wrong versions and draft pre-release flags. On mismatch
+withhold publication and retain verified artifacts for investigation.
+Checks cannot prevent a compromised administrator from changing policy.

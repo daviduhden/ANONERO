@@ -31,7 +31,8 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
   language alone does not establish that the Android build was analyzed.
 - Review each active ruleset's conditions, bypass list, and protections
   against deletion and forced updates for `main` and release tags matching
-  `v*`. Keep the action allowlist aligned with full-length reviewed commit
+  `v*`. Verify `refs/tags/2.0.0` separately. That literal tag requires
+  its own inclusion. Keep the action allowlist aligned with full-length reviewed commit
   pins. Review token permissions per job, including jobs that use caches.
 
 Before retrying a failed Java/Kotlin analysis, compare the hosted extractor

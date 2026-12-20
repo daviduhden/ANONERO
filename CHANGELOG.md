@@ -1,6 +1,6 @@
 # Changes
 
-## 2.0.0-beta.3 (unreleased)
+## 2.0.0 (unreleased)
 
 - Validate the original wallet status and watch-only mode before enabling
   background sync. Preserve ownership when cleanup fails.
@@ -23,3 +23,7 @@
   throttle retry and stop at a verified release draft for owner review.
 - Address ARM32 shift warnings in bc-ur and the null default argument
   in easylogging++ during container builds.
+- Report oversized QR encoding failures without displaying stale data.
+  Clarify the one-transaction import limit and remove obsolete NERO
+  backup-export instructions. Refresh Core KTX, Activity Compose, ZXing
+  and Sonner. Address the Boost.Histogram install selection diagnostic.

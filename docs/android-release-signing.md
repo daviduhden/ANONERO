@@ -135,10 +135,10 @@ the checkout.
    to the console. Keep both the challenge and proof out of source control
    and Releases. Distribution APKs must never include the challenge file.
 
-## Beta update check
+## Update checks for 2.0.0
 
-Verify code 7 for the proposed 2.0.0-beta.3 build before testing an update
-from code 6. Compare the signer for each app with its own published pin.
+Verify code 8 for 2.0.0. Test updates from beta.2 (code 6) and any
+matching signed candidate (code 7). Compare the signer for each app with its own published pin.
 Test the universal APK and the matching ARM split on separate disposable
 installations. Confirm wallet access and profile settings after restart.
 A version code alone cannot establish update compatibility.

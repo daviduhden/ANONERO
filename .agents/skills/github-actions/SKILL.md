@@ -38,7 +38,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Invariants
 
 - All workflows use only `workflow_dispatch`; callable and automatic triggers are
-  forbidden. Release embeds the required Tests jobs at the immutable dispatched beta SHA and
+  forbidden. Release embeds the required Tests jobs at the immutable dispatched SHA and
   disabled Gradle caches, then aggregates all results and its same-run native artifact.
 - Every repository workflow has an owner `authorize` job. Every other job needs it,
   including `dependency-review.yml`. Never add `pull_request`, `push`, `schedule`, or an
@@ -79,7 +79,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- The owner dispatches from `2.0.0-beta` for this beta. The tag must resolve to the dispatched SHA.
+- The owner dispatches from `main` for 2.0.0. The tag must resolve to the dispatched SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.
 - Sign ANON in `android-anon-release` and NERO in `android-nero-release`. Each job
@@ -139,10 +139,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Release procedure
 
 1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
-2. Create a `v<versionName>` tag that points at the release commit.
+2. Verify ruleset coverage before creating the exact `2.0.0` tag at the approved commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta.3` commit. Leave `publish=false`
+4. Dispatch from `main` at the exact `2.0.0` commit. Leave `publish=false`
    for verification and set `publish=true` only when authorizing a private draft.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
@@ -335,3 +335,11 @@ Compare the dispatched commit and gitlink, recompute the full file list and
 patch hashes from disk, and reject extra or missing entries. For Gradle HTTP
 429 failures preserve the first failure and allow only the bounded initial
 classpath retry documented in the CI guide.
+
+Review check-run annotations even when every job passes. Capture workflow
+commands emitted by negative test fixtures and assert their exact cause.
+Keep production checks and unexpected subprocess errors visible.
+
+When lint reports newer Android UI artifacts, compare the AAR compile
+SDK minor version, manifest floor and transitive Compose requirements
+against the catalog and BOM before proposing pin updates.

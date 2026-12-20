@@ -143,7 +143,7 @@ created the draft for the final review.
 
 Release invariants:
 
-- The `tag` input is required; removing only the leading v must yield `versionName`, and it must point at the
+- The `tag` input is required; it must exactly match `versionName`, and it must point at the
   checked-out commit.
 - Six versioned APKs, with arm64-v8a, armeabi-v7a and universal builds per app.
   `anon-release.apk` and `nero-release.apk` are byte-identical copies of the universal APKs.
@@ -171,10 +171,8 @@ Request explicit authorization for that draft ID before making it public
 through GitHub Releases. Recheck all assets and the tag immediately afterward.
 Never repeat the build to promote an approved draft.
 
-For stable 2.0.0, require a separately reviewed change to the beta-only
-branch, version, tag, title and pre-release guards after candidate validation.
-Use branch `2.0.0`, tag `v2.0.0`, title `ANONERO 2.0.0` and the
-[stable notes draft](../.github/release-notes-2.0.0.md). Confirm the next
+Dispatch from `main` with the exact protected tag `2.0.0`, title
+`ANONERO 2.0.0` and the [draft notes](../.github/release-notes.md). Confirm the next
 version code exceeds every distributed build. Clear pre-release and set
 Latest on final approval. Preserve every previous release.
 See [Android signing](android-release-signing.md) for custody and recovery.
@@ -231,11 +229,8 @@ The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The firs
 
 ## Candidate verification
 
-The current release gate targets `v2.0.0-beta.3` on `2.0.0-beta` with code 7.
-A matching tag requires separate owner approval. Do not reuse the published
-beta.2 tag. Artifact names carry the full version, for example
-`ANON-2.0.0-beta.3-universal.apk` and `NERO-2.0.0-beta.3-arm64-v8a.apk`.
-For a future approved stable version the same pattern yields
+The release gate requires tag `2.0.0` on the dispatched main commit
+with version code 8. A matching tag requires owner approval. Examples include
 `ANON-2.0.0-universal.apk` and `NERO-2.0.0-universal.apk`.
 
 Each download uses the producing job's attempt within the same run and

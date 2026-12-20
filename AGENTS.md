@@ -534,3 +534,7 @@ See [the validation contract](docs/agent-knowledge-validation.md) for rules and 
 For instrumentation diagnoses, reconcile aggregate and nested XML counts with actual test cases, per-flavor exit codes and captured guest output. Preserve the initial evidence before any eligible retry.
 
 When a parser has a finite allowlist, review allocations before validation as well as the accepted payload. Record which allocations the platform performs before application limits apply.
+
+For the 2.0.0 release, dispatch from main with the exact unprefixed tag
+`2.0.0`. Verify tag protection independently of the older `v*` rule.
+Never repoint the tag, reuse beta APKs or promote a draft automatically.

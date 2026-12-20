@@ -48,6 +48,26 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         self.assertIn('"$CERT_SHA256" == "$EXPECTED_CERT_SHA256"', self.release)
         self.assertEqual(self.release.count("Unexpected minimum SDK or debuggable APK"), 2)
 
+    def test_stable_release_uses_the_exact_main_tag_and_version(self):
+        gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('versionName = "2.0.0"', gradle)
+        self.assertRegex(gradle, r"(?m)^\s*versionCode = 8$")
+        gate = self.release.split("  authorize:", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main'", gate)
+        self.assertIn("inputs.tag == '2.0.0'", gate)
+        self.assertIn(
+            '"$TAG" != "$VERSION" || "$VERSION" != "2.0.0" || "$VERSION_CODE" != 8', self.release
+        )
+        self.assertIn(
+            '"$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA"',
+            self.release,
+        )
+        self.assertIn("--draft --prerelease=false --latest=false", self.release)
+        self.assertIn(
+            '.draft == true and .prerelease == false and .tag_name == "2.0.0"', self.release
+        )
+        self.assertIn('.name == "ANONERO 2.0.0"', self.release)
+
     def test_release_stops_for_review_of_the_verified_draft(self):
         job = self.release.split("\n  publish:\n", 1)[1]
         self.assertIn("environment: release", job)

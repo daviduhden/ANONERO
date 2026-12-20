@@ -39,8 +39,8 @@ android {
         applicationId = "dev.uhden"
         minSdk = 29
         targetSdk = 37
-        versionCode = 7
-        versionName = "2.0.0-beta.3"
+        versionCode = 8
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

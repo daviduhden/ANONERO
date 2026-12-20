@@ -22,12 +22,12 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     tests are skipped.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
-  - `tag`: existing `v*` tag to build; required.
+  - `tag`: existing `2.0.0` tag to build; required.
   - `publish`: stage a private draft for owner review; default `false`.
   - `run_instrumented`: pass through to `test.yml`; default `true`.
   Jobs:
   - `authorize`: owner gate; every other job needs it.
-  - required suite: embeds the eight Tests jobs using the immutable dispatched beta commit;
+  - required suite: embeds the eight Tests jobs using the immutable dispatched commit;
     `test` aggregates all results and the same-run native artifact before build.
   - `build`: verifies version/tag, enforces the Kotlin/C++ policy, installs native
     archives, builds unsigned release APKs, verifies package ID, version, minSdk,
@@ -83,11 +83,9 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- On this release branch, dispatch only from `2.0.0-beta` with
-  `v2.0.0-beta.3`. The usual main-only environment policies will block this
-  run. Obtain explicit owner permission before temporarily adding that exact
-  branch to each environment. Keep required reviews and the existing main
-  policies. Remove only the new policies when the run ends.
+- Dispatch from `main` with the exact tag `2.0.0`. Verify explicit
+  protection for that tag and keep the three main-only environment policies.
+  Stage a draft with pre-release disabled. Require separate publication review.
 - The gate compares the actor with `github.repository_owner`. A transfer to an
   organization changes that value, so no user actor would match; revisit the gate before
   transferring the repository. Failing closed is intentional.
@@ -141,7 +139,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, including the beta suffix, code 7, and the
+- Require the complete version, 2.0.0, code 8, and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
   before requesting final approval. Never reuse an existing release.
