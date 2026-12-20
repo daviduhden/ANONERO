@@ -55,33 +55,43 @@ class NativeInventoryTest(unittest.TestCase):
         self.manifest = self.artifact / "NATIVE-MANIFEST.txt"
         self.manifest.write_text("\n".join(rows) + "\n")
 
-    def install(self):
-        return subprocess.run(
+    def check_install(self, expected_error=None):
+        # A synthetic rejection can print a workflow command. Keep it inside
+        # the assertion so the runner only annotates real test failures.
+        result = subprocess.run(
             ["bash", str(ROOT / ".github/scripts/install-native-archives.sh")],
             cwd=self.root,
             env={**os.environ, "GIT_DIR": str(ROOT / ".git"), "GITHUB_SHA": self.sha},
+            capture_output=True,
+            text=True,
             check=False,
             timeout=10,
-        ).returncode
+        )
+        self.assertEqual(result.returncode, 0 if expected_error is None else 1, repr(result))
+        self.assertEqual(result.stderr, "")
+        if expected_error is not None:
+            self.assertIn(expected_error, result.stdout)
+            self.assertFalse((self.root / "external-libs/arm64-v8a").exists())
+        else:
+            self.assertIn(f"Verified native archives for {self.sha}", result.stdout)
 
     def test_verified_files_only(self):
-        self.assertEqual(self.install(), 0)
+        self.check_install()
         self.assertTrue((self.root / "external-libs/include/wallet2_api.h").is_file())
         self.assertFalse((self.root / "external-libs/NATIVE-MANIFEST.txt").exists())
 
     def test_stale_commit(self):
         self.manifest.write_text(self.manifest.read_text().replace(self.sha, "stale"))
-        self.assertNotEqual(self.install(), 0)
+        self.check_install("::error::Native archive provenance does not match the checkout")
 
     def test_extra_file(self):
         (self.artifact / "include/extra.h").touch()
-        self.assertNotEqual(self.install(), 0)
+        self.check_install("native-out/include/extra.h")
 
     def test_tampered_archive(self):
         (self.artifact / "arm64-v8a/monero/libwallet_api.a").write_bytes(b"changed")
-        self.assertNotEqual(self.install(), 0)
-        self.assertFalse((self.root / "external-libs/arm64-v8a").exists())
+        self.check_install("native-out/arm64-v8a/monero/libwallet_api.a")
 
     def test_changed_patch(self):
         (self.root / "external-libs/patches/sample.patch").write_bytes(b"changed")
-        self.assertNotEqual(self.install(), 0)
+        self.check_install("external-libs/patches/sample.patch")

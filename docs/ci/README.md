@@ -184,3 +184,27 @@ Inspect omitted hidden files or symlinks before changing staging. Preserve
 digest verification. A successful producer does not validate extracted files.
 The draft summary binds all uploaded files to one run. If staging fails, check
 the remote draft by ID before any retry and never overwrite an existing asset.
+
+### Unexpected failure annotation on a passing checker
+
+Inspect the check run annotations and match each message to its step.
+A negative fixture can emit a real Actions workflow command through its
+child process. Capture fixture output, assert the specific rejection and
+exit status, and verify no archive was installed. Preserve production
+diagnostics and treat unexplained annotations as unresolved.
+
+For UnusedResources after a validation change, trace the old and new error
+paths across both flavors. Keep the actionable rejection reason in every
+locale. Check the merged catalog and repeat both lint variants in CI.
+
+A successful native job can still print a Boost.Histogram install selection
+error. Compare the target properties with the pinned build.jam requirements.
+Review static archive contents and JNI linkage separately on both ABIs.
+See the [dependency review](../architecture/dependencies.md#boosthistogram-install-selection).
+
+Distinguish an offline ADB boot probe from a failed instrumentation session.
+Check boot completion, each app's exit file and XML case totals. Keep host
+emulator memory warnings separate from guest process crashes. Track the
+SDK manager deprecation and the Node Buffer warning in artifact download
+steps independently of application warnings. Keep SDK license checks,
+package versions and download digest enforcement when replacing tools.
