@@ -78,6 +78,8 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     environment, each restricted to `main` with required reviewers;
   - Actions allowed actions restricted to the pinned set, with SHA pinning required.
   See `docs/github-security.md` for the inspected state and exact administrative commands.
+- Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
+  Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - Release dispatch is restricted to `main`. Restrict environment deployment refs as
   a separate server-side control and review workflow changes before allowing them on
   `main`. Environment approval is required before the release key is made available.

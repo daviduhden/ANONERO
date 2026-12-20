@@ -75,6 +75,8 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   runnable jobs. A repository transfer to an organization changes the owner value; revisit
   the gate before transferring, because it fails closed.
 - Default `permissions: contents: read`. Only `publish` gets `contents: write`.
+- Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
+  Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - The owner dispatches from `main`. The tag must resolve to the dispatched SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.

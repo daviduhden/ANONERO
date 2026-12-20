@@ -766,9 +766,9 @@ jobs:
       - name: Free runner disk before build
         run: |
           set -euo pipefail
+          # Keep the preinstalled SDK. The runner cannot recreate its parent directory.
           sudo rm -rf \
             /usr/share/dotnet \
-            /usr/local/lib/android \
             /opt/ghc \
             /opt/hostedtoolcache/CodeQL \
             /usr/local/share/boost \
