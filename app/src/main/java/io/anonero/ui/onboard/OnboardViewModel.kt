@@ -223,6 +223,7 @@ class OnboardViewModel(
                                 addressString = payload.primaryAddress,
                                 spendKeyString = "",
                             )?.also {
+                                check(it.status.isOk && it.isWatchOnly()) { "View-only wallet creation failed" }
                                 if (!it.store()) throw IllegalStateException("wallet store failed")
                             }
                     } catch (e: Exception) {
@@ -313,6 +314,7 @@ class OnboardViewModel(
                 throw Exception("unable to create wallet from seed, invalid seed length ${seedWords.size}")
             }
             try {
+                check(anonWallet.status.isOk) { "Wallet recovery failed" }
                 payload.restoreHeight?.let {
                     anonWallet.setRestoreHeight(it)
                 }

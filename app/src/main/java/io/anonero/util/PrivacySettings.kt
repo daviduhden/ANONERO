@@ -28,6 +28,7 @@ import androidx.core.content.edit
 import io.anonero.network.NodeNetwork
 import io.anonero.network.ProxyEndpoint
 import io.anonero.network.TransportConfig
+import io.anonero.network.TransportMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -66,27 +67,21 @@ object StealthMode {
         enabled: Boolean,
     ) = prefs.edit { putBoolean(PREFS_STEALTH_AUTO_LOCK, enabled) }
 
-    // The app name is distinctive; a stealth notification should not announce the product.
     fun notificationTitle(
-        prefs: SharedPreferences,
-        normal: String,
-    ): String = if (isEnabled(prefs)) "Wallet" else normal
+        context: Context,
+        stealth: Boolean,
+    ): String = if (stealth) context.getString(io.anonero.R.string.private_service_title) else "[ΛИ0ИΞR0]"
 
-    // Never include balances, heights, addresses, or transaction counts in stealth mode.
     fun notificationBody(
-        prefs: SharedPreferences,
+        context: Context,
+        stealth: Boolean,
         normal: String,
-    ): String = if (isEnabled(prefs)) "Background sync active" else normal
-
-    fun incomingTitle(
-        prefs: SharedPreferences,
-        normal: String,
-    ): String = if (isEnabled(prefs)) "Wallet" else normal
+    ): String = if (stealth) context.getString(io.anonero.R.string.private_service_body) else normal
 
     fun incomingBody(
-        prefs: SharedPreferences,
-        normal: String,
-    ): String = if (isEnabled(prefs)) "New activity" else normal
+        context: Context,
+        stealth: Boolean,
+    ): String = context.getString(if (stealth) io.anonero.R.string.private_activity_body else io.anonero.R.string.transaction_received)
 }
 
 /**
@@ -134,7 +129,7 @@ object SecureClipboard {
  * the spend key never leaves the device. The server can still see every incoming
  * transaction, amount, and the approximate timing, and can lie about chain state.
  * Communications use the transport selected in TransportController; the destination
- * network must match that transport and non-loopback clearnet requires TLS.
+ * network must match that transport and only direct loopback may omit clearnet TLS.
  */
 enum class LwsValidationError(
     val technicalMessage: String,
@@ -145,7 +140,7 @@ enum class LwsValidationError(
     HOST_INVALID("Invalid host name"),
     PORT_RANGE("Port must be between 1 and 65535"),
     NETWORK_MISMATCH("LWS destination does not match the selected transport network"),
-    CLEARNET_REQUIRES_TLS("Clearnet LWS requires TLS unless the host is loopback"),
+    CLEARNET_REQUIRES_TLS("Clearnet LWS requires TLS except for system VPN loopback"),
 }
 
 data class LwsConfig(
@@ -160,6 +155,7 @@ data class LwsConfig(
 
     companion object {
         const val DEFAULT_PORT = 8443
+        private val hostLabel = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 
         internal fun preferenceKeys(profile: WalletProfile): List<String> =
             if (profile.isDecoy) {
@@ -195,7 +191,11 @@ data class LwsConfig(
                     putInt(keys[2], config.port)
                     putBoolean(keys[3], config.useTls)
                 }
-            check(saved) { "Could not persist LWS configuration" }
+            if (!saved) {
+                // A failed commit may already have changed the in-memory preferences.
+                check(prefs.commitEdit { putBoolean(keys[0], false) }) { "Could not disable LWS after write failure" }
+                error("Could not persist LWS configuration")
+            }
         }
 
         /*
@@ -214,8 +214,7 @@ data class LwsConfig(
             ) {
                 return LwsValidationError.HOST_HAS_SCHEME_OR_PORT
             }
-            val allowed = Regex("^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
-            if (!allowed.matches(h)) return LwsValidationError.HOST_INVALID
+            if (h.split('.').any { !hostLabel.matches(it) }) return LwsValidationError.HOST_INVALID
             return null
         }
 
@@ -236,7 +235,8 @@ data class LwsConfig(
             }
             if (config.network == NodeNetwork.CLEARNET &&
                 !config.useTls &&
-                !isLocalHost(config.host)
+                // SOCKS loopback belongs to the proxy, possibly on a different device.
+                (transport.mode != TransportMode.SYSTEM_VPN || !isLocalHost(config.host))
             ) {
                 return LwsValidationError.CLEARNET_REQUIRES_TLS
             }

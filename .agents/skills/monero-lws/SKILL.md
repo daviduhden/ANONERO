@@ -53,7 +53,7 @@ Keep these separate in design and review:
 - The destination must match the transport network: Tor modes reach `.onion`, I2P modes
   reach `.i2p`, system VPN reaches clearnet, and a custom proxy reaches the network the
   user explicitly configured. A mismatch fails closed.
-- Non-loopback clearnet LWS requires TLS (`https://`). `.onion` and `.i2p` endpoints rely
+- Clearnet LWS except system VPN loopback requires TLS (`https://`). `.onion` and `.i2p` endpoints rely
   on their transport.
 - The user must consent before the view key is sent to a different LWS server. Never
   silently switch LWS operators; auto-reconnect to the already authorized server is fine.
@@ -63,10 +63,10 @@ Keep these separate in design and review:
 **Connectivity requirements**
 
 - Host, port, and TLS flag are stored separately; host is a DNS name, `.onion` address,
-  `.i2p` address, or IP literal.
+  `.i2p` address, or IPv4 literal.
 - Reject scheme, credentials, path, whitespace, embedded port, and invalid ports.
 - Default port is 8443; default scheme is `http://` for Tor/I2P and must be `https://` for
-  non-loopback clearnet.
+  clearnet except system VPN loopback.
 - `LwsConfig.validateTransport(config, transport)` is the single compatibility gate,
   shared with the settings UI, `AnonWalletHandler`, and the transport-change path.
 - Changing configuration applies through `reapplyLightWallet(wallet, profile)` (stop refresh, re-apply
@@ -87,7 +87,7 @@ Keep these separate in design and review:
   `@`, space, or `:`; allowed characters are alphanumeric, dot, and hyphen with
   alphanumeric ends.
 - `LwsConfig.validatePort` must remain 1..65535.
-- Clearnet without TLS is accepted only for loopback (`localhost`, `127.0.0.0/8`, `::1`).
+- Clearnet HTTP requires system VPN loopback (`localhost` or strict IPv4 127/8).
 - Do not log the host together with view-key material or wallet addresses in sensitive
   paths.
 - Do not silently fall back to a full node if LWS login fails, and do not silently fall
@@ -138,7 +138,7 @@ python3 scripts/check-i18n.py
 - [ ] View key/spend key handling is unchanged and documented.
 - [ ] Trust is false before and after login, including failures.
 - [ ] LWS uses the selected transport and rejects a destination from another network.
-- [ ] Non-loopback clearnet LWS requires TLS.
+- [ ] Clearnet LWS except system VPN loopback requires TLS.
 - [ ] No LWS path calls `TorService` directly or starts embedded Tor for external modes.
 - [ ] Host/port/scheme validation remains strict.
 - [ ] No full-node or different-operator fallback on LWS failure.
@@ -176,3 +176,9 @@ Treat applying daemon trust as a checked operation. All LWS logins use
 Wallet.loginToUntrustedLws so a failure before login prevents disclosure
 and a failure restoring the untrusted state prevents refresh. Offline cleanup
 may attempt to clear trust after pausing the wallet.
+
+Test consecutive saves on the same screen, including A to B to A, disable
+then enable, stale dialogs and a profile switch during startup. Check the
+saved baseline again inside the handler. Malformed ports must never become
+8443. The TLS exception cannot cross a SOCKS boundary. Confirm the previous
+session stays paused after write failure, including a failed disable attempt.

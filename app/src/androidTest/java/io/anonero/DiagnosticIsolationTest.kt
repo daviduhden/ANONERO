@@ -26,6 +26,8 @@ import io.anonero.util.PREFS_STEALTH_MODE
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -49,9 +51,18 @@ class DiagnosticIsolationTest {
                 assertEquals(emptyList<AnonLog>(), repository.logFlow.first())
                 repository.addItem(event)
                 assertEquals(1, repository.logFlow.first().size)
+                val generation = repository.generation
+                val first = repository.export(generation) { "first snapshot" }
+                val second = repository.export(generation) { "second snapshot" }
+                assertNotEquals(first, second)
+                assertEquals("first snapshot", first.readText())
                 repository.clear()
+                assertFalse(repository.canShare(generation))
+                assertFalse(first.exists())
+                assertFalse(second.exists())
                 prefs.edit().putBoolean(PREFS_STEALTH_MODE, true).commit()
                 repository.addItem(event)
+                assertFalse(repository.canShare(repository.generation))
                 assertEquals(emptyList<AnonLog>(), repository.logFlow.first())
             } finally {
                 repository.clear()

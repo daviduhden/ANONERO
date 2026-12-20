@@ -75,6 +75,7 @@ import io.anonero.network.TransportFailure
 import io.anonero.network.TransportMode
 import io.anonero.network.TransportState
 import io.anonero.network.TransportStatus
+import io.anonero.network.parseNetworkPort
 import io.anonero.services.AnonWalletHandler
 import io.anonero.services.SyncProgress
 import io.anonero.services.WalletState
@@ -174,8 +175,15 @@ class NetworkSettingsViewModel(
                 _error.postValue(null)
                 try {
                     if (!isCurrent()) return@withLock
-                    wallet?.pauseRefresh()
-                    wallet?.setOffline(true)
+                    if (wallet != null) {
+                        // Cancellation while waiting for a replacement route must leave
+                        // callbacks and foreground operations offline as well as wallet2.
+                        walletState.setOffline(true)
+                        walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                        walletState.setLoading(false)
+                        wallet.pauseRefresh()
+                        wallet.setOffline(true)
+                    }
                     transportController.saveConfig(config).getOrThrow()
                     if (!isCurrent()) return@withLock
                     val lws = LwsConfig.load(prefs, profile)
@@ -185,22 +193,12 @@ class NetworkSettingsViewModel(
                     // different network, keep the wallet offline instead of reusing the old
                     // transport or connecting directly.
                     if (lwsActive && LwsConfig.validateTransport(lws, config) != null) {
-                        wallet.pauseRefresh()
-                        wallet.setOffline(true)
-                        walletState.setOffline(true)
-                        walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                        walletState.setLoading(false)
                         _error.postValue(NetworkSettingsError.LWS_INCOMPATIBLE)
                         return@launch
                     }
                     // Do not switch an active light wallet back to RPC implicitly. The LWS
                     // toggle takes effect on the next wallet start.
                     if (lwsPendingDisable) {
-                        wallet.pauseRefresh()
-                        wallet.setOffline(true)
-                        walletState.setOffline(true)
-                        walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                        walletState.setLoading(false)
                         _error.postValue(NetworkSettingsError.LWS_RESTART_REQUIRED)
                         return@launch
                     }
@@ -407,7 +405,7 @@ fun NetworkSettings(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackPress) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
             )
@@ -485,7 +483,7 @@ fun NetworkSettings(
                             config.copy(
                                 mode = selectedMode,
                                 proxyHost = host,
-                                proxyPort = port.toIntOrNull() ?: 0,
+                                proxyPort = parseNetworkPort(port) ?: 0,
                                 customNodeNetwork = customNetwork,
                             ),
                         )
@@ -506,7 +504,7 @@ fun NetworkSettings(
                         )
                         OutlinedTextField(
                             value = port,
-                            onValueChange = { port = it.filter(Char::isDigit) },
+                            onValueChange = { port = it },
                             label = { Text(stringResource(R.string.network_proxy_port)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -566,7 +564,7 @@ fun NetworkSettings(
                                         context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                                     }.onFailure { e ->
                                         if (e is ActivityNotFoundException) {
-                                            Timber.tag("NetworkSettings").w(e, "No browser for I2P download")
+                                            Timber.tag("NetworkSettings").w("No browser for I2P download")
                                         }
                                     }
                                 },

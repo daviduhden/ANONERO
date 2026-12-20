@@ -22,6 +22,7 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
+import android.security.keystore.StrongBoxUnavailableException
 import android.util.Base64
 import androidx.core.content.edit
 import timber.log.Timber
@@ -176,7 +177,7 @@ object KeyStoreHelper {
                 }
             }
         } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Keystore operation failed")
         } finally {
             data.fill(0)
         }
@@ -227,7 +228,7 @@ object KeyStoreHelper {
         try {
             deleteKeys(walletKeyAlias)
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Keystore operation failed")
         }
         context
             .getSharedPreferences(
@@ -252,9 +253,10 @@ object KeyStoreHelper {
         // partially-created alias behind for the TEE/software fallback.
         try {
             return generateWalletSecretKey(alias, strongBox = true)
-        } catch (e: Exception) {
+        } catch (_: StrongBoxUnavailableException) {
+            if (ks.containsAlias(alias)) ks.deleteEntry(alias)
+            if (ks.containsAlias(alias)) throw GeneralSecurityException("Keystore cleanup failed")
             Timber.tag(TAG).i("StrongBox unavailable, using TEE/software key")
-            runCatching { ks.deleteEntry(alias) }
         }
         return generateWalletSecretKey(alias, strongBox = false)
     }
@@ -483,7 +485,7 @@ object KeyStoreHelper {
             keyStore.load(null)
             keyStore.deleteEntry(alias)
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Keystore operation failed")
         }
     }
 
@@ -509,7 +511,7 @@ object KeyStoreHelper {
             ks.load(null)
             val privateKey = ks.getKey(alias, null) as? PrivateKey
             if (privateKey == null) {
-                Timber.tag("createKeysM").i("No key found under alias: %s", alias)
+                Timber.tag(TAG).i("Keystore key unavailable")
             }
             privateKey
         } catch (e: Exception) {
@@ -535,7 +537,7 @@ object KeyStoreHelper {
             cipher.init(Cipher.ENCRYPT_MODE, publicKey)
             cipher.doFinal(data)
         } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Keystore operation failed")
             null
         }
 
@@ -549,7 +551,7 @@ object KeyStoreHelper {
             cipher.init(Cipher.DECRYPT_MODE, privateKey)
             cipher.doFinal(data)
         } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Keystore operation failed")
             null
         }
     }

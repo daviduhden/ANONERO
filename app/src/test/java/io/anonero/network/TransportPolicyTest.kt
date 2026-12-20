@@ -28,6 +28,15 @@ import java.io.ByteArrayOutputStream
 
 class TransportPolicyTest {
     @Test
+    fun `port edits never switch to a different service by filtering or overflow`() {
+        assertEquals(1, parseNetworkPort("1"))
+        assertEquals(65535, parseNetworkPort("65535"))
+        for (invalid in listOf("", "0", "65536", "2147483648", "-80", "8/0", "8 0", "８０", "+443")) {
+            assertNull(invalid, parseNetworkPort(invalid))
+        }
+    }
+
+    @Test
     fun `an applied transport rejects a replaced route denied state or reused Tor port`() {
         val endpoint = TransportEndpoint.Socks5(ProxyEndpoint("127.0.0.1", 9050))
         val ready = TransportState(TransportMode.EMBEDDED_TOR, TransportStatus.READY, endpoint)

@@ -110,7 +110,9 @@ separation.
 `LwsConfig.validate` checks the host and port. The host can be a DNS name,
 an onion or I2P name, or an IPv4 literal. IPv6 proxy support does not extend
 to this field. `validateTransport` enforces the destination network in the
-table above. Non-loopback clearnet LWS connections require TLS. A DNS name
+table above. Clearnet LWS requires TLS except for loopback in system VPN
+mode. Through SOCKS even a loopback address refers to the proxy side.
+A DNS name
 beginning with `127.` does not qualify for the loopback exemption.
 
 The handler uses the same wallet2 proxy for LWS and RPC. The
@@ -120,10 +122,20 @@ requires TLS for an HTTPS daemon address to prevent a cleartext retry.
 A rejected login leaves the wallet offline without switching operators or
 backends.
 
+`AnonWalletHandler.saveLwsSettings` serializes consent with initialization
+and reconnects, compares the saved profile and pauses an active backend
+before switching. The editor rejects invalid ports without selecting a default.
+A failed preference commit triggers a disable attempt and reports failure.
+If both writes fail, disk state is uncertain. Verify settings before reopening.
+
 The two backends share the wallet file. Restart the wallet after enabling
 or disabling LWS or changing the server. A transport change can reapply
 an active LWS configuration. If the wallet is still in light mode after
 LWS was disabled, restart before using full RPC.
+
+System VPN authorization requires an active default VPN and a registered
+loss callback. Registration or capability lookup failure denies the direct
+route. A new process must register again after registration failure.
 
 ## Changes, failures and recovery
 

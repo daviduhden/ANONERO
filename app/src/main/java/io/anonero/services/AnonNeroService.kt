@@ -35,7 +35,6 @@ import io.anonero.model.Wallet
 import io.anonero.model.WalletManager
 import io.anonero.model.node.NodeFields
 import io.anonero.network.TransportConfig
-import io.anonero.store.NodesRepository
 import io.anonero.ui.MainActivity
 import io.anonero.util.Formats
 import io.anonero.util.StealthMode
@@ -92,7 +91,6 @@ class AnonNeroService : Service() {
 
     private val walletState: WalletState by inject(WalletState::class.java)
     private val torService: TorService by inject(TorService::class.java)
-    private val nodesRepository: NodesRepository by inject(NodesRepository::class.java)
     private val prefs: SharedPreferences by inject(named(WALLET_PREFERENCES))
 
     override fun onBind(intent: Intent): IBinder? = null
@@ -132,15 +130,27 @@ class AnonNeroService : Service() {
                         delay(1000)
                     }
                 }
-                launch {
+                launch(Dispatchers.Main) {
+                    StealthMode.enabled.collect {
+                        if (StealthMode.isEnabled(prefs)) {
+                            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            updateNotificationSafely { manager.cancel(NOTIFICATION_ID + 1) }
+                            updateNotificationSafely { manager.notify(NOTIFICATION_ID, foregroundNotification()) }
+                        } else {
+                            updates.trySend(Unit)
+                        }
+                    }
+                }
+                launch(Dispatchers.Main) {
                     walletState.incomingTx.collect {
                         updateNotificationSafely { postIncomingTxNotification() }
                     }
                 }
                 launch {
                     walletState.syncProgress.collect {
+                        if (StealthMode.isEnabled(prefs)) return@collect
                         val socks = torService.socks
-                        val torSate =
+                        val torSuffix =
                             if (socks != null) {
                                 getString(R.string.tor_daemon_suffix, socks.port.toString())
                             } else {
@@ -149,7 +159,7 @@ class AnonNeroService : Service() {
                         if (it != null) {
                             updateNotificationSafely {
                                 withContext(Dispatchers.Main) {
-                                    showProgress(it, torSate)
+                                    showProgress(it, torSuffix)
                                 }
                             }
                         }
@@ -186,7 +196,7 @@ class AnonNeroService : Service() {
                 prefs.getString(NodeFields.RPC_HOST.value, "") ?: ""
             }
         val socks = torService.socks
-        var torSate =
+        var torSuffix =
             if (TransportConfig.load(prefs).mode.usesEmbeddedTor &&
                 socks != null && !StealthMode.isEnabled(prefs)
             ) {
@@ -231,8 +241,9 @@ class AnonNeroService : Service() {
                             }
 
                             Wallet.ConnectionStatus.ConnectionStatus_Connected -> {
-                                if (wallet.getBlockChainHeight() > 1) {
-                                    getString(R.string.synced_height, wallet.getBlockChainHeight())
+                                val height = wallet.getBlockChainHeight()
+                                if (height > 1) {
+                                    getString(R.string.synced_height, height)
                                 } else {
                                     getString(R.string.syncing)
                                 }
@@ -240,15 +251,12 @@ class AnonNeroService : Service() {
                         }
                     }
                 if (daemon.isEmpty()) {
-                    torSate = ""
+                    torSuffix = ""
                 }
                 withContext(Dispatchers.Main) {
                     mNotificationManager.notify(
                         NOTIFICATION_ID,
-                        foregroundNotification(
-                            StealthMode.notificationBody(prefs, "$notificationMessage$torSate"),
-                            title = StealthMode.notificationTitle(prefs, "[ΛИ0ИΞR0]"),
-                        ),
+                        foregroundNotification("$notificationMessage$torSuffix"),
                     )
                 }
             }
@@ -257,7 +265,7 @@ class AnonNeroService : Service() {
 
     private fun showProgress(
         it: SyncProgress,
-        torSate: String,
+        torSuffix: String,
     ) {
         val normal =
             if (it.left != 0L) {
@@ -265,14 +273,13 @@ class AnonNeroService : Service() {
                     R.string.syncing_blocks_left,
                     Formats.convertNumber(it.left, Locale.getDefault())
                         ?: it.left.toString(),
-                ) + torSate
+                ) + torSuffix
             } else {
-                getString(R.string.syncing_completed) + torSate
+                getString(R.string.syncing_completed) + torSuffix
             }
         val notification =
             foregroundNotification(
-                content = StealthMode.notificationBody(prefs, normal),
-                title = StealthMode.notificationTitle(prefs, "[ΛИ0ИΞR0]"),
+                content = normal,
                 progress = it,
             )
         val mNotificationManager =
@@ -282,9 +289,9 @@ class AnonNeroService : Service() {
 
     private fun foregroundNotification(
         content: String = getString(R.string.loading_wallet),
-        title: String = StealthMode.notificationTitle(prefs, "[ΛИ0ИΞR0]"),
         progress: SyncProgress? = null,
     ): Notification {
+        val stealth = StealthMode.isEnabled(prefs)
         val mainActivityIntent =
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -306,10 +313,10 @@ class AnonNeroService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setAutoCancel(false)
             .setContentIntent(pendingIntent)
-            .setContentTitle(title)
-            .setContentText(content)
+            .setContentTitle(StealthMode.notificationTitle(this, stealth))
+            .setContentText(StealthMode.notificationBody(this, stealth, content))
             .apply {
-                if (progress != null && progress.progress < 1) {
+                if (!stealth && progress != null && progress.progress < 1) {
                     this.setProgress(100, (progress.progress * 100).toInt(), false)
                 }
             }.setGroup("BackgroundService")
@@ -320,6 +327,7 @@ class AnonNeroService : Service() {
     private fun postIncomingTxNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+        val stealth = StealthMode.isEnabled(prefs)
         val mainActivityIntent =
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -338,9 +346,9 @@ class AnonNeroService : Service() {
                 .Builder(applicationContext, TX_CHANNEL)
                 .setSmallIcon(R.drawable.anon_notification)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-                .setContentTitle(StealthMode.incomingTitle(prefs, "[ΛИ0ИΞR0]"))
+                .setContentTitle(StealthMode.notificationTitle(this, stealth))
                 .setContentText(
-                    StealthMode.incomingBody(prefs, getString(R.string.transaction_received)),
+                    StealthMode.incomingBody(this, stealth),
                 ).setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)

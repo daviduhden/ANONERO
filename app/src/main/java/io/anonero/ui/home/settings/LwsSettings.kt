@@ -20,11 +20,8 @@ package io.anonero.ui.home.settings
 
 import AnonNeroTheme
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,19 +32,19 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -56,10 +53,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.anonero.R
+import io.anonero.model.WalletManager
 import io.anonero.network.TransportConfig
+import io.anonero.network.parseNetworkPort
+import io.anonero.services.AnonWalletHandler
+import io.anonero.services.WalletState
+import io.anonero.ui.components.SettingsSwitchItem
 import io.anonero.util.LwsConfig
 import io.anonero.util.LwsValidationError
 import io.anonero.util.WALLET_PREFERENCES
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
 
@@ -70,7 +73,13 @@ fun LwsSettingsScreen(
     onBackPress: () -> Unit = {},
 ) {
     val prefs = koinInject<android.content.SharedPreferences>(named(WALLET_PREFERENCES))
+    val handler = koinInject<AnonWalletHandler>()
+    val walletState = koinInject<WalletState>()
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val scope = rememberCoroutineScope()
     val profile = io.anonero.util.WalletSession.profile
+    val wallet = remember(profile) { WalletManager.instance?.wallet }
+    var saving by remember(profile) { mutableStateOf(false) }
     // Both the editable fields and the consent baseline belong to this profile.
     val loaded = remember(profile) { LwsConfig.load(prefs, profile) }
     var enabled by remember(profile) { mutableStateOf(loaded.enabled) }
@@ -81,50 +90,76 @@ fun LwsSettingsScreen(
     var saved by remember(profile) { mutableStateOf(false) }
     var pendingConfig by remember(profile) { mutableStateOf<LwsConfig?>(null) }
     val transport = TransportConfig.load(prefs)
+    val parsedPort = parseNetworkPort(portText)
     val transportCompatible =
-        LwsConfig.validateTransport(
-            LwsConfig(enabled = true, host = host, port = portText.toIntOrNull() ?: loaded.port, useTls = useTls),
-            transport,
-        ) == null
+        parsedPort != null && LwsConfig.validate(host, parsedPort, useTls) == null &&
+            LwsConfig.validateTransport(LwsConfig(true, host, parsedPort, useTls), transport) == null
 
+    LaunchedEffect(locked) {
+        if (locked) pendingConfig = null
+    }
     BackHandler { onBackPress() }
     BackHandler(enabled = pendingConfig != null) { pendingConfig = null }
 
-    fun persist(config: LwsConfig) {
-        saved = false
-        try {
-            check(io.anonero.util.WalletSession.profile == profile) { "Wallet session changed" }
-            LwsConfig.save(prefs, config, profile)
-            saved = true
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            error = R.string.network_status_error
+    fun persist(
+        config: LwsConfig,
+        confirmed: Boolean,
+    ) {
+        if (saving || walletState.backgroundSync || walletState.backgroundSyncRunning) return
+        saving = true
+        scope.launch {
+            try {
+                handler.saveLwsSettings(profile, checkNotNull(wallet), config, confirmed)
+                host = config.host
+                portText = config.port.toString()
+                useTls = config.useTls
+                saved = true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = R.string.network_status_error
+            } finally {
+                saving = false
+            }
         }
     }
 
     fun save() {
         error = null
         saved = false
-        val port = portText.toIntOrNull() ?: LwsConfig.DEFAULT_PORT
-        val candidate = LwsConfig(enabled, host.trim(), port, useTls)
-        if (enabled) {
-            val validation = LwsConfig.validate(host, port, useTls)
-            if (validation != null) {
-                error = validation.messageRes()
-                return
-            }
-            val compatibility = LwsConfig.validateTransport(candidate, TransportConfig.load(prefs))
-            if (compatibility != null) {
-                error = compatibility.messageRes()
-                return
-            }
+        if (!enabled) {
+            // Disabling must work even when the editor contains an invalid endpoint.
+            val previous = LwsConfig.load(prefs, profile)
+            val disabled =
+                if (parsedPort == null) {
+                    previous.copy(enabled = false)
+                } else {
+                    LwsConfig(false, host.trim(), parsedPort, useTls)
+                }
+            persist(disabled, confirmed = false)
+            return
         }
-        val isNewServer = LwsConfig.requiresConsent(loaded, candidate)
+        val port = parsedPort
+        if (port == null) {
+            error = R.string.lws_error_port_range
+            return
+        }
+        val candidate = LwsConfig(true, host.trim(), port, useTls)
+        val validation = LwsConfig.validate(host, port, useTls)
+        if (validation != null) {
+            error = validation.messageRes()
+            return
+        }
+        val compatibility = LwsConfig.validateTransport(candidate, TransportConfig.load(prefs))
+        if (compatibility != null) {
+            error = compatibility.messageRes()
+            return
+        }
+        val isNewServer = LwsConfig.requiresConsent(LwsConfig.load(prefs, profile), candidate)
         if (isNewServer) {
             pendingConfig = candidate
         } else {
-            persist(candidate)
+            persist(candidate, confirmed = false)
         }
     }
 
@@ -135,11 +170,11 @@ fun LwsSettingsScreen(
                 title = { Text(stringResource(R.string.lws_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBackPress) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 actions = {
-                    TextButton(onClick = { save() }) { Text(stringResource(R.string.save)) }
+                    TextButton(enabled = !saving, onClick = { save() }) { Text(stringResource(R.string.save)) }
                 },
             )
         },
@@ -150,20 +185,27 @@ fun LwsSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                ListItem(
-                    content = { Text(stringResource(R.string.use_lws)) },
-                    supportingContent = {
-                        Text(stringResource(R.string.lws_supporting))
-                    },
-                    trailingContent = {
-                        Switch(checked = enabled, onCheckedChange = { enabled = it })
+                SettingsSwitchItem(
+                    title = stringResource(R.string.use_lws),
+                    supporting = stringResource(R.string.lws_supporting),
+                    enabled = !saving,
+                    checked = enabled,
+                    onCheckedChange = {
+                        saved = false
+                        error = null
+                        enabled = it
                     },
                 )
             }
             item {
                 OutlinedTextField(
+                    enabled = !saving,
                     value = host,
-                    onValueChange = { host = it.trim() },
+                    onValueChange = {
+                        saved = false
+                        error = null
+                        host = it.trim()
+                    },
                     label = { Text(stringResource(R.string.lws_host)) },
                     placeholder = { Text("lws.example.onion") },
                     singleLine = true,
@@ -172,8 +214,13 @@ fun LwsSettingsScreen(
             }
             item {
                 OutlinedTextField(
+                    enabled = !saving,
                     value = portText,
-                    onValueChange = { portText = it.filter(Char::isDigit) },
+                    onValueChange = {
+                        saved = false
+                        error = null
+                        portText = it
+                    },
                     label = { Text(stringResource(R.string.lws_port)) },
                     singleLine = true,
                     keyboardOptions =
@@ -185,11 +232,15 @@ fun LwsSettingsScreen(
                 )
             }
             item {
-                ListItem(
-                    content = { Text(stringResource(R.string.lws_tls)) },
-                    supportingContent = { Text(stringResource(R.string.lws_tls_supporting)) },
-                    trailingContent = {
-                        Switch(checked = useTls, onCheckedChange = { useTls = it })
+                SettingsSwitchItem(
+                    title = stringResource(R.string.lws_tls),
+                    supporting = stringResource(R.string.lws_tls_supporting),
+                    enabled = !saving,
+                    checked = useTls,
+                    onCheckedChange = {
+                        saved = false
+                        error = null
+                        useTls = it
                     },
                 )
             }
@@ -262,15 +313,16 @@ fun LwsSettingsScreen(
             }
         }
     }
+    if (locked) return
     pendingConfig?.let { config ->
         AlertDialog(
             onDismissRequest = { pendingConfig = null },
             title = { Text(stringResource(R.string.lws_consent_title)) },
-            text = { Text(stringResource(R.string.lws_privacy_warning)) },
+            text = { Text("${config.address}\n\n${stringResource(R.string.lws_privacy_warning)}") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        persist(config)
+                        persist(config, confirmed = true)
                         pendingConfig = null
                     },
                 ) {

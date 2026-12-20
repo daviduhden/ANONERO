@@ -20,9 +20,8 @@ package io.anonero.ui.home.settings
 
 import AnonNeroTheme
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +45,10 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,21 +64,22 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.icons.AnonIcons
+import io.anonero.model.WalletManager
+import io.anonero.services.WalletState
 import io.anonero.store.AnonLog
 import io.anonero.store.LogRepository
 import io.anonero.util.Formats
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import timber.log.Timber
 import java.time.Instant
 import java.time.LocalDateTime
@@ -100,42 +104,40 @@ class LogViewModel(
 
     fun clearLogs() {
         viewModelScope.launch(Dispatchers.IO) {
-            logRepository.clear()
+            try {
+                logRepository.clear()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Timber.tag(TAG).w("Diagnostic cleanup failed")
+            }
         }
     }
 
-    private fun logDeviceInfo(): String = "Android API: ${Build.VERSION.SDK_INT}"
-
     // Export the current diagnostic snapshot to the cache file used by FileProvider.
-    fun prePareForShare(): Job =
-        viewModelScope.launch(Dispatchers.IO) {
-            val logsAsString =
-                logRepository.logFlow.first().joinToString(separator = "\n") {
-                    val instant =
-                        Instant.ofEpochMilli(it.date)
-                    val dateTime = LocalDateTime.ofInstant(instant, ZoneOffset.UTC)
-                    val formatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME
-                    val level =
-                        when (it.priority) {
-                            Log.VERBOSE -> "VERBOSE"
-                            Log.DEBUG -> "DEBUG"
-                            Log.INFO -> "INFO"
-                            Log.WARN -> "WARN"
-                            Log.ERROR -> "ERROR"
-                            Log.ASSERT -> "ASSERT"
-                            else -> "UNKNOWN"
-                        }
-                    "${formatter.format(dateTime)} | $level | ${it.tag} | ${it.message}"
-                }
-            val logFile = AnonConfig.context?.let { AnonConfig.getLogFile(it) }
-            if (logFile?.exists() == true) {
-                logFile.writeText("")
-                logFile.writeText(
-                    "${'-'.toString().repeat(100)}\n\n" +
-                        "${logDeviceInfo()}\n\n" +
-                        "${'-'.toString().repeat(100)}\n" +
-                        logsAsString,
-                )
+    val generation get() = logRepository.generation
+
+    fun canShare(expected: Long) = logRepository.canShare(expected)
+
+    suspend fun prepareForShare(expected: Long) =
+        logRepository.export(expected) { items ->
+            check(items.isNotEmpty())
+            items.joinToString(separator = "\n") {
+                val instant =
+                    Instant.ofEpochMilli(it.date)
+                val dateTime = LocalDateTime.ofInstant(instant, ZoneOffset.UTC)
+                val formatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME
+                val level =
+                    when (it.priority) {
+                        Log.VERBOSE -> "VERBOSE"
+                        Log.DEBUG -> "DEBUG"
+                        Log.INFO -> "INFO"
+                        Log.WARN -> "WARN"
+                        Log.ERROR -> "ERROR"
+                        Log.ASSERT -> "ASSERT"
+                        else -> "UNKNOWN"
+                    }
+                "${formatter.format(dateTime)} | $level | ${it.tag} | ${it.message}"
             }
         }
 }
@@ -144,11 +146,14 @@ class LogViewModel(
 @Composable
 fun LogViewer(onBackPress: () -> Unit = {}) {
     val viewModel = koinViewModel<LogViewModel>()
+    val walletState = koinInject<WalletState>()
     val logLines by viewModel.logLines.collectAsState(emptyList())
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -159,7 +164,7 @@ fun LogViewer(onBackPress: () -> Unit = {}) {
                     IconButton(
                         onClick = onBackPress,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 colors =
@@ -168,38 +173,33 @@ fun LogViewer(onBackPress: () -> Unit = {}) {
                     ),
                 actions = {
                     IconButton(
+                        enabled = !sharing && logLines.isNotEmpty(),
                         onClick = {
-                            viewModel
-                                .prePareForShare()
-                                .invokeOnCompletion {
-                                    Timber.tag(TAG).i(it)
-                                    if (it == null) {
-                                        val fileUri: Uri =
-                                            try {
-                                                FileProvider.getUriForFile(
-                                                    context, // Context
-                                                    "${context.packageName}.shareProvider", // Authority
-                                                    AnonConfig.getLogFile(context),
-                                                )
-                                            } catch (e: Exception) {
-                                                Timber.tag(TAG).e(e)
-                                                return@invokeOnCompletion
-                                            }
-                                        // Create the share intent
-                                        val shareIntent =
-                                            Intent(Intent.ACTION_SEND).apply {
-                                                type = "*/*"
-                                                putExtra(Intent.EXTRA_STREAM, fileUri)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) // Grant permission to the receiving app
-                                            }
-                                        context.startActivity(
-                                            Intent.createChooser(
-                                                shareIntent,
-                                                resources.getString(R.string.share_logs),
-                                            ),
-                                        )
-                                    }
+                            if (sharing || walletState.backgroundSync || walletState.backgroundSyncRunning) return@IconButton
+                            val generation = viewModel.generation
+                            val wallet = WalletManager.instance?.wallet
+                            sharing = true
+                            scope.launch {
+                                try {
+                                    val file = viewModel.prepareForShare(generation)
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.shareProvider", file)
+                                    val share =
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    check(wallet != null && WalletManager.instance?.wallet === wallet && viewModel.canShare(generation))
+                                    check(!walletState.backgroundSync && !walletState.backgroundSyncRunning)
+                                    context.startActivity(Intent.createChooser(share, resources.getString(R.string.share_logs)))
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, R.string.log_share_failed, Toast.LENGTH_LONG).show()
+                                } finally {
+                                    sharing = false
                                 }
+                            }
                         },
                     ) {
                         Icon(AnonIcons.Share_log, contentDescription = stringResource(R.string.share_logs))

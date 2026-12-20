@@ -234,7 +234,7 @@ fun RestoreFromKeys(
                         showScanner = true
                     },
                 ) {
-                    Icon(AnonIcons.Scan, contentDescription = "")
+                    Icon(AnonIcons.Scan, contentDescription = stringResource(R.string.scan))
                 }
                 if (error.isNotEmpty()) {
                     Text(

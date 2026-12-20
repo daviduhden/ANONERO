@@ -224,16 +224,12 @@ internal fun LockScreen(
                             return@launch
                         }
                         if (mode == LockScreenMode.OPEN_WALLET) {
-                            if (appViewModel.openWallet(pin)) {
-                                PinThrottle.reset(prefs)
-                                withContext(Dispatchers.Main) {
-                                    appViewModel.startService()
+                            val opened =
+                                appViewModel.openWallet(pin, prefs) {
                                     onUnLocked(pin, shortCut)
                                     (activity as MainActivity).startNotificationService()
                                 }
-                            } else {
-                                withContext(Dispatchers.Main) { showError() }
-                            }
+                            if (!opened) withContext(Dispatchers.Main) { showError() }
                         } else {
                             val verified = owner?.let { WalletPinSession.verify(it, profile, prefs, pin) }
                             if (verified == null) {
@@ -319,7 +315,7 @@ internal fun LockScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    currentPin.map {
+                    repeat(currentPin.size) {
                         Box(
                             modifier =
                                 Modifier

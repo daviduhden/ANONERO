@@ -53,7 +53,7 @@ Use `monero-lws` in addition when the change is LWS-specific.
   offline and pause refresh. Never fall back to the default network.
 - LWS uses the same selected transport as RPC. Reject an LWS destination whose network
   does not match the transport (`.onion` on Tor, `.i2p` on I2P, clearnet on system VPN or
-  an explicit custom-clearnet proxy). Non-loopback clearnet LWS requires TLS.
+  an explicit custom-clearnet proxy). Clearnet LWS except system VPN loopback requires TLS.
 - Proxy endpoints are numeric/loopback and validated for port 1..65535. External
   Tor/I2P modes must use loopback. Do not accept a hostname that requires DNS before
   the proxy.
@@ -166,3 +166,9 @@ Serialize embedded Tor listener acceptance and publication with intentional stop
 and dispose. A volatile desired-state read before locking the endpoint can let a
 late listener callback republish a revoked port. Verify both callback orders
 and same-port reuse before accepting a listener-lifecycle change.
+
+Reject VPN authorization if default-network callback registration fails.
+Check both registration failure and capability lookup failure, then replace
+a connected VPN without a gap. The old handle must stay invalid. A SOCKS
+destination on loopback belongs to the proxy, so require TLS for every
+custom-clearnet LWS destination.

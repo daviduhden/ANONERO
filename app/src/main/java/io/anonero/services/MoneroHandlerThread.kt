@@ -17,7 +17,6 @@
 
 package io.anonero.services
 
-import io.anonero.model.PendingTransaction
 import io.anonero.model.Wallet
 import io.anonero.model.WalletListener
 import io.anonero.model.WalletManager
@@ -27,8 +26,7 @@ import timber.log.Timber
 /**
  * Wallet2 listener and refresh coordinator for the managed wallet.
  *
- * JNI invokes the listener on the calling wallet2 thread. This class retains a legacy
- * [Thread] wrapper whose [run] enqueues no work and does not dispatch the callbacks.
+ * JNI owns the listener reference and invokes it on the calling wallet2 thread.
  * [updated] reloads local history, while [refreshed] can reconnect only for the current
  * wallet with an applied transport. An LWS reconnect repeats login with daemon trust disabled.
  */
@@ -36,8 +34,7 @@ class MoneroHandlerThread(
     private val wallet: Wallet,
     private val walletState: WalletState,
     private val transportReady: () -> Boolean,
-) : Thread(null, null, "MoneroHandler", THREAD_STACK_SIZE),
-    WalletListener {
+) : WalletListener {
     // A listener belongs to one native wallet, never to whichever wallet replaced it.
     private val isCurrentSession: Boolean
         get() = WalletManager.instance?.wallet === wallet
@@ -47,14 +44,6 @@ class MoneroHandlerThread(
 
     @Volatile
     private var lastDaemonHeight: Long? = null
-
-    @Synchronized
-    override fun start() {
-        super.start()
-    }
-
-    override fun run() {
-    }
 
     override fun moneySpent(
         txId: String?,
@@ -126,7 +115,7 @@ class MoneroHandlerThread(
         }
         wallet.setSynchronized()
         if (!wallet.store()) {
-            Timber.tag(name).w("could not persist refreshed wallet state")
+            Timber.tag("MoneroHandler").w("could not persist refreshed wallet state")
         }
         refresh(true)
         walletState.setLoading(false)
@@ -171,7 +160,7 @@ class MoneroHandlerThread(
             if (lightWallet) wallet.setTrustedDaemon(false)
             walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
             walletState.setLoading(false)
-            Timber.tag(name).w("Wallet reconnect failed; refresh paused")
+            Timber.tag("MoneroHandler").w("Wallet reconnect failed; refresh paused")
         }
     }
 
@@ -182,20 +171,5 @@ class MoneroHandlerThread(
             wallet.refreshCoins()
         }
         walletState.update()
-    }
-
-    fun sendTx(pendingTx: PendingTransaction): Boolean = pendingTx.commit("", true)
-
-    interface Listener {
-        fun onRefresh(walletSynced: Boolean)
-
-        fun onConnectionFail()
-
-        fun onNewBlockFound(block: Long)
-    }
-
-    companion object {
-        // from src/cryptonote_config.h
-        const val THREAD_STACK_SIZE = (5 * 1024 * 1024).toLong()
     }
 }

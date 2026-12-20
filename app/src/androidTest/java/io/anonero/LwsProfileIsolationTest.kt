@@ -56,7 +56,11 @@ class LwsProfileIsolationTest {
             LwsConfig.save(prefs, decoy, WalletProfile.DECOY)
             assertEquals(decoy, LwsConfig.load(prefs, WalletProfile.DECOY))
             assertEquals(main, LwsConfig.load(prefs, WalletProfile.MAIN))
+            val replacement = main.copy(port = 9443)
+            LwsConfig.save(prefs, replacement, WalletProfile.MAIN)
+            assertTrue(LwsConfig.requiresConsent(LwsConfig.load(prefs, WalletProfile.MAIN), main))
             LwsConfig.save(prefs, main.copy(enabled = false), WalletProfile.MAIN)
+            assertTrue(LwsConfig.requiresConsent(LwsConfig.load(prefs, WalletProfile.MAIN), main))
             assertEquals(decoy, LwsConfig.load(prefs, WalletProfile.DECOY))
         } finally {
             context.deleteSharedPreferences(name)

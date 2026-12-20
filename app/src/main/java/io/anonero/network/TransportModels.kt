@@ -85,6 +85,10 @@ enum class TransportMode {
             }
 }
 
+/** Reject malformed pasted text as a whole. Filtering it could select another service. */
+internal fun parseNetworkPort(text: String): Int? =
+    if (text.length in 1..5 && text.all { it in '0'..'9' }) text.toInt().takeIf { it in 1..65535 } else null
+
 /** Proxy endpoint accepted by wallet2. Only unauthenticated SOCKS5 is supported today. */
 data class ProxyEndpoint(
     val host: String,

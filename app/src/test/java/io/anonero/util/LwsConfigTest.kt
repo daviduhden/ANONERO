@@ -30,6 +30,29 @@ import org.junit.Test
 
 class LwsConfigTest {
     @Test
+    fun `proxy loopback does not authorize cleartext view key disclosure`() {
+        val proxy =
+            TransportConfig(
+                mode = TransportMode.CUSTOM_PROXY,
+                proxyHost = "192.0.2.1",
+                proxyPort = 1080,
+                customNodeNetwork = NodeNetwork.CLEARNET,
+            )
+        for (host in listOf("localhost", "127.0.0.1", "127.2.3.4")) {
+            val server = LwsConfig(true, host, 8443)
+            assertEquals(LwsValidationError.CLEARNET_REQUIRES_TLS, LwsConfig.validateTransport(server, proxy))
+            assertNull(LwsConfig.validateTransport(server.copy(useTls = true), proxy))
+        }
+    }
+
+    @Test
+    fun `invalid labels cannot be authorized by a matching network suffix`() {
+        for (host in listOf("server..onion", "server.-abc.i2p", "abc-.onion", "x".repeat(64) + ".onion")) {
+            assertEquals(LwsValidationError.HOST_INVALID, LwsConfig.validateHost(host))
+        }
+    }
+
+    @Test
     fun `legacy main LWS keys and decoy keys are disjoint`() {
         val main = LwsConfig.preferenceKeys(WalletProfile.MAIN)
         val decoy = LwsConfig.preferenceKeys(WalletProfile.DECOY)

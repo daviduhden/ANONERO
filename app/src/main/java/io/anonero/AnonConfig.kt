@@ -101,18 +101,6 @@ object AnonConfig {
     // Legacy, asynchronous flag. Do not use as the source of truth for wallet presence.
     fun isWalletFileExist(): Boolean = walletFound
 
-    fun getLogFile(context: Context): File {
-        val logDir = File(context.applicationContext.cacheDir, "logs")
-        if (!logDir.exists()) {
-            logDir.mkdirs() // Create the directory if it doesn't exist
-        }
-        val logFile = File(logDir, "anon_log")
-        if (!logFile.exists()) {
-            logFile.createNewFile()
-        }
-        return logFile
-    }
-
     fun getDefaultWalletDir(context: Context): File {
         val walletDir = File(context.applicationContext.filesDir, "wallets")
         if (!walletDir.exists()) {

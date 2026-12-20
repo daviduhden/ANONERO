@@ -38,9 +38,9 @@ Do not use for pure Compose layout changes (use `jetpack-compose`) or C++/JNI ch
 - Every wallet2 call is off the main thread. This includes `init`, `refresh`,
   `store`, `setPassword`, `setProxy`, `setDaemon`, `lightWalletLogin`, balances,
   history, coins, and transaction construction.
-- JNI calls `MoneroHandlerThread` synchronously on the calling wallet2 thread. Its
-  legacy Kotlin `Thread` wrapper has an empty `run()`; its stack hint does not apply
-  to native callbacks. Keep callback work bounded and publish through `WalletState`.
+- JNI calls `MoneroHandlerThread` synchronously on the calling wallet2 thread.
+  JNI retains the target. Install the listener while offline under the startup
+  failure guard. Keep callback work bounded and publish through `WalletState`.
 - Do not introduce `GlobalScope`, `runBlocking`, `Thread.sleep`, or a second wallet
   state cache.
 - Catch `CancellationException` and rethrow it before generic `Exception` handling.
@@ -135,3 +135,34 @@ Keep the UseKtx exception confined to the implementation of commitEdit. The
 AndroidX extension returns Unit for synchronous edits. PIN, transport and wipe
 callers must observe a false disk-write result. Review Android test variant
 compiler logs even when unit tests and main source compilations are clean.
+
+Treat callback registration as part of VPN readiness. Check the registration
+result before reading network capabilities. Keep durable preferences off the UI
+thread and bind queued LWS changes to the wallet displayed when editing began.
+For asynchronous payment feedback, use the published terminal state.
+
+## Lock transitions during consent, QR exchange and review
+
+A person holding a locked device can interact with a dialog window above
+the activity overlay. A delayed or repeated camera callback may reach a
+different session. Protect the LWS view key, recipient identity, diagnostic
+timestamps and offline exports by hiding modal content on lock, clearing
+pending consent and checking wallet, profile and lock again at dispatch.
+Reject simultaneous UR imports, incomplete writes and unsigned sets outside
+the single-transaction review contract. Reserve broadcast before dispatch
+so Back cannot expose a second payment while the first is being submitted.
+Keep existing archive, UR, JNI and route formats. These checks do not stop
+an in-flight native operation or revoke access to an already shared file.
+
+In authorized CI and on disposable devices, lock while a consent dialog,
+diagnostic export, backup field, QR sheet or document picker is open. Verify
+that a stale session cannot publish data, that interrupted imports and false
+stores show failure, and that rejected multi-transaction sets cannot be
+signed. Exercise rapid Back and rotation during submission. If a regression
+appears, withhold distribution, preserve wallet files and revert the affected
+UI and owner checks together before revalidating the prior candidate.
+
+Keep a newly opened wallet under the unlock mutex until main-thread service
+handoff. Cancel before and after the dispatcher change. Close only the
+captured wrapper on failed delivery and preserve service ownership after
+delivery. Ensure the PIN throttle writes and native close stay off Main.

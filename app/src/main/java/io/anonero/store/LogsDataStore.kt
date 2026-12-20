@@ -20,7 +20,6 @@ package io.anonero.store
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.IOException
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
 import io.anonero.AnonConfig
@@ -29,17 +28,22 @@ import io.anonero.util.StealthMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicLong
 
 const val LOG_STORE = "logs"
-private const val TAG = "LogDataStore"
 
 @Serializable
 data class AnonLog(
@@ -95,13 +99,21 @@ class LogRepository(
     private val context: Context,
 ) {
     private val epoch = AtomicLong()
+    private val files = Mutex()
+    private val readable = MutableStateFlow(true)
+    private val directory get() = File(context.cacheDir, "logs")
     val generation: Long get() = epoch.get()
     private val prefs = context.getSharedPreferences(AnonConfig.PREFS, Context.MODE_PRIVATE)
 
     val logFlow: Flow<List<AnonLog>> =
         context.logsStore.data
-            .map { items -> items.filter { it.priority >= 5 }.map(DiagnosticPolicy::sanitize) }
-            .catch { exception ->
+            .combine(readable.combine(StealthMode.enabled) { ready, hidden -> ready && !hidden }) { items, available ->
+                if (available && !StealthMode.isEnabled(prefs)) {
+                    items.filter { it.priority >= 5 }.map(DiagnosticPolicy::sanitize)
+                } else {
+                    emptyList()
+                }
+            }.catch { exception ->
                 if (exception is IOException) {
                     emit(emptyList())
                 } else {
@@ -139,11 +151,42 @@ class LogRepository(
         }
     }
 
-    suspend fun clear() {
-        epoch.incrementAndGet()
-        context.logsStore.updateData {
-            listOf()
+    fun canShare(expected: Long): Boolean = expected == generation && readable.value && !StealthMode.isEnabled(prefs)
+
+    suspend fun export(
+        expected: Long,
+        format: (List<AnonLog>) -> String,
+    ): File =
+        withContext(Dispatchers.IO) {
+            files.withLock {
+                check(canShare(expected))
+                val text = format(logFlow.first())
+                check(canShare(expected))
+                val dir = directory
+                check(dir.isDirectory || dir.mkdirs())
+                // Never overwrite the target of an outstanding Android URI grant.
+                val file = File.createTempFile("diagnostics-", ".txt", dir)
+                try {
+                    file.writeText(text)
+                    check(canShare(expected))
+                    file
+                } catch (failure: Throwable) {
+                    if (!file.delete() && file.exists()) failure.addSuppressed(IOException("Diagnostic cleanup failed"))
+                    throw failure
+                }
+            }
         }
-        AnonConfig.context?.let { AnonConfig.getLogFile(it).delete() }
+
+    suspend fun clear() {
+        readable.value = false
+        val current = epoch.incrementAndGet()
+        withContext(Dispatchers.IO) {
+            files.withLock {
+                context.logsStore.updateData { emptyList() }
+                val dir = directory
+                if (dir.exists() && !dir.deleteRecursively()) throw IOException("Diagnostic cleanup failed")
+                if (generation == current) readable.value = true
+            }
+        }
     }
 }

@@ -296,7 +296,7 @@ class WalletState {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Account selection failed")
+            Timber.tag(TAG).e("Account selection failed")
             false
         } finally {
             _activeAccount.value = wallet.getAccountIndex()
@@ -315,7 +315,7 @@ class WalletState {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "addAccount failed")
+            Timber.tag(TAG).e("addAccount failed")
             false
         }
     }
@@ -336,7 +336,7 @@ class WalletState {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "updateAccountLabel failed")
+            Timber.tag(TAG).e("updateAccountLabel failed")
             false
         }
     }
@@ -362,7 +362,7 @@ class WalletState {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "setOutputFrozen failed")
+            Timber.tag(TAG).e("setOutputFrozen failed")
             false
         }
     }
@@ -634,8 +634,10 @@ class WalletState {
             setLoading(true)
             wallet.rescanBlockchainAsync()
             return Result.success(true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e)
+            Timber.tag(TAG).e("Rescan request failed")
             return Result.failure(e)
         } finally {
             setLoading(false)

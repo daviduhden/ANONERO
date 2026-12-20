@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.remember
@@ -69,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
@@ -91,8 +91,10 @@ import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.icons.AnonIcons
 import io.anonero.model.WalletManager
+import io.anonero.services.WalletState
 import io.anonero.util.Formats
 import io.anonero.util.ShakeConfig
+import io.anonero.util.WalletSession
 import io.anonero.util.backup.BackupHelper
 import io.anonero.util.backup.BackupPassword
 import io.anonero.util.rememberShakeController
@@ -100,8 +102,10 @@ import io.anonero.util.shake
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import timber.log.Timber
 import java.io.File
 
@@ -156,6 +160,14 @@ class ExportBackUpViewModel : ViewModel() {
 @Composable
 fun ExportBackUp(onBackPress: () -> Unit = {}) {
     val exportViewModel = viewModel<ExportBackUpViewModel>()
+    val walletState = koinInject<WalletState>()
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val wallet = remember { WalletManager.instance?.wallet }
+    val profile = remember { WalletSession.profile }
+
+    fun current() =
+        wallet != null && WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
+            !walletState.backgroundSync && !walletState.backgroundSyncRunning
     val focusRequester = remember { FocusRequester() }
     val passPhraseState = remember { TextFieldState() }
     val passwordState = remember { TextFieldState() }
@@ -168,7 +180,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
     val backupFile by exportViewModel.backupFileLive.observeAsState()
     val backupError by exportViewModel.backupErrorLive.observeAsState()
     val submitting by exportViewModel.submittingLive.observeAsState(false)
-    val passPhraseDialog = !submitting && backupFile == null
+    val passPhraseDialog = !locked && !submitting && backupFile == null
     val backupFailedMessage = stringResource(R.string.backup_failed_generic)
     LaunchedEffect(backupError) {
         if (backupError == true) {
@@ -191,7 +203,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
             passwordState.text.contentEquals(confirmPassPhraseState.text)
 
     fun createBackUp() {
-        if (!ready) return
+        if (!ready || !current()) return
         val candidate = passPhraseState.text.toString()
         val password = passwordState.text.toString()
         if (!BackupPassword.accepts(candidate, password) || !password.contentEquals(confirmPassPhraseState.text)) return
@@ -199,6 +211,15 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
             field.clearText()
             field.undoState.clearHistory()
+        }
+    }
+
+    LaunchedEffect(locked) {
+        if (locked) {
+            for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
+                field.clearText()
+                field.undoState.clearHistory()
+            }
         }
     }
 
@@ -219,11 +240,15 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                 scope.launch(Dispatchers.IO) {
                     val saved =
                         try {
+                            walletState.backgroundSyncFlow.first { !it }
+                            check(current())
                             context.contentResolver.openOutputStream(uri)?.use { out ->
                                 file.inputStream().use { it.copyTo(out) }
                             } != null
-                        } catch (e: Exception) {
-                            Timber.tag(TAG).e(e)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            Timber.tag(TAG).e("Backup export failed")
                             false
                         }
                     withContext(Dispatchers.Main) {
@@ -244,7 +269,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
 
     fun exportToExternDir() {
         val file = backupFile ?: return
-        saveBackup.launch(file.name)
+        if (current()) saveBackup.launch(file.name)
     }
     if (passPhraseDialog) {
         AlertDialog(
@@ -396,7 +421,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                     IconButton(
                         onClick = onBackPress,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 title = {
@@ -432,11 +457,12 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                     Text(stringResource(R.string.generating_backup))
                 }
             } else {
-                if (backupFile != null) {
+                backupFile?.let { generatedFile ->
                     Column(
                         modifier =
                             Modifier
                                 .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
                                 .padding(
                                     horizontal = 12.dp,
                                 ),
@@ -458,19 +484,19 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                                         ),
                                 content = {
                                     Text(
-                                        "${backupFile?.name}",
+                                        generatedFile.name,
                                         style =
                                             MaterialTheme.typography
                                                 .titleSmall,
                                     )
                                 },
                                 trailingContent = {
-                                    Text(Formats.formatFileSize(backupFile!!.length()))
+                                    Text(Formats.formatFileSize(generatedFile.length()))
                                 },
                                 leadingContent = {
                                     Icon(
                                         AnonIcons.FileEarmarkLock,
-                                        contentDescription = stringResource(R.string.app_logo),
+                                        contentDescription = stringResource(R.string.encrypted_backup),
                                         modifier = Modifier.size(24.dp),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
@@ -493,7 +519,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                                 textAlign = TextAlign.Center,
                                 style =
                                     MaterialTheme.typography.bodySmall.copy(
-                                        color = Color.Gray,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     ),
                             )
                         }

@@ -184,7 +184,9 @@ class TransportController(
     private val _config = MutableStateFlow(TransportConfig.load(prefs))
     val config: StateFlow<TransportConfig> = _config.asStateFlow()
 
-    private var observedVpnNetwork: Network? = currentVpnNetwork()
+    @Volatile
+    private var monitoringVpn = false
+    private var observedVpnNetwork: Network? = null
     private val _state =
         MutableStateFlow(
             TransportState(
@@ -210,7 +212,16 @@ class TransportController(
         }
 
     init {
-        runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
+        monitoringVpn =
+            try {
+                connectivity.registerDefaultNetworkCallback(networkCallback)
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // Refuse direct authorization without loss notifications.
+                false
+            }
         refreshVpnState()
     }
 
@@ -454,9 +465,12 @@ class TransportController(
             }.isSuccess
         }
 
+    @Synchronized
     fun dispose() {
+        val registered = monitoringVpn
+        monitoringVpn = false
         release()
-        runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+        if (registered) connectivity.unregisterNetworkCallback(networkCallback)
     }
 
     private fun factory(config: TransportConfig): TransportProvider =
@@ -483,9 +497,16 @@ class TransportController(
     private fun hasVpnTransport(): Boolean = currentVpnNetwork() != null
 
     private fun currentVpnNetwork(): Network? {
-        val network = connectivity.activeNetwork ?: return null
-        val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
-        return network.takeIf { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
+        if (!monitoringVpn) return null
+        return try {
+            val network = connectivity.activeNetwork ?: return null
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
+            network.takeIf { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     @Synchronized

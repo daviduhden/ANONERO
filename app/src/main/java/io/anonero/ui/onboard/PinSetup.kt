@@ -175,7 +175,7 @@ fun PinSetup(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    currentPin.map {
+                    repeat(currentPin.size) {
                         Box(
                             modifier =
                                 Modifier

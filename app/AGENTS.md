@@ -47,8 +47,7 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 - Never call wallet2 from the main thread. Balance, history, coins, store, refresh,
   init, proxy, login, and transaction methods block on native I/O.
 - JNI invokes `MoneroHandlerThread` callbacks synchronously on the calling wallet2
-  thread. The legacy Kotlin thread wrapper has a 5 MB stack hint and an empty
-  `run()`; it does not dispatch callbacks. Keep callback work bounded and publish
+  thread. The listener starts no JVM thread. Keep callback work bounded and publish
   UI changes through `WalletState`.
 - Use structured concurrency. Do not use `GlobalScope`, `runBlocking`, or
   `Thread.sleep` in application code.
@@ -180,3 +179,12 @@ JNI call. Payment address checks must be bound to the exact immutable input snap
 revalidated at submission. Background/IO failures must surface through localized UI state.
 
 V4 export must check the independent archive password in both Compose and BackupHelper. Keep both credential inputs out of saved state.
+
+## Wallet review and platform failures
+
+Keep LWS edits on the IO dispatcher under the wallet network mutex. Recheck
+the initiating wallet and profile under the provisioning guard before writing.
+Changes must revoke the applied route before saving. For pending transactions,
+capture the request used for JNI and check the account and ordered rows before
+confirmation. A completed coroutine alone cannot signal payment acceptance.
+Check stealth redaction in the initial notification builder and on progress.

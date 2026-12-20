@@ -74,7 +74,9 @@ State these limits explicitly in reviews and user-facing text.
   it.
 - Stealth notifications must not contain balances, heights, addresses, transaction
   counts, or the product name. Use the existing `StealthMode.notificationTitle/Body`
-  and `incomingTitle/Body`.
+  and `incomingBody` with a single stealth snapshot in each builder. Include
+  startup, progress bars, service restarts and stale notices when toggling.
+  Check all locales and confirm the status bar still enforces secret visibility.
 - `AnonLogTree` suppresses persisted logs while stealth is enabled.
 - Hidden amounts and auto-lock are UI-level reductions, not encryption.
 - Auto-lock enters background sync on `onStop` only when stealth and auto-lock are
@@ -141,7 +143,7 @@ State these limits explicitly in reviews and user-facing text.
 ```sh
 grep -rn "WalletSession\|WalletProfile\|PREFS_DURESS\|PREFS_DECOY" app/src/main/java/io/anonero
 grep -rn "isDecoy\|DECOY\|duress" app/src/main/java/io/anonero
-grep -rn "notificationTitle\|notificationBody\|incomingTitle\|incomingBody" app/src/main/java/io/anonero
+grep -rn "notificationTitle\|notificationBody\|incomingBody" app/src/main/java/io/anonero
 grep -rn "FLAG_SECURE\|allowBackup" app/src/main/java app/src/main/AndroidManifest.xml
 grep -rn "deleteRecursively\|removeProfile\|wipe(" app/src/main/java/io/anonero
 grep -rn "Timber" app/src/main/java/io/anonero/ui/home/settings/DecoySettings.kt
@@ -208,3 +210,10 @@ run against the auxiliary wallet of a still-active setup. Check for orphaned
 files, snapshots and credentials under that guard before writing a new secret.
 Verify the synchronous preference commit before publishing creation or PIN
 change success.
+
+Do not overwrite a path previously shared by FileProvider. Use a fresh cache
+file per explicit diagnostic share. Check the log generation, wallet and
+stealth decision before granting access. On clear, invalidate pending exports,
+delete session files and keep diagnostics inaccessible after cleanup failure.
+Check DiagnosticIsolationTest and device URI access before and after a switch.
+Exclude hardware and Android API identifiers from the exported text.
