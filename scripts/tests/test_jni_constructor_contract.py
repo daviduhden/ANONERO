@@ -15,7 +15,7 @@
 # limitations under the License.
 #
 
-"""CI-only mutation coverage for the static model constructor contract guard."""
+"""CI-only mutation coverage for the static JNI contract guard."""
 
 import importlib.util
 import tempfile
@@ -48,6 +48,9 @@ class ConstructorContractTest(unittest.TestCase):
             )
         self.cpp = root / "adapter.cpp"
         self.cpp.write_text(JNI.CPP.read_text(encoding="utf-8"), encoding="utf-8")
+        root_patch = patch.object(JNI, "ROOT", root)
+        root_patch.start()
+        self.addCleanup(root_patch.stop)
         self.kotlin_patch = patch.object(JNI, "KOTLIN_ROOT", root)
         self.native_patch = patch.object(JNI, "CPP", self.cpp)
         self.kotlin_patch.start()
@@ -59,6 +62,37 @@ class ConstructorContractTest(unittest.TestCase):
         source = path.read_text(encoding="utf-8")
         self.assertIn(before, source)
         path.write_text(source.replace(before, after, 1), encoding="utf-8")
+
+    def signature_errors(self):
+        exports, errors = JNI.native_exports()
+        self.assertEqual(errors, [])
+        return JNI.kotlin_external_symbols(exports)[1]
+
+    def test_wallet_export_types_match(self):
+        self.assertEqual(self.signature_errors(), [])
+
+    def test_native_receiver_drift_is_rejected(self):
+        self.mutate(
+            self.cpp,
+            "Wallet_isAddressValid(JNIEnv *env, jclass",
+            "Wallet_isAddressValid(JNIEnv *env, jobject",
+        )
+        self.assertTrue(any("isAddressValid" in error for error in self.signature_errors()))
+
+    def test_wrong_return_width_is_rejected(self):
+        self.mutate(self.models / "Wallet.kt", "getBalanceAll(): Long", "getBalanceAll(): Int")
+        self.assertTrue(any("getBalanceAll" in error for error in self.signature_errors()))
+
+    def test_wrong_array_type_is_rejected(self):
+        self.mutate(self.cpp, "jlongArray amounts", "jbyteArray amounts")
+        self.assertTrue(any("expected JNI types" in error for error in self.signature_errors()))
+
+    def test_duplicate_export_is_rejected(self):
+        with self.cpp.open("a", encoding="utf-8") as adapter:
+            adapter.write(
+                "\nJNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalanceAll(JNIEnv *, jobject) {}\n"
+            )
+        self.assertTrue(any("duplicate JNI" in error for error in JNI.native_exports()[1]))
 
     def test_current_contracts_match(self):
         self.assertEqual(JNI.model_constructor_errors(), [])

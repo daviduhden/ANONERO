@@ -20,9 +20,10 @@ These instructions apply to `app/src/main/cpp/` and `app/CMakeLists.txt`. The ro
 
 - Every Kotlin `external fun` / `external get` must have a matching
   `Java_io_anonero_*` export, and every export should have a Kotlin declaration.
-  `scripts/check-jni-contract.py` checks export names and four model constructor
-  contracts and four delivered listener callbacks. Full export signatures, types,
-  and linkage still require CI.
+  `scripts/check-jni-contract.py` checks export names and JNI source types,
+  four model constructor contracts and four delivered listener callbacks.
+  Verify generated signatures and linkage in CI. The receiver of a Kotlin
+  object member without `@JvmStatic` is `jobject`, even when unused.
 - Known intentional orphans are listed in `scripts/check-jni-contract.py`
   (`Wallet_setSeedLanguage`, `Wallet_getStatusJ`, `Wallet_isSynchronizedJ`). Do not add
   to that list without a documented reason and a Kotlin-side review.
@@ -85,6 +86,10 @@ Additional rules:
   already reject empty or mismatched destination/amount arrays; preserve that.
 - Validate `jint`/`jlong` ranges before casting to `uint32_t`, `uint64_t`, or enum
   values.
+- Check every incoming network value with `supportedNetwork` before converting
+  to a wallet2 enum. Reject negative restore heights before unsigned casts.
+  Address and payment ID validation must reject native parse failures without
+  logging the input.
 - Do not assume Java strings are non-null. Several existing methods check; new ones
   must too.
 - Do not add `reinterpret_cast` from arithmetic values or use pointer values as
@@ -183,4 +188,11 @@ list. Use ScopedLocalRef for intermediate objects and check each allocation. The
 exports translate native failures into fixed Java errors. closeJ preserves ownership on
 false/exception; Kotlin retained resources must not be discarded until close succeeds.
 The parity script also guards four model constructor descriptors and parameter order;
-remaining export signatures and listener quiescence still require CI/native review.
+generated signatures and listener quiescence still require CI/native review.
+
+Never run `setupBackgroundSync` in wallet acquisition exports. The pinned
+wallet2 precondition clears the acquisition status and rejects watch-only
+wallets. Preserve the handle for Kotlin ownership, validate status and flavor
+in the managed initialization path, and fail closed on setup rejection.
+Auxiliary copies do not start sync. Verify NERO import, wrong credentials and
+setup rejection followed by failed native close before releasing.

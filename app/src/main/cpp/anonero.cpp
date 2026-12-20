@@ -541,12 +541,33 @@ bool java2cpp_set(JNIEnv *env, jobject arrayList, std::set<std::string> &result)
 extern "C" {
 #endif
 
+static void throwWalletOperationFailure(JNIEnv *env, const char *message) {
+    if (env->ExceptionCheck())
+        return;
+    jclass failure = env->FindClass("java/lang/IllegalStateException");
+    if (failure == nullptr)
+        return;
+    ScopedLocalRef failureRef(env, failure);
+    env->ThrowNew(failure, message);
+}
+
+// Keep the JNI allowlist aligned with model/NetworkType.kt.
+static constexpr bool supportedNetwork(jint networkType) {
+    return networkType >= 0 && networkType <= 2;
+}
+
+static_assert(!supportedNetwork(-1) && supportedNetwork(0) && supportedNetwork(1) &&
+                  supportedNetwork(2) && !supportedNetwork(3),
+              "Only mainnet, testnet and stagenet are supported");
+
 /* WalletManager */
 // The wallet file password protects local storage. The seed passphrase is used
 // by wallet2 to derive the wallet from its Polyseed.
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring passpharse, jstring language,
     jint networkType) {
+    if (!supportedNetwork(networkType))
+        return 0;
     (void)language; // wallet2 API no longer takes a language for Polyseed creation
     if (path == nullptr || password == nullptr || passpharse == nullptr)
         return 0;
@@ -558,16 +579,16 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletJ(
         return 0;
     }
 
-    std::string seed_words;
-    std::string err;
-    bool _polyseedCreate = Monero::Wallet::createPolyseed(seed_words, err);
-    if (!_polyseedCreate) {
-        LOGE("createWalletJ(): polyseed generation failed");
-        return 0;
-    }
-
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
     try {
+        std::string seed_words;
+        std::string err;
+        bool _polyseedCreate = Monero::Wallet::createPolyseed(seed_words, err);
+        if (!_polyseedCreate) {
+            LOGE("createWalletJ(): polyseed generation failed");
+            return 0;
+        }
+
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
         Monero::Wallet *wallet =
             Monero::WalletManagerFactory::getWalletManager()->createWalletFromPolyseed(
                 std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
@@ -576,23 +597,18 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletJ(
             LOGE("createWalletJ(): wallet creation failed");
             return 0;
         }
-
-        bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                       std::string(passwordChars.get()), {});
-        if (!setupStatus) {
-            LOGE("Background sync setup failed");
-        }
         return reinterpret_cast<jlong>(wallet);
     } catch (...) {
-        LOGE("createWalletJ(): wallet creation failed");
+        LOGE("Wallet acquisition failed");
         return 0;
     }
 }
 
-// Opens an existing wallet. `isViewOnly` selects wallet2's watch-only mode; the NERO flavor
-// sets it from BuildConfig.
+// Opening only acquires ownership. The managed session checks its flavor before use.
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_openWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jint networkType, jboolean viewOnly) {
+    if (!supportedNetwork(networkType))
+        return 0;
     if (path == nullptr || password == nullptr)
         return 0;
     ScopedUtfChars pathChars(env, path);
@@ -600,28 +616,27 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_openWalletJ(
     if (pathChars.get() == nullptr || passwordChars.get() == nullptr)
         return 0;
 
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-    Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->openWallet(
-        std::string(pathChars.get()), std::string(passwordChars.get()), _networkType);
-    if (wallet == nullptr) {
-        LOGE("openWalletJ(): wallet open failed");
+    (void)viewOnly; // Retain the JNI signature. configureSessionJ verifies the actual wallet.
+    try {
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
+        Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->openWallet(
+            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType);
+        if (wallet == nullptr) {
+            LOGE("openWalletJ(): wallet open failed");
+            return 0;
+        }
+        return reinterpret_cast<jlong>(wallet);
+    } catch (...) {
+        LOGE("Wallet acquisition failed");
         return 0;
     }
-
-    if (!viewOnly) {
-        // setup background sync
-        bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                       std::string(passwordChars.get()), {});
-        if (!setupStatus) {
-            LOGE("Background sync setup failed");
-        }
-    }
-    return reinterpret_cast<jlong>(wallet);
 }
 
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring mnemonic, jstring offset,
     jint networkType, jlong restoreHeight) {
+    if (!supportedNetwork(networkType) || restoreHeight < 0)
+        return 0;
     if (path == nullptr || password == nullptr || mnemonic == nullptr || offset == nullptr)
         return 0;
     ScopedUtfChars pathChars(env, path);
@@ -633,28 +648,29 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletJ(
         return 0;
     }
 
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-    Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->recoveryWallet(
-        std::string(pathChars.get()), std::string(passwordChars.get()),
-        std::string(mnemonicChars.get()), _networkType, (uint64_t)restoreHeight,
-        1, // kdf_rounds
-        std::string(offsetChars.get()));
-    if (wallet == nullptr) {
-        LOGE("recoveryWalletJ(): wallet recovery failed");
+    try {
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
+        Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->recoveryWallet(
+            std::string(pathChars.get()), std::string(passwordChars.get()),
+            std::string(mnemonicChars.get()), _networkType, static_cast<uint64_t>(restoreHeight),
+            1, // kdf_rounds
+            std::string(offsetChars.get()));
+        if (wallet == nullptr) {
+            LOGE("recoveryWalletJ(): wallet recovery failed");
+            return 0;
+        }
+        return reinterpret_cast<jlong>(wallet);
+    } catch (...) {
+        LOGE("Wallet acquisition failed");
         return 0;
     }
-
-    bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                   std::string(passwordChars.get()), {});
-    if (!setupStatus) {
-        LOGE("Background sync setup failed");
-    }
-    return reinterpret_cast<jlong>(wallet);
 }
 
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletPolyseedJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring mnemonic, jstring offset,
     jint networkType) {
+    if (!supportedNetwork(networkType))
+        return 0;
     if (path == nullptr || password == nullptr || mnemonic == nullptr || offset == nullptr)
         return 0;
     ScopedUtfChars pathChars(env, path);
@@ -666,27 +682,28 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletPolyse
         return 0;
     }
 
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-    Monero::Wallet *wallet =
-        Monero::WalletManagerFactory::getWalletManager()->createWalletFromPolyseed(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-            std::string(mnemonicChars.get()), std::string(offsetChars.get()), false);
-    if (wallet == nullptr) {
-        LOGE("recoveryWalletPolyseedJ(): wallet recovery failed");
+    try {
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
+        Monero::Wallet *wallet =
+            Monero::WalletManagerFactory::getWalletManager()->createWalletFromPolyseed(
+                std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+                std::string(mnemonicChars.get()), std::string(offsetChars.get()), false);
+        if (wallet == nullptr) {
+            LOGE("recoveryWalletPolyseedJ(): wallet recovery failed");
+            return 0;
+        }
+        return reinterpret_cast<jlong>(wallet);
+    } catch (...) {
+        LOGE("Wallet acquisition failed");
         return 0;
     }
-
-    bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                   std::string(passwordChars.get()), {});
-    if (!setupStatus) {
-        LOGE("Background sync setup failed");
-    }
-    return reinterpret_cast<jlong>(wallet);
 }
 
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeysJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring language, jint networkType,
     jlong restoreHeight, jstring addressString, jstring viewKeyString, jstring spendKeyString) {
+    if (!supportedNetwork(networkType) || restoreHeight < 0)
+        return 0;
     if (path == nullptr || password == nullptr || language == nullptr || addressString == nullptr ||
         viewKeyString == nullptr || spendKeyString == nullptr) {
         return 0;
@@ -703,23 +720,23 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeys
         return 0;
     }
 
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-    Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->createWalletFromKeys(
-        std::string(pathChars.get()), std::string(passwordChars.get()),
-        std::string(languageChars.get()), _networkType, (uint64_t)restoreHeight,
-        std::string(addressChars.get()), std::string(viewKeyChars.get()),
-        std::string(spendKeyChars.get()));
-    if (wallet == nullptr) {
-        LOGE("createWalletFromKeysJ(): wallet creation failed");
+    try {
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
+        Monero::Wallet *wallet =
+            Monero::WalletManagerFactory::getWalletManager()->createWalletFromKeys(
+                std::string(pathChars.get()), std::string(passwordChars.get()),
+                std::string(languageChars.get()), _networkType,
+                static_cast<uint64_t>(restoreHeight), std::string(addressChars.get()),
+                std::string(viewKeyChars.get()), std::string(spendKeyChars.get()));
+        if (wallet == nullptr) {
+            LOGE("createWalletFromKeysJ(): wallet creation failed");
+            return 0;
+        }
+        return reinterpret_cast<jlong>(wallet);
+    } catch (...) {
+        LOGE("Wallet acquisition failed");
         return 0;
     }
-
-    bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                   std::string(passwordChars.get()), {});
-    if (!setupStatus) {
-        LOGE("Background sync setup failed");
-    }
-    return reinterpret_cast<jlong>(wallet);
 }
 
 // virtual void setSubaddressLookahead(uint32_t major, uint32_t minor) = 0;
@@ -727,6 +744,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeys
 JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromDeviceJ(
     JNIEnv *env, jobject, jstring path, jstring password, jint networkType, jstring deviceName,
     jlong restoreHeight, jstring subaddressLookahead) {
+    if (!supportedNetwork(networkType) || restoreHeight < 0)
+        return 0;
     if (path == nullptr || password == nullptr || deviceName == nullptr ||
         subaddressLookahead == nullptr) {
         return 0;
@@ -740,23 +759,47 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromDevi
         return 0;
     }
 
-    Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-    Monero::Wallet *wallet =
-        Monero::WalletManagerFactory::getWalletManager()->createWalletFromDevice(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-            std::string(deviceChars.get()), (uint64_t)restoreHeight,
-            std::string(lookaheadChars.get()));
-    if (wallet == nullptr) {
-        LOGE("createWalletFromDeviceJ(): wallet creation failed");
+    try {
+        Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
+        Monero::Wallet *wallet =
+            Monero::WalletManagerFactory::getWalletManager()->createWalletFromDevice(
+                std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+                std::string(deviceChars.get()), static_cast<uint64_t>(restoreHeight),
+                std::string(lookaheadChars.get()));
+        if (wallet == nullptr) {
+            LOGE("createWalletFromDeviceJ(): wallet creation failed");
+            return 0;
+        }
+        return reinterpret_cast<jlong>(wallet);
+    } catch (...) {
+        LOGE("Wallet acquisition failed");
         return 0;
     }
+}
 
-    bool setupStatus = wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
-                                                   std::string(passwordChars.get()), {});
-    if (!setupStatus) {
-        LOGE("Background sync setup failed");
+// Called only after Kotlin owns the handle. PRE_VALIDATE_BACKGROUND_SYNC in
+// wallet2 clears status, so never call it on an unsuccessful acquisition.
+JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_configureSessionJ(
+    JNIEnv *env, jobject, jobject instance, jstring password, jboolean viewOnly) {
+    auto *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr || password == nullptr)
+        return JNI_FALSE;
+    try {
+        if (wallet->status() != Monero::Wallet::Status_Ok ||
+            wallet->watchOnly() != (viewOnly == JNI_TRUE))
+            return JNI_FALSE;
+        if (viewOnly)
+            return JNI_TRUE;
+        ScopedUtfChars passwordChars(env, password);
+        if (passwordChars.get() == nullptr)
+            return JNI_FALSE;
+        return static_cast<jboolean>(
+            wallet->setupBackgroundSync(Monero::Wallet::BackgroundSync_ReusePassword,
+                                        passwordChars.get(), {}) &&
+            wallet->status() == Monero::Wallet::Status_Ok);
+    } catch (...) {
+        return JNI_FALSE;
     }
-    return reinterpret_cast<jlong>(wallet);
 }
 
 JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_walletExists(JNIEnv *env, jobject,
@@ -814,13 +857,21 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_WalletManager_queryWalletDeviceJ(
 
 JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_setDaemonAddressJ(JNIEnv *env, jobject,
                                                                              jstring address) {
-    if (address == nullptr)
-        return;
     ScopedUtfChars addressChars(env, address);
-    if (addressChars.get() == nullptr)
+    if (addressChars.get() == nullptr || addressChars.get()[0] == '\0') {
+        throwWalletOperationFailure(env, "Daemon address unavailable");
         return;
-    Monero::WalletManagerFactory::getWalletManager()->setDaemonAddress(
-        std::string(addressChars.get()));
+    }
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            throwWalletOperationFailure(env, "Wallet manager unavailable");
+            return;
+        }
+        manager->setDaemonAddress(std::string(addressChars.get()));
+    } catch (...) {
+        throwWalletOperationFailure(env, "Daemon configuration failed");
+    }
 }
 
 // returns whether the daemon can be reached, and its version number
@@ -943,16 +994,6 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_closeJ(JNIEnv *en
 }
 
 /* Wallet */
-
-static void throwWalletOperationFailure(JNIEnv *env, const char *message) {
-    if (env->ExceptionCheck())
-        return;
-    jclass failure = env->FindClass("java/lang/IllegalStateException");
-    if (failure == nullptr)
-        return;
-    ScopedLocalRef failureRef(env, failure);
-    env->ThrowNew(failure, message);
-}
 
 static void throwWalletSeedFailure(JNIEnv *env) {
     throwWalletOperationFailure(env, "Native wallet seed or key operation failed");
@@ -1179,8 +1220,12 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getIntegratedAddress(JNIE
     ScopedUtfChars paymentChars(env, payment_id);
     if (paymentChars.get() == nullptr)
         return env->ExceptionCheck() ? nullptr : env->NewStringUTF("");
-    std::string address = wallet->integratedAddress(paymentChars.get());
-    return env->NewStringUTF(address.c_str());
+    try {
+        std::string address = wallet->integratedAddress(paymentChars.get());
+        return env->NewStringUTF(address.c_str());
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSecretViewKey(JNIEnv *env,
@@ -1426,7 +1471,14 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getUnlockedBalanceAll(JNIEn
 
 JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isWatchOnly(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return static_cast<jboolean>(wallet != nullptr && wallet->watchOnly());
+    try {
+        if (wallet != nullptr)
+            return static_cast<jboolean>(wallet->watchOnly());
+    } catch (...) {
+        // A failed read must not be interpreted as a full wallet.
+    }
+    throwWalletOperationFailure(env, "Wallet type unavailable");
+    return JNI_FALSE;
 }
 
 JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBlockChainHeight(JNIEnv *env,
@@ -1469,7 +1521,7 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getDeviceTypeJ(JNIEnv *env, 
 
 // The two legacy modes treat the input as a prehashed state. Check for the
 // full state before borrowing the array, and leave the Java input unchanged.
-JNIEXPORT jbyteArray JNICALL Java_io_anonero_util_KeyStoreHelper_slowHash(JNIEnv *env, jclass,
+JNIEXPORT jbyteArray JNICALL Java_io_anonero_util_KeyStoreHelper_slowHash(JNIEnv *env, jobject,
                                                                           jbyteArray data,
                                                                           jint brokenVariant) {
     if (data == nullptr)
@@ -1517,7 +1569,12 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getDisplayAmount(JNIEnv *
 }
 
 JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_generatePaymentId(JNIEnv *env, jclass) {
-    return env->NewStringUTF(Monero::Wallet::genPaymentId().c_str());
+    try {
+        return env->NewStringUTF(Monero::Wallet::genPaymentId().c_str());
+    } catch (...) {
+        throwWalletOperationFailure(env, "Payment ID generation failed");
+        return nullptr;
+    }
 }
 
 JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPaymentIdValid(JNIEnv *env, jclass,
@@ -1527,32 +1584,44 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPaymentIdValid(JNIEnv 
     ScopedUtfChars paymentChars(env, payment_id);
     if (paymentChars.get() == nullptr)
         return JNI_FALSE;
-    return static_cast<jboolean>(Monero::Wallet::paymentIdValid(paymentChars.get()));
+    try {
+        return static_cast<jboolean>(Monero::Wallet::paymentIdValid(paymentChars.get()));
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isAddressValid(JNIEnv *env, jclass,
                                                                        jstring address,
                                                                        jint networkType) {
-    if (address == nullptr || networkType < 0 || networkType > 3)
+    if (address == nullptr || !supportedNetwork(networkType))
         return JNI_FALSE;
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr)
         return JNI_FALSE;
-    return static_cast<jboolean>(Monero::Wallet::addressValid(
-        addressChars.get(), static_cast<Monero::NetworkType>(networkType)));
+    try {
+        return static_cast<jboolean>(Monero::Wallet::addressValid(
+            addressChars.get(), static_cast<Monero::NetworkType>(networkType)));
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getPaymentIdFromAddress(JNIEnv *env, jclass,
                                                                                jstring address,
                                                                                jint networkType) {
-    if (address == nullptr || networkType < 0 || networkType > 3)
+    if (address == nullptr || !supportedNetwork(networkType))
         return nullptr;
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr)
         return nullptr;
-    std::string payment_id = Monero::Wallet::paymentIdFromAddress(
-        addressChars.get(), static_cast<Monero::NetworkType>(networkType));
-    return env->NewStringUTF(payment_id.c_str());
+    try {
+        std::string payment_id = Monero::Wallet::paymentIdFromAddress(
+            addressChars.get(), static_cast<Monero::NetworkType>(networkType));
+        return env->NewStringUTF(payment_id.c_str());
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getMaximumAllowedAmount(JNIEnv *env, jclass) {

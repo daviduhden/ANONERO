@@ -35,6 +35,68 @@ class ManagedWalletSlotTest {
     private val slot = ManagedWalletSlot<Any>()
 
     @Test
+    fun rejectedOpenNeverReachesConfiguration() {
+        val path = File(folder.root, "anon")
+        val owner = Any()
+        var released = false
+        assertThrows(IllegalStateException::class.java) {
+            slot.openConfigured(
+                path,
+                acquire = { owner },
+                valid = { false },
+                configure = { throw AssertionError("configuration would clear the original status") },
+                release = {
+                    assertSame(owner, it)
+                    released = true
+                    true
+                },
+            )
+        }
+        assertTrue(released)
+        assertTrue(slot.isIdle())
+    }
+
+    @Test
+    fun setupFailureIsDistinctFromCredentialRejectionAndRetainsFailedClose() {
+        val path = File(folder.root, "anon")
+        val owner = Any()
+        assertThrows(WalletConfigurationFailure::class.java) {
+            slot.openConfigured(
+                path,
+                acquire = { owner },
+                valid = { true },
+                configure = {
+                    assertNull(slot.visible)
+                    false
+                },
+                release = { false },
+            )
+        }
+        assertSame(owner, slot.visibleAt(path))
+        assertFalse(slot.withPathClosed(path) { true })
+        assertTrue(slot.close(owner) { true })
+    }
+
+    @Test
+    fun throwingSetupClosesOnlyTheNewOwner() {
+        val path = File(folder.root, "anon")
+        val owner = Any()
+        val failure = IllegalArgumentException()
+        val thrown =
+            assertThrows(IllegalArgumentException::class.java) {
+                slot.openConfigured(
+                    path,
+                    acquire = { owner },
+                    valid = { true },
+                    configure = { throw failure },
+                    release = { it === owner },
+                )
+            }
+        assertSame(failure, thrown)
+        assertTrue(slot.isIdle())
+    }
+
+    @Test
     fun failedCloseRetainsTheWalletAndGuardsItsPath() {
         val main = File(folder.root, "anon")
         val alias = File(folder.root, "./anon")

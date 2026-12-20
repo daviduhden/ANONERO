@@ -17,13 +17,10 @@
 
 package io.anonero.model
 
-import timber.log.Timber
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private const val TAG = "Wallet"
 
 /**
  * Kotlin facade over one native wallet2 wallet handle.
@@ -210,47 +207,19 @@ class Wallet {
         upperTransactionSizeLimit: Long,
         lightWallet: Boolean = false,
     ): Boolean {
+        isInitialized = false
+        val manager = WalletManager.instance ?: return false
+        if (manager.wallet !== this) return false
+        val daemon = manager.getDaemonAddress().orEmpty()
+        if (lightWallet && daemon.isEmpty()) return false
         isLightWallet = lightWallet
-        var daemonAddress = WalletManager.instance?.getDaemonAddress()
-        var daemonUsername = WalletManager.instance?.daemonUsername
-        var daemonPassword = WalletManager.instance?.daemonPassword
-        var proxyAddress = WalletManager.instance?.proxy
-        var message = "init("
-        if (daemonAddress != null) {
-            // Do not log the endpoint: it can identify the user's chosen node.
-            message = "${message}\ndaemon_address = configured"
-        } else {
-            message = "${message}\ndaemon_address == null"
-            daemonAddress = ""
-        }
-        message = "${message}\nupper_transaction_size_limit = 0 (probably)"
-        // Daemon credentials are never logged. They used to be printed verbatim here,
-        // which persisted them into the on-disk log that the Logs screen offers for
-        // sharing -- a user with a user:pass node who shared logs handed out their
-        // node credentials with them.
-        if (daemonUsername == null) {
-            message = "${message}\ndaemon_username == null"
-            daemonUsername = ""
-        }
-        if (daemonPassword == null) {
-            message = "${message}daemon_password == null"
-            daemonPassword = ""
-        }
-        if (proxyAddress != null) {
-            message = "${message}\nproxy = configured"
-        } else {
-            message = "${message}\nproxy_address = null"
-            proxyAddress = ""
-        }
-        Timber.tag(TAG).i("${message}\n);")
-
         isInitialized =
             initJ(
-                daemonAddress,
+                daemon,
                 upperTransactionSizeLimit,
-                daemonUsername,
-                daemonPassword,
-                proxyAddress,
+                manager.daemonUsername,
+                manager.daemonPassword,
+                manager.proxy,
                 lightWallet,
             )
         return isInitialized
@@ -367,7 +336,7 @@ class Wallet {
         disposePendingTransaction()
         val txHandle = createSweepTransaction(dstAddr, "", 0, priority.ordinal, account, preferredInputs)
         if (txHandle == 0L) return null
-        pendingTransaction = PendingTransaction(txHandle)
+        pendingTransaction = PendingTransaction(txHandle, PendingPayment(account, listOf(dstAddr), null))
         unsignedTransaction = null
         return pendingTransaction
     }
@@ -403,6 +372,7 @@ class Wallet {
         selectedUtxos: List<CoinsInfo> = arrayListOf(),
     ): PendingTransaction {
         val account = accountIndex
+        val destination = requireNotNull(dst_addr)
         val priority: Int = priority.ordinal
         val preferredInputs = selectedUtxos.map { it.key }.toCollection(ArrayList())
         checkExplicitSelection(preferredInputs, account, if (sweepAll) null else amount)
@@ -410,7 +380,7 @@ class Wallet {
         val txHandle =
             if (sweepAll) {
                 createSweepTransaction(
-                    dst_addr!!,
+                    destination,
                     "",
                     mixin_count,
                     priority,
@@ -419,7 +389,7 @@ class Wallet {
                 )
             } else {
                 createTransactionJ(
-                    dst_addr!!,
+                    destination,
                     "",
                     amount,
                     mixin_count,
@@ -429,7 +399,8 @@ class Wallet {
                 )
             }
         if (txHandle == 0L) throw Exception("transaction construction returned no transaction")
-        pendingTransaction = PendingTransaction(txHandle)
+        val request = PendingPayment(account, listOf(destination), if (sweepAll) null else listOf(amount))
+        pendingTransaction = PendingTransaction(txHandle, request)
         unsignedTransaction = null
         return pendingTransaction!!
     }
@@ -446,10 +417,12 @@ class Wallet {
         priority: PendingTransaction.Priority = PendingTransaction.Priority.Priority_Default,
         selectedUtxos: List<CoinsInfo> = emptyList(),
     ): PendingTransaction {
-        require(destinations.isNotEmpty()) { "no destinations" }
-        require(destinations.size == amounts.size) { "destination/amount count mismatch" }
-        require(amounts.all { it > 0 }) { "amounts must be positive" }
-        val total = amounts.fold(0L) { acc, value -> Math.addExact(acc, value) }
+        val addressesSnapshot = destinations.toList()
+        val amountsSnapshot = amounts.toList()
+        require(addressesSnapshot.isNotEmpty()) { "no destinations" }
+        require(addressesSnapshot.size == amountsSnapshot.size) { "destination/amount count mismatch" }
+        require(amountsSnapshot.all { it > 0 }) { "amounts must be positive" }
+        val total = amountsSnapshot.fold(0L) { acc, value -> Math.addExact(acc, value) }
         require(total > 0L)
         val account = accountIndex
         val preferredInputs = selectedUtxos.map { it.key }.toCollection(ArrayList())
@@ -457,15 +430,15 @@ class Wallet {
         disposePendingTransaction()
         val txHandle =
             createTransactionMultDestJ(
-                destinations.toTypedArray(),
-                amounts.toLongArray(),
+                addressesSnapshot.toTypedArray(),
+                amountsSnapshot.toLongArray(),
                 0,
                 priority.ordinal,
                 account,
                 preferredInputs,
             )
         if (txHandle == 0L) throw Exception("transaction construction returned no transaction")
-        pendingTransaction = PendingTransaction(txHandle)
+        pendingTransaction = PendingTransaction(txHandle, PendingPayment(account, addressesSnapshot, amountsSnapshot))
         unsignedTransaction = null
         return pendingTransaction!!
     }
@@ -591,9 +564,20 @@ class Wallet {
     fun loadUnsignedTransaction(inputFile: String?): UnsignedTransaction? {
         disposePendingTransaction()
         val unsignedTx: Long = loadUnsignedTx(inputFile)
-        val loaded = if (unsignedTx == 0L) null else UnsignedTransaction(unsignedTx)
-        unsignedTransaction = loaded
-        return loaded
+        if (unsignedTx == 0L) return null
+        val loaded = UnsignedTransaction(unsignedTx)
+        var accepted = false
+        try {
+            if (loaded.status != UnsignedTransaction.Status.Status_Ok || loaded.txCount != 1L) return null
+            unsignedTransaction = loaded
+            accepted = true
+            return loaded
+        } finally {
+            if (!accepted) {
+                disposeUnsignedTransaction(loaded)
+                loaded.invalidate()
+            }
+        }
     }
 
     private external fun submitTransaction(filename: String?): String?
@@ -702,7 +686,6 @@ class Wallet {
         addSubaddress(accountIndex, timeStamp)
         val subaddress = getLastSubaddress(accountIndex)
         // Do not log the subaddress itself; it is a wallet identifier.
-        Timber.tag("Wallet").i("created subaddress #%d", getNumSubaddresses(accountIndex) - 1)
         return subaddress
     }
 

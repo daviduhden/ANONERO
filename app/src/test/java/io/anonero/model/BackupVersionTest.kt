@@ -90,21 +90,25 @@ class BackupVersionTest {
         assertEquals(4, Json.decodeFromString(VersionAsIntSerializer, "\"4.000\""))
         for (invalid in listOf("3.1", "3.", "3.bad", "4.0.0", "4.0x", "2147483648", "-1")) {
             assertThrows(SerializationException::class.java) {
-                Json.decodeFromString(VersionAsIntSerializer, Json.encodeToString(invalid))
+                val decoded = Json.decodeFromString(VersionAsIntSerializer, Json.encodeToString(invalid))
+                throw AssertionError("Invalid version decoded as $decoded")
             }
         }
         assertThrows(SerializationException::class.java) {
-            Json.decodeFromString(VersionAsIntSerializer, "4.01")
+            val decoded = Json.decodeFromString(VersionAsIntSerializer, "4.01")
+            throw AssertionError("Invalid version decoded as $decoded")
         }
     }
 
     @Test
     fun `rejects unknown version encodings`() {
         assertThrows(SerializationException::class.java) {
-            Json.decodeFromString(VersionAsIntSerializer, "\"three\"")
+            val decoded = Json.decodeFromString(VersionAsIntSerializer, "\"three\"")
+            throw AssertionError("Invalid version decoded as $decoded")
         }
         assertThrows(SerializationException::class.java) {
-            Json.decodeFromString(VersionAsIntSerializer, "{\"version\":3}")
+            val decoded = Json.decodeFromString(VersionAsIntSerializer, "{\"version\":3}")
+            throw AssertionError("Invalid version decoded as $decoded")
         }
     }
 }

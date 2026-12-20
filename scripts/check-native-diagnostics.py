@@ -125,6 +125,7 @@ if re.search(
 # conversion and wallet2 failures must stay inside the export's catch boundary.
 for owner, operation, call in (
     ("WalletManager", "verifyWalletPassword", "->verifyWalletPassword("),
+    ("WalletManager", "configureSessionJ", "->setupBackgroundSync("),
     ("Wallet", "setUserNote", "->setUserNote("),
     ("Wallet", "setPassword", "->setPassword("),
     ("Wallet", "store", "->store("),
@@ -149,6 +150,19 @@ for owner, operation, call in (
         failures.append(f"{owner}.{operation}: native call must fail closed inside a catch")
     if operation == "initJ" and "upper_transaction_size_limit < 0" not in before_try:
         failures.append("Wallet.initJ: check size limit before converting to unsigned")
+
+# Errors on these paths cannot be represented by an empty address or a full wallet.
+for owner, operation, call in (
+    ("WalletManager", "setDaemonAddressJ", "->setDaemonAddress("),
+    ("Wallet", "isWatchOnly", "->watchOnly("),
+):
+    start = code.index(f"Java_io_anonero_model_{owner}_{operation}(")
+    body = code[start : code.index("\n}\n", start)]
+    guarded, _, failure = body.partition("catch (...)")
+    if call not in guarded.partition("try {")[2] or "throwWalletOperationFailure(" not in failure:
+        failures.append(f"{owner}.{operation}: preserve native failure as a JVM exception")
+if code.count("->setupBackgroundSync(") != 1:
+    failures.append("Only the managed configuration step may set up background sync")
 
 # Scalar status reads and the status/error snapshot may be consulted during
 # recovery. A failed read must never grant access or report a ready wallet.

@@ -25,6 +25,43 @@ import java.util.Locale
 
 private const val TAG = "WalletManager"
 
+// Backup restore may retry an old credential after a rejected open. Configuration
+// failures must abort that path, even if the acquired wallet closed successfully.
+internal class WalletConfigurationFailure : Exception("Wallet session configuration failed")
+
+internal fun <T : Any> ManagedWalletSlot<T>.openConfigured(
+    file: File,
+    acquire: () -> T,
+    valid: (T) -> Boolean,
+    configure: (T) -> Boolean,
+    release: (T) -> Boolean,
+): T {
+    var acquired: T? = null
+    try {
+        return open(
+            file,
+            acquire = acquire,
+            initialize = { wallet ->
+                acquired = wallet
+                // wallet2 clears its previous status during background sync setup.
+                check(valid(wallet)) { "Wallet acquisition failed" }
+                if (!configure(wallet)) throw WalletConfigurationFailure()
+            },
+        )
+    } catch (failure: Throwable) {
+        acquired?.let { wallet ->
+            try {
+                if (!close(wallet) { release(wallet) }) {
+                    failure.addSuppressed(IllegalStateException("Wallet close failed"))
+                }
+            } catch (cleanup: Throwable) {
+                if (cleanup !== failure) failure.addSuppressed(cleanup)
+            }
+        }
+        throw failure
+    }
+}
+
 /**
  * Process-wide owner of the currently open wallet.
  *
@@ -57,6 +94,28 @@ class WalletManager {
         this.networkType = AnonConfig.getNetworkType()
     }
 
+    private fun acquireManaged(
+        file: File,
+        password: String,
+        finish: (Wallet) -> Boolean = { true },
+        acquire: () -> Wallet,
+    ): Wallet =
+        managedWallet.openConfigured(
+            file,
+            acquire = acquire,
+            valid = { it.status.isOk },
+            configure = { wallet ->
+                configureSessionJ(wallet, password, AnonConfig.viewOnly) && finish(wallet)
+            },
+            release = ::closeNativeWallet,
+        )
+
+    private external fun configureSessionJ(
+        wallet: Wallet,
+        password: String,
+        viewOnly: Boolean,
+    ): Boolean
+
     fun createWallet(
         aFile: File,
         password: String,
@@ -64,18 +123,16 @@ class WalletManager {
         language: String,
         height: Long,
     ): Wallet =
-        managedWallet.open(
+        acquireManaged(
             aFile,
+            password,
             acquire = {
                 val handle = createWalletJ(aFile.absolutePath, password, passphrase, language, networkType.value)
                 check(handle != 0L) { "Wallet creation failed" }
                 Wallet(handle)
             },
-            initialize = { wallet ->
-                check(wallet.status.isOk) { "Wallet creation failed" }
-                // Rewrites the keys file containing the restore height.
-                check(wallet.setPassword(password)) { "Wallet password update failed" }
-            },
+            // Rewrites the keys file containing the restore height.
+            finish = { wallet -> wallet.setPassword(password) },
         )
 
     /*
@@ -114,7 +171,7 @@ class WalletManager {
         path: String,
         password: String,
     ): Wallet =
-        managedWallet.open(File(path)) {
+        acquireManaged(File(path), password) {
             val walletHandle = openWalletJ(path, password, networkType.value, AnonConfig.viewOnly)
             if (walletHandle == 0L) throw IllegalStateException("Wallet open failed")
             Wallet(walletHandle)
@@ -161,7 +218,7 @@ class WalletManager {
         offset: String,
         restoreHeight: Long,
     ): Wallet =
-        managedWallet.open(aFile) {
+        acquireManaged(aFile, password) {
             val walletHandle =
                 recoveryWalletJ(
                     aFile.absolutePath,
@@ -190,7 +247,7 @@ class WalletManager {
         mnemonic: String,
         offset: String,
     ): Wallet =
-        managedWallet.open(aFile) {
+        acquireManaged(aFile, password) {
             val walletHandle =
                 recoveryWalletPolyseedJ(
                     aFile.absolutePath,
@@ -220,7 +277,7 @@ class WalletManager {
         viewKeyString: String,
         spendKeyString: String,
     ): Wallet =
-        managedWallet.open(aFile) {
+        acquireManaged(aFile, password) {
             val walletHandle =
                 createWalletFromKeysJ(
                     aFile.absolutePath,
@@ -253,7 +310,7 @@ class WalletManager {
         restoreHeight: Long,
         deviceName: String,
     ): Wallet =
-        managedWallet.open(aFile) {
+        acquireManaged(aFile, password) {
             val walletHandle =
                 createWalletFromDeviceJ(
                     aFile.absolutePath,
@@ -324,10 +381,11 @@ class WalletManager {
     fun setDaemon(node: Node?) {
         if (node != null) {
             require(networkType === node.networkType) { "network type does not match" }
-            daemonAddress = node.rpcUrl
+            val address = node.rpcUrl
+            setDaemonAddressJ(address)
+            daemonAddress = address
             daemonUsername = node.username
             daemonPassword = node.password
-            daemonAddress?.let { addr -> setDaemonAddressJ(addr) }
             // The node address can identify the user's chosen server; do not persist it in logs.
             Timber.tag(TAG).i("setDaemon: configured")
         } else {

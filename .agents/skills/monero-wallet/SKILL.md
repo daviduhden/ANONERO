@@ -165,3 +165,11 @@ count advanced by one, store successfully and validate the resulting address
 before showing it. An unpaid address may already have been shared. Never recycle
 it based on empty history. Refuse issuance if the known indices are ahead of the
 native count, and test false or throwing native results on device.
+
+Check status before configuring a managed wallet. Keep setup failures distinct
+from credential rejection. For pending payments, test equal totals with
+different addresses, amounts or order against PendingPayment.review. Reject
+stale accounts and missing request data. Sweeps use wallet2's resulting amount.
+For imports, show wallet2 change separately and require storage before
+releasing the signed file. Test rejection feedback even when the job returns
+normally after catching a failure.

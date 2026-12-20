@@ -105,8 +105,8 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
   `WALLET_USE_TOR`/`WALLET_PROXY`/`WALLET_PROXY_PORT` trio; `save` keeps those legacy
   keys coherent for older readers.
 - `PREFS_LWS_ENABLED`, `PREFS_LWS_HOST`, `PREFS_LWS_PORT`, and `PREFS_LWS_TLS` are the
-  LWS configuration. `lwsTls` defaults to `false` for older installs; a non-loopback
-  clearnet LWS without TLS is rejected and must be re-saved with TLS. `.onion`/`.i2p`
+  LWS configuration. `lwsTls` defaults to `false` for older installs; a clearnet LWS
+  without TLS is rejected outside system VPN loopback. Require a new TLS confirmation. `.onion`/`.i2p`
   endpoints keep `http://` and rely on their transport.
 - Legacy `lws*` keys belong to MAIN only. DECOY uses `decoyLwsEnabled`,
   `decoyLwsHost`, `decoyLwsPort`, and `decoyLwsTls`, defaulting to disabled and an

@@ -27,6 +27,7 @@ package io.anonero.model
  */
 class PendingTransaction internal constructor(
     override var handle: Long,
+    internal val payment: PendingPayment? = null,
 ) : StagingTransaction {
     internal fun invalidate() {
         handle = 0L
@@ -88,5 +89,30 @@ class PendingTransaction internal constructor(
         init {
             System.loadLibrary("anonero")
         }
+    }
+}
+
+/** The exact ordered request supplied to JNI. Only a sweep leaves the amount to wallet2. */
+internal class PendingPayment(
+    private val account: Int,
+    private val addresses: List<String>,
+    private val amounts: List<Long>?,
+) {
+    fun review(
+        currentAccount: Int,
+        nativeAmount: Long,
+    ): List<SigningSummary.Destination>? {
+        if (account != currentAccount || nativeAmount <= 0L) return null
+        val values = amounts ?: listOf(nativeAmount)
+        if (addresses.isEmpty() || addresses.size != values.size) return null
+        var remaining = nativeAmount
+        val rows =
+            addresses.mapIndexed { index, address ->
+                val value = values[index]
+                if (address.isBlank() || value <= 0L || value > remaining) return null
+                remaining -= value
+                SigningSummary.Destination(address, value)
+            }
+        return rows.takeIf { remaining == 0L }
     }
 }
