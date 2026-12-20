@@ -26,7 +26,7 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
 | Dependency graph | Enabled and verified | Six manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
 | Dependency Review | Enabled and verified | Manual `.github/workflows/dependency-review.yml` uses `actions/dependency-review-action` pinned to `v5.0.1`. Owner-authorized run 50507976575 passed for base `937020a` → head `39877dd`, covering the merged Dependabot PR #1/#2 dependency changes with vulnerability checks enabled and license checks disabled. |
 | Code Scanning | Enabled and verified remotely for `actions`, `c-cpp`, `python`; 0 open alerts | CodeQL default setup uses the default query suite, `remote` threat model, and weekly schedule. Analyses at `39877dd` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. The 2026-12-19 Java/Kotlin validation run (50507717872) failed with `unsuccessful execution, exit code: 0` and the language was not retained. |
-| CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin awaits an authorized retry with the root `testClasses` task (section 3.1). |
+| CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin requires an extractor compatible with Kotlin 2.5.0 (section 3.1). |
 | SARIF Integration | Not configured | CodeQL default setup covers `actions`, `c-cpp`, and `python`; Java/Kotlin remains uncovered because default-setup autobuild fails. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
 | Secret Scanning | Enabled and verified; 0 open alerts | `secret_scanning.status == enabled`; zero open secret-scanning alerts. Non-provider patterns and validity checks remain disabled: the 2026-12-19 API update returned 200 but the readback stayed disabled, so the feature is not applied for this repository/plan. |
 | Push Protection | Enabled and verified | `secret_scanning_push_protection.status == enabled`. Bypass policy remains the GitHub default; the repository is effectively owner-maintained. |
@@ -90,6 +90,15 @@ ran Gradle `clean` and then failed because the Android build had no `testClasses
 task. The root build now maps that lifecycle task to the Kotlin application and
 unit test compilers for both debug flavors. It does not run tests, assemble APKs,
 or replace the JNI checks. The existing JVM job exercises these compilers.
+
+[Setup run 50577194703](https://github.com/daviduhden/ANONERO/actions/runs/50577194703)
+reached both `compileAnonDebugKotlin` and `compileNeroDebugKotlin` through
+`testClasses`. CodeQL 2.27.7 rejected Kotlin 2.5.0 with
+`KotlinVersionTooRecentError` in both tasks. The extractor required a version
+below 2.4.30. GitHub retained Actions, C/C++, and Python. Retry only after
+checking [CodeQL compiler support](https://codeql.github.com/docs/codeql-overview/supported-languages-and-frameworks/)
+against the project's pinned Kotlin version. Keep the production compiler
+and the existing analyses intact.
 
 With separate administrative approval, confirm the current language list and
 settings before retrying. Preserve any changes made since the last readback.
@@ -282,9 +291,9 @@ gh pr list --state open
   rather than per-dependency PRs; both were merged and resolved all open alerts. Keep
   watching subsequent cycles for excessive or incompatible PRs; adjust groups/limits
   without hiding security updates.
-- **CodeQL Java/Kotlin coverage remains incomplete:** validation run 50507717872 failed
-  with `unsuccessful execution, exit code: 0` and the default setup did not retain
-  `java-kotlin`. Do not claim coverage until a supported build strategy and successful
+- **CodeQL Java/Kotlin coverage remains incomplete:** validation run 50577194703 reached
+  compilation but the extractor rejected the Kotlin version (section 3.1).
+  Do not claim coverage until a supported build strategy and successful
   analysis exist. The C/C++ and Python analyses cover the JNI adapter and scripts; the
   Actions analysis covers workflow security findings.
 - **Native inputs outside GitHub dependency graph:** `external-libs/build.sh`,

@@ -48,8 +48,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   actions cache-poisoning alerts. Cache writes remain limited to the default branch
   testing its dispatched commit via `cache-read-only`.
 - The active CodeQL mechanism is GitHub-managed default setup for `actions`, `c-cpp`,
-  and `python`. Java/Kotlin default-setup validation failed and was not retained on
-  2026-12-19; do not add `.github/workflows/codeql.yml` while default setup is configured
+  and `python`. Before retrying Java/Kotlin, compare the hosted extractor's
+  supported range with the Kotlin compiler pin. See section 3.1 of
+  `docs/github-security.md` for the failed validation and retry criteria.
+  Do not add `.github/workflows/codeql.yml` while default setup is configured
   or claim Java/Kotlin coverage without a successful analysis and readback.
 - When changing Android variants, keep the root `testClasses` lifecycle task
   aligned with the Kotlin app and unit test compilers for both flavors.
