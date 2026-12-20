@@ -318,3 +318,5 @@ rerun; do not retry through `run-gradle-ci.sh` after Gradle tasks start or relax
 Do not claim remote activation of future files or administrative changes before
 merge/owner action. Do not run `gh api` mutating commands or workflow dispatches without
 explicit authorization.
+
+When changing native provenance, keep the metadata-line count synchronized with the sha256sum input and preserve the negative self-inclusion regression.

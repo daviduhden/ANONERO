@@ -372,13 +372,18 @@ jobs:
           cp -a external-libs/include native-out/
           cp -a external-libs/VERSION native-out/
           cp native-build.log native-out/
+          # The manifest must not be visible to find until hashing is complete.
+          manifest="$(mktemp "$RUNNER_TEMP/native-manifest.XXXXXXXX")"
+          trap 'rm -f -- "$manifest"' EXIT
           {
             echo "source_sha=$(git rev-parse HEAD)"
             echo "monero_sha=$(git -C external-libs/monero rev-parse HEAD)"
             echo "monero_describe=$(git -C external-libs/monero describe --tags --always)"
             sha256sum external-libs/patches/*.patch
             find native-out -type f -print0 | sort -z | xargs -0 sha256sum
-          } > native-out/NATIVE-MANIFEST.txt
+          } > "$manifest"
+          tail -n +4 "$manifest" | sha256sum --strict --check --quiet -
+          mv -- "$manifest" native-out/NATIVE-MANIFEST.txt
           du -sh native-out
 
       - name: Upload native archives

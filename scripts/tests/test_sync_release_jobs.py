@@ -35,6 +35,16 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         self.source = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
         self.release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
+    def test_native_manifest_stays_outside_its_input_tree(self):
+        for workflow in (self.source, self.release):
+            stage = workflow.split("Stage native archives and build manifest", 1)[1].split(
+                "Upload native archives", 1
+            )[0]
+            self.assertIn('mktemp "$RUNNER_TEMP/native-manifest.', stage)
+            self.assertNotIn("> native-out/NATIVE-MANIFEST.txt", stage)
+            self.assertLess(stage.index("find native-out"), stage.index('} > "$manifest"'))
+            self.assertLess(stage.index("sha256sum --strict --check"), stage.index('mv -- "$manifest"'))
+
     def test_callable_entry_point_is_rejected(self):
         for source, release in (
             (self.source.replace("  workflow_dispatch:", "  workflow_call:"), self.release),

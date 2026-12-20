@@ -247,3 +247,5 @@ Release test checkouts use the immutable dispatched SHA and caches are disabled.
 Its aggregate requires all mandatory checks and the native artifact from that run; the
 existing publication condition still requires instrumentation. No workflow run is
 implicitly authorized by preparing these files.
+
+The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The first three lines identify the application and Monero inputs. The remaining records cover the patches and staged files. CI checks these against the workspace before including the manifest in the artifact. This checks consistency, not publisher identity.
