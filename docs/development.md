@@ -1,41 +1,41 @@
 # Development guide
 
-This guide is for contributors changing the project. It assumes the repository-level
-`AGENTS.md` and the relevant skill under `.agents/skills/` have been read. The instructions
-there are part of the project contract.
+Start with the [contribution guide](../CONTRIBUTING.md) and the
+[security model](security-model.md). Identify which wallet flavor, profile,
+and network path your change affects. A shared screen can run in ANON and
+NERO, but only ANON can spend. Keep that distinction in both the UI and the
+underlying wallet operation.
 
-## 1. Repository layout
+## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Android application module |
-| `app/src/main/java/io/anonero/` | Kotlin application, services, models, UI, utilities |
-| `app/src/main/cpp/` | C++ JNI adapter |
-| `app/src/main/res/` | Strings, themes, drawables, XML rules |
-| `app/src/test/` | JVM unit tests (CI only for agent work) |
-| `app/src/androidTest/` | Instrumented tests (CI only) |
-| `external-libs/` | Pinned Monero and native dependency build |
-| `scripts/` | Static JNI and localization checks |
-| `.github/workflows/` | Test, release, dependency-review, and agent-knowledge workflows |
-| `.github/` | Security policy, issue configuration, Dependabot configuration, and workflows |
-| `docs/` | Architecture, security, features, build, state, and dependency documentation |
-| `.agents/` | Agent skills and index |
+| [`app/src/main/java/io/anonero/`](../app/src/main/java/io/anonero/) | Kotlin application, services, models, UI, and utilities |
+| [`app/src/main/cpp/`](../app/src/main/cpp/) | C++ JNI adapter |
+| [`app/src/main/res/`](../app/src/main/res/) | Strings, themes, drawables, and XML rules |
+| [`app/src/test/`](../app/src/test/) | JVM tests |
+| [`app/src/androidTest/`](../app/src/androidTest/) | Instrumented tests |
+| [`external-libs/`](../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
+| [`scripts/`](../scripts/) | Static checks, report validation, and workflow maintenance |
+| [`.github/workflows/`](../.github/workflows/) | Manual test, release, dependency review, and documentation checks |
+| [`docs/`](../docs/) | Architecture, security, features, and distribution guides |
 
-The Android module is the only application module. The native engine is the C++/JNI
-adapter plus the prebuilt Monero archives.
+## Build requirements
 
-## 2. Requirements and build policy
+The single `:app` module targets Android devices running Android 10 (API 29)
+or later on `arm64-v8a` or `armeabi-v7a`. CI uses JDK 17 and the checked-in
+Gradle wrapper. The wrapper properties pin the distribution checksum.
+The app compiles the JNI adapter against static archives produced from
+the pinned Monero submodule and patch series in `external-libs/`.
 
-- Android 10 (API 29) is the supported floor; compile/target are independent.
-- JDK 17 is the Gradle build JDK documented by AGP 9.5.
-- Gradle is provided by the wrapper. Do not add a second wrapper.
-- Native archives are produced by `external-libs/`; the app compiles only its JNI adapter.
-- **Agent policy:** do not compile, run Gradle, run tests, start emulators, or execute
-  the app locally. Use static analysis and CI.
-- **Human contributors:** the README build path is available, but CI is authoritative for
-  merges and releases. The native path requires the pinned Monero submodule and patch series.
+Follow [build and release](build-and-release.md) for the build sequence and
+[dependencies](architecture/dependencies.md) for version sources. CI provides
+the authoritative build and test results. Automated contributors must follow
+[repository instructions](../AGENTS.md), including the restriction to static
+checks locally and the requirement for explicit authorization of workflows
+and Git operations.
 
-## 3. Code conventions
+## Code conventions
 
 ### Kotlin
 
@@ -80,20 +80,23 @@ adapter plus the prebuilt Monero archives.
 - Keep workflow permissions minimal and release signing inside the protected environment.
 - Do not add a cache to the publishing job.
 
-## 4. State, services, and threading
+## State, services, and threading
 
 - `WalletState` is the UI-facing source of truth. Add flows there or in a screen ViewModel;
   do not create a parallel wallet cache.
 - `WalletManager` owns one managed wallet. Use unmanaged wallets only for the decoy and
-  backup copy, and close them.
+  backup copy. Retain ownership until native close succeeds. Never delete
+  files or credentials while a managed or auxiliary wallet may still use them.
 - `AnonWalletHandler` owns open/close, profile resolution, transport application, daemon, LWS, and wipe.
-- `MoneroHandlerThread` owns wallet callbacks and refresh decisions.
+- `MoneroHandlerThread` receives callbacks on the calling wallet2 thread.
+  Its configured stack size does not determine the callback stack. Recheck
+  the session and transport before reconnecting. Keep offline wallets offline.
 - `AnonNeroService` keeps sync alive and publishes notifications; it does not own the wallet.
 - `TransportController` (in `network/`) owns mode policy, proxy validation, VPN checks, and the node-network matrix. `TorService` owns only the embedded daemon.
 - Security-sensitive operations must be serialized or guarded; a failed close/switch must
   not leave two profiles referenced at once.
 
-## 5. Persistence rules
+## Persistence rules
 
 - Use `AnonConfig.PREFS` (`anonPref`) for the wallet preferences file. The Koin qualifier is
   `WALLET_PREFERENCES`; the string `walletPref` is the qualifier, not the file name.
@@ -101,11 +104,12 @@ adapter plus the prebuilt Monero archives.
 - Put profile-dependent values behind `WalletProfileStore`.
 - Add new cache files to the startup/wipe cleanup paths.
 - Never write wallet files, keys, seeds, or decrypted backups outside app-private storage.
-- Preserve v1/v2/v3 backup compatibility; do not remove a reader without a deprecation
-  decision and fixtures.
+- Write v4 backups with an independent password. Keep the v1–v3 readers and
+  the explicit v4 wallet credential type. A failed seed credential check must
+  never trigger a PIN retry for a seed-keyed v4 copy.
 - Do not change Keystore aliases, prefixes, PIN format, or profile file names casually.
 
-## 6. Common change recipes
+## Common change recipes
 
 ### Add a screen
 
@@ -144,91 +148,82 @@ adapter plus the prebuilt Monero archives.
 
 ### Change a persisted format
 
-Use the `compatibility-migrations` skill. Freeze a fixture, add the read path first, make the
+Preserve a fixture, add the read path first, make the
 migration idempotent and rollback-safe, and keep the old restore path until a deprecation
 decision exists.
 
-## 7. Static validation
+## Static validation
 
-Allowed for agent work:
+Run the checks relevant to the files you changed from the repository root.
+The following commands inspect sources and configuration without building
+the app. Use the repository settings for each linter.
 
 ```sh
 python3 scripts/check-jni-contract.py
 python3 scripts/check-i18n.py
-bash -n external-libs/build.sh external-libs/patches/apply.sh
+python3 scripts/check-anonymity-boundaries.py
+python3 scripts/check-native-diagnostics.py
+python3 scripts/check-kotlin-cancellation.py
+python3 scripts/sync-release-test-jobs.py --check
+python3 scripts/validate-agent-knowledge.py --scope worktree
+bash -n external-libs/build.sh
+bash -n external-libs/patches/apply.sh
 git ls-files -z '*.kt' '*.kts' | xargs -0 ktlint
 clang-format --dry-run --Werror app/src/main/cpp/anonero.cpp app/src/main/cpp/anonero.h
 ruff check scripts && ruff format --check scripts
-shfmt -d -i 4 -ci $(git ls-files '*.sh')
-shellcheck -x $(git ls-files '*.sh')
+git ls-files -z '*.sh' | xargs -0 shfmt -d -i 4 -ci
+git ls-files -z '*.sh' | xargs -0 shellcheck -x
 yamllint .github/workflows
 actionlint .github/workflows/*.yml
 zizmor .github/workflows
 git diff --check
-grep/rg, file inspection, XML/TOML parsing
 ```
-
-Forbidden for agent work: `./gradlew`, `make`, `cmake`, `docker`/`podman`, `adb`, emulators,
-or executing the app.
 
 `check-i18n.py` also rejects unescaped Android string apostrophes and invalid string escape
 sequences; a passing XML parse alone is not sufficient.
 
-CI jobs (manual dispatch only; every job other than `authorize` needs the owner gate):
+The release workflow embeds the test jobs. When editing shared jobs, change
+`.github/workflows/test.yml` first, regenerate the marked section with
+`python3 scripts/sync-release-test-jobs.py --write`, and review the diff in
+both workflows. The `--check` option detects drift without writing files.
 
-- `authorize`: owner gate.
-- `unit`: JVM unit tests for both flavors.
-- `lint`: Android Lint for both flavors with HTML/XML reports.
-- `assemble`: links `libanonero.so` and checks the API 29 floor.
-- `jni-contract`: symbol parity.
-- `i18n`: resource parity and hardcoded text scan.
-- `native-language-policy`: rejects project-owned Java sources.
-- `native`: builds Monero/JNI archives; the patch series is present, the local submodule
-  is uninitialized, and CI is the compile authority.
-- `instrumented`: API 35 emulator tests.
-- `release`: test, build, sign, verify, publish; `publish` is a separate boolean input.
+## Choosing tests
 
-## 8. Testing
+- Cover parsing, formatting, migrations, and archive rules in `app/src/test/`.
+  For example, `SigningSummaryTest` checks the wallet2 review-summary parser.
+- Add regression cases for static checks under `scripts/tests/`.
+- Use instrumented tests for native behavior, UI rendering, permissions,
+  lock transitions, and profile switching. Changes to live network routing,
+  VPN transitions, DNS, IPv6, or LWS reconnection also need device checks
+  with the relevant providers.
+- Cover both flavors. Include a failure case for rejected credentials, a
+  missing transport, or a stale wallet session whenever that case applies.
+  Keep real wallet data out of fixtures and reports.
 
-- Pure Kotlin logic (formatting, parsing, migrations, archive rules) belongs in
-  `app/src/test`. `SigningSummaryTest` covers the wallet2 review-summary parser.
-- Native linkage and behavior need the `native` job and a device/instrumented test.
-- UI rendering, permission flows, transport/IPv6/VPN transitions, LWS reconnect, lock screen, and decoy
-  switching need device validation.
-- Do not run tests locally as an agent; add the test and let CI run it.
+## Reading CI results
 
-## 9. Git and documentation
+Repository workflows require manual dispatch and an owner authorization
+check. The [Tests workflow](../.github/workflows/test.yml) runs JVM tests
+and Android Lint for both flavors. Separate jobs check the JNI contract,
+localization, and the Kotlin/C++ source layout. The native job builds the
+archives. Assembly links the JNI library and checks the API 29 floor.
+The optional instrumented job runs on API 35 with ARM translation. A
+skipped job provides no device coverage.
 
-- Use the configured Git identity.
-- Never add the agent as author/co-author.
-- Do not commit without explicit supervisor authorization; do not push without separate
-  authorization.
-- Keep commits small and grouped by component.
-- Update the affected docs and `AGENTS.md`/skill when behavior, architecture, formats, or
-  anonymity/privacy/security boundaries change.
-- Remove stale documentation rather than leaving contradictory instructions.
+Check the revision, exit status, and reports for both flavors. A passing
+build alone cannot establish that the wallet behaves correctly on a device.
+The [release workflow](../.github/workflows/release.yml) requires successful
+instrumentation before signing. Publishing requires a separate input and
+release eligibility. See [build and release](build-and-release.md) for the
+signing and publishing controls.
 
-## 10. Current tooling oddities
+## Before submitting
 
-- Navigation is implemented exclusively in `HomeGraph.kt` and `OnboardingGraph.kt`; the
-  old `ui/NavGraph.kt` stub has been removed.
-- The Monero submodule is not initialized in the local checkout. The wallet-API patch
-  series is checked in and applies to the pinned commit; the native archives still need
-  the manual CI `native` job.
-- The Gradle wrapper JAR is checked in at `gradle/wrapper/gradle-wrapper.jar`; the
-  distribution checksum is pinned in `gradle/wrapper/gradle-wrapper.properties`.
-- No Gradle dependency lockfile or verification metadata is checked in.
-- `kotlinx.coroutines` is a direct declaration at 1.11.0, even though earlier versions
-  resolved it transitively.
-
-
-## Continued-development source checks
-
-Use `python3 scripts/check-kotlin-cancellation.py` for cancellation imports and
-`python3 scripts/sync-release-test-jobs.py --check` for dispatch-only shared jobs.
-After editing test jobs, `--write` regenerates only release's marked suite. `test.yml`
-and `release.yml` use manual dispatch exclusively; `dependency-review.yml` and
-`agent-knowledge-validation.yml` are also dispatch-only and owner-gated. Python regression tests under scripts/tests, JVM tests
-and Android tests are prepared/executed only in authorized CI. New strings*.xml feature
-catalogs are discovered in every supported locale. Follow the ownership/UI contracts in
-[iteration report](development-iteration-2026-11.md); do not infer runtime correctness.
+Review the complete diff for unintended changes, sensitive data, and
+compatibility with existing wallets. Explain what information a change
+reveals, whether it can link profiles or sessions, and how the design limits
+that exposure without risking funds. Include the checks performed and any
+remaining device or CI requirements. Keep commits focused and update the
+relevant documentation, directory instructions, and contributor procedures
+when a contract changes. See [documentation validation](agent-knowledge-validation.md)
+for how those changes are checked.

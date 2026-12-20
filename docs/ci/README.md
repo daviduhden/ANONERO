@@ -1,209 +1,129 @@
-# CI diagnostics and failure inventory
+# Diagnosing Android CI failures
 
-This directory records GitHub Actions evidence, root causes, and the regression checks
-that prevent the same failure from returning. It is not a claim of runtime or security
-validation.
+Start with the first failed step for the affected flavor and architecture.
+A missing report after a compilation error means the tests never produced
+a verdict. A successful job can still contain warnings or a sanitizer report.
 
-## Scope and evidence
+## Establish what ran
 
-- Repository: `daviduhden/ANONERO`, default branch `main`.
-- Workflows: `Tests`, `Build and publish APKs`, `Dependency Review`, and `Agent Knowledge
-  Validation`. All are manual-only and owner-gated. GitHub-managed CodeQL default setup
-  and automatic dependency submission are remote features, not repository workflow files.
-  See [GitHub security integration](../github-security.md).
-- Historical baselines (see Latest evidence below):
-  - `43528256395` (`0cf9db0`) — all jobs pass, including instrumented; anon and nero each
-    ran one smoke test with zero failures. Boot took 919 s; lint is 0/0, 62 JVM tests per
-    flavor, and the adapter compiles under `-Werror`.
-  - `42874760135` (`c228e36`) — all jobs pass; anon and nero each ran one instrumented
-    smoke test with zero failures.
-  - `43521054641` (`feb985e`) — all code, native, assemble, lint, and JNI gates pass
-    (62 JVM tests per flavor, lint 0/0, `-Werror` clean). Instrumented fails after a 630 s
-    boot when the runner's post-boot `input`/`overlay` adb calls hit broken pipes; the test
-    script never starts and no reports are produced.
-  - `43122308945` (`381d8ab`) — the post-format audit fixes compile and pass unit tests,
-    lint, localization, JNI parity, native archives, and assemble. Instrumented still fails:
-    `system_server` aborted while Gradle dexed the test APKs, and both reports had
-    `tests=0`. Guest memory and disk were not exhausted.
-  - `43108046671` (`02b97b8`) — all jobs pass except instrumented; the KVM-less emulator
-    lost `system_server` and both reports had `tests=0`.
-  - `a487cf5`…`32d8c1a` — formatting/lint commits; no CI run exists for them.
-  - The prebuild/worker-limit fix for the test APKs is committed; `43521054641` validated
-    the prebuild step, and `43528256395` then passed both flavors.
-  - No release, sanitizer, fuzz, or device-farm run exists. Absence of evidence is
-    recorded as unverified, not as success.
-- Logs were read with `gh run view --log` and `--log-failed`. No workflow was executed,
-  rerun, or cancelled during this audit.
+1. Match the repository, workflow, event, ref, full commit SHA, run ID and
+   attempt. Inspect the workflow at that commit. Check the owner gate,
+   inputs and job dependencies before investigating a skipped job.
+2. Compare the affected job with the same flavor, ABI and task on a known
+   working revision. Check the resolved JDK, Gradle, Kotlin, Android plugin,
+   SDK, NDK, compiler and guest image in the logs. Configuration pins alone
+   cannot show which tools ran.
+3. Preserve the first failure, exit status, reports and relevant diagnostics
+   before any authorized retry. Keep each attempt separate. Mark cancellations,
+   expired artifacts and missing reports explicitly. Redact wallet data,
+   addresses, credentials, QR payloads and private endpoints.
+4. Identify whether the failing component belongs to the application, the
+   build configuration, an upstream dependency or the runner. Check other
+   callers and both flavors for the same pattern. Add a focused regression
+   and confirm the failing path runs on the corrected revision.
 
-## Documentation map
+Use [Tests](../../.github/workflows/test.yml) for build and device evidence.
+[Release](../../.github/workflows/release.yml) embeds the required checks
+and adds packaging, signing and publication gates. Both workflows require
+manual dispatch. Keep compilation and test execution in authorized CI.
+See the [workflow instructions](../../.github/workflows/AGENTS.md) for
+ownership, synchronization and permission requirements.
 
-- [Signed Android amount range](jni-amount-range.md) and [explicit receive-address issuance](receive-subaddress.md).
-- [LWS trust readback](lws-session-reapply.md#lws-trust-002--unchecked-wallet2-trust-updates) and [JUnit evidence gates](preventive-audit.md#inst-001--inconsistent-instrumentation-verdict-and-overwritten-retry-evidence).
+## Build and dependency resolution
 
-- [`historical-failures.md`](historical-failures.md) — run-by-run inventory and root
-  causes.
-- [`preventive-audit.md`](preventive-audit.md) — current static audit, warning policy,
-  and pending CI evidence.
-- [Backup restore ownership and staging](backup-restore.md)
-- [Seed and key JNI containment](seed-jni-boundary.md)
-- [QR frame ownership and received transaction details](qr-frame-and-transaction-detail.md)
-- [PIN persistence and transaction Parcel](pin-throttle-and-transaction-parcel.md)
-- [LWS reconnect and wallet ownership](lws-session-reapply.md)
-- [Dependency caching and Debug APK verification](gradle-cache.md)
-- [Managed wallet lifetime](managed-wallet-lifetime.md)
-- [UI session boundaries and animated QR lifecycle](ui-session-boundaries.md)
-- [JNI review snapshots](jni-review-snapshot.md)
+| Symptom | What to check |
+| --- | --- |
+| Gradle fails before configuration | Confirm the wrapper JAR exists at the tested SHA and matches the wrapper validation policy. Inspect the first dependency resolution error before changing repositories or pins. |
+| Maven returns HTTP 429 or an SDK download times out | Identify the URL, failing task and cache key. Distinguish root classpath resolution from a task already in progress. The [Gradle wrapper script](../../.github/scripts/run-gradle-ci.sh) limits retries to eligible failures. Preserve application and test failures. |
+| A cache hit still causes downloads | Check which job saved the entry and whether it contained the required modules. Compare a cold run with a successful restore using the same inputs. Keep release dependency caches disabled. |
+| Native sources or patches are missing | Compare the Monero gitlink, checked-out submodule SHA, patch inventory and checksums. Inspect the first rejected patch. Preserve the pinned source and exact application requirements. |
+| A generated build tool cannot execute | Check whether the generator was compiled for the host or for Android. Host generators must run on the runner. Inspect the target compiler separately. |
+| OpenSSL reports a duplicate Android API definition | Inspect the actual Clang wrapper for each ABI. Preserve the explicit API floor when removing duplicate flags. An unintended switch to the NDK maximum can silence the warning while breaking compatibility. |
 
-## Evidence limits
+## Kotlin, resources and native interfaces
 
-GitHub Actions logs show the state of a specific commit and workflow definition. They do
-not prove the current working tree. Fixes described as “implemented, CI pending” have been
-reviewed statically only. The local Monero submodule is uninitialized. GitHub Actions
-evidence confirms native compilation and instrumented behavior only for the recorded
-revisions and runner configuration. The instrumented smoke test has previously been
-unstable on runners without usable KVM.
+- For unresolved symbols or type errors, inspect imports, coroutine receiver
+  scope, injected dependencies, nullable preference reads and every call site.
+  Rethrow coroutine cancellation before handling ordinary failures. Keep pure
+  JVM fixtures free of constructors that load the native wallet library.
+- Compare lint XML and compiler output for both flavors. Group repeated warnings
+  by source location and rule. Inspect resource escaping, translated format
+  arguments, plural quantities and Compose context reads. A suggested preference
+  helper returning `Unit` cannot preserve a required Boolean commit result.
+- For a JNI mismatch, compare Kotlin declarations, generated signatures and
+  native exports. Check return types, array-region calls, pending JVM exceptions,
+  native handles and ownership of strings and references. Keep exceptions
+  inside the JNI boundary and report fixed, redacted errors.
+- Check every conversion from wallet amounts to signed Android values, including
+  totals, fees and callbacks. Cover negative input, overflow and the largest
+  representable value. An invalid result must block approval of a spend.
+- Use the [JNI contract](../../scripts/check-jni-contract.py),
+  [native diagnostics](../../scripts/check-native-diagnostics.py) and
+  [privacy checks](../../scripts/check-anonymity-boundaries.py) to locate
+  source violations. Device execution is still required for native lifetime,
+  callback ordering and failure recovery.
 
+## Test reports and emulator failures
 
-## Read-only evidence refresh, 2026-11-14
+The [report checker](../../scripts/check-test-reports.py) reads JVM results
+under `app/build/test-results` and device results under
+`app/build/outputs/androidTest-results`. Inspect the two trees separately.
+Require evidence for both ANON and NERO. Compare nested suite totals with
+the actual cases and failure elements. For device tests, also inspect each
+flavor's exit status and the captured logcat files. Treat sanitizer output
+as a failure even if the XML summary claims success.
 
-Run [43633496677](https://github.com/daviduhden/ANONERO/actions/runs/43633496677) on a2c9cfb
-passed JVM, lint, native, assemble, JNI, localization and architecture jobs. Instrumentation
-failed before the repository script during the runner's optional settings write, with
-Broken pipe (32)/adb 224 and no reports. Do not interpret it as executed/passing device tests
-or evidence for the uncommitted working tree. Current CI source uses only workflow_dispatch;
-release embeds synchronized required jobs. See [iteration](../development-iteration-2026-11.md).
+If the guest fails, identify the last completed stage in the
+[instrumentation script](../../.github/scripts/run-instrumented.sh).
 
-The [job inventory](run-jobs.tsv) joins to the [historical toolchain pins](run-configurations.tsv)
-by full head SHA. The latter reads the version catalog, Gradle wrapper, app configuration,
-native build script and Monero gitlink from each of the 44 distinct Git trees. An
-`unknown` cell means the literal pin was unavailable in that source. A configured
-toolchain alone cannot identify the compiler actually invoked by an interrupted job.
-The [diagnostic inventory](historical-failures.md) records observed versions where logs
-provide them.
+- **Before boot** check KVM availability and access, the emulator's software
+  fallback settings and the selected image. Keep the bounded boot timeout.
+- **After boot** distinguish adb transport loss, unavailable package services
+  and a stopped `system_server` from an application crash. Check whether
+  the test command started. Build the APKs before starting the guest and
+  keep the runner action's script invocation on one line.
+- **During attachment** preserve the original XML, exit codes and guest logs.
+  Apply the existing attachment classifier before considering a retry.
+  Assertion failures, crashes and sanitizer findings require investigation.
+- **After execution** check the package, API level and ABI actually exercised.
+  An x86_64 emulator result does not verify ARM execution. An APK manifest
+  establishes the declared minimum SDK, not behavior on that device version.
 
-## Latest evidence
+## Wallet regression checklist
 
-- [Tests 50507978927](https://github.com/daviduhden/ANONERO/actions/runs/50507978927)
-  at `6bc0920` passed all nine jobs after one owner-authorized lint-only rerun.
-  The first Android Lint attempt hit Maven Central HTTP 429 during dependency
-  resolution; the other eight jobs passed initially, and the lint rerun passed
-  in 4m7s. [CI-039](gradle-cache.md#ci-039-recurrence-on-6bc0920) records the
-  external rate-limit diagnosis and preserved evidence.
-- [Agent Knowledge Validation 50507973602](https://github.com/daviduhden/ANONERO/actions/runs/50507973602)
-  and [Dependency Review 50507976575](https://github.com/daviduhden/ANONERO/actions/runs/50507976575)
-  passed at `6bc0920`; the dependency review compared `937020a` to `39877dd`
-  and confirmed the Dependabot dependency changes introduced no known
-  vulnerability findings under the configured high-severity policy.
+Choose the cases that exercise the changed boundary. Use synthetic data,
+disposable profiles and controlled endpoints. Keep recovery files intact
+whenever native close or credential rollback has an uncertain outcome.
 
-- [Tests 45848781860](https://github.com/daviduhden/ANONERO/actions/runs/45848781860)
-  at `9734264` passed eight of nine jobs. Maven Central HTTP 429 stopped
-  Android Lint during configuration on both attempts. The debug APKs linked
-  both ARM ABIs. Archived reports confirm 147 JVM tests and 13 API 35 tests
-  per flavor. Kotlin emitted deprecation warnings at 57 distinct project
-  source locations. [W-014](historical-failures.md#w-014--deprecated-compose-calls-in-successful-compilations)
-  lists the affected APIs. [Knowledge validation](https://github.com/daviduhden/ANONERO/actions/runs/45848787057)
-  passed at the same SHA.
+| Boundary | Cases and expected behavior |
+| --- | --- |
+| Session and profile ownership | Delay verification, wallet opening, note writes and close across lock, profile switch and same-profile reopen. Stale callbacks must neither disclose secrets nor modify a replacement wallet. Failed close must prevent deletion. |
+| PIN and secure fields | Simulate a failed preference commit after an in-memory update. The attempt must be recorded before verification. Check complete masking, submission, cancellation, recreation and clearing of text and undo history. |
+| Backup and recovery | Check supported legacy formats, independent archive and wallet credentials, wrong inputs, malformed metadata, interrupted installation and failed close. Use private staging. Confirm identity after reopening, verify cleanup and preserve recoverable snapshots on failure. |
+| Light wallet and Tor | Change profiles while a connection waits. Recheck consent, wallet ownership and the untrusted setting before login and after return or exception. Keep refresh stopped if trust cannot be confirmed. A late listener callback must not restore a revoked endpoint. |
+| Payments and review | Check ambiguous URIs, duplicate arguments, missing or duplicate selected outputs, wrong accounts and overflow. Require an authoritative summary for the exact object being signed. A refresh or store failure after wallet acceptance must not prompt another broadcast. |
+| Receiving and history | Repeated refreshes must not allocate addresses. Verify the account, subaddress index, count and successful store before showing a new address. Exercise null, empty and populated transfer lists with both Android Parcel readers. |
+| QR and files | Release every camera frame exactly once, including error paths. Discard old frames when the payload changes. Reject stale or partial spend exports and bound in-memory QR reads while preserving explicit file export. |
 
-- [Tests 45706621403](https://github.com/daviduhden/ANONERO/actions/runs/45706621403)
-  at `b09f9dc` passed all nine jobs. Archived XML recorded 143 JVM cases and
-  ten API 35 instrumented cases per flavor with zero failures, errors or
-  skips. The x86_64 guest booted in 32.8 seconds. Both Debug APKs passed the
-  two-ABI packaging check. Both lint XML reports contain eight dependency
-  advisories and two `UseKtx` warnings. Instrumented Kotlin compilation also
-  emitted W-013. The [knowledge run](https://github.com/daviduhden/ANONERO/actions/runs/45706626778)
-  passed at the same SHA.
+## APK and release checks
 
-- [Tests 45691880945](https://github.com/daviduhden/ANONERO/actions/runs/45691880945)
-  on `bf1cf25` built both ARM native archives with Clang 21 and linked both Debug
-  flavors. Archived JUnit XML records 133 cases per flavor with zero failures,
-  errors or skips. Android Lint and API 35 instrumentation both stopped at Maven
-  Central HTTP 429 before their tasks ran. See the [CI-039 cache diagnosis](gradle-cache.md). [Knowledge validation](https://github.com/daviduhden/ANONERO/actions/runs/45691880970)
-  passed at `bf1cf25`.
+Trace each artifact from the tested SHA and native manifest through the
+unsigned build, the flavor-specific signing job and the combined inventory.
+Inspect ZIP entries and ELF headers with the
+[Debug APK checker](../../scripts/check-debug-apk.py). Match each
+`libanonero.so` to its ABI. Check both ARM architectures in universal APKs
+and only the selected architecture in each split. Compare the package ID,
+version name, version code, minimum SDK and debuggability with the build
+configuration.
 
-- [Tests 45679643013](https://github.com/daviduhden/ANONERO/actions/runs/45679643013)
-  on `2ca0edb` passed all nine jobs. Both debug APKs linked against the ARM
-  archives. The API 35 x86_64 guest completed boot in 30.9 seconds. Each flavor
-  has 130 JVM and nine instrumented cases with zero failures, errors or skips.
-  Lint is zero errors and 13 warnings per flavor. The build did not exercise a
-  live Maven retry. The static CI suite passed its 36 Python regressions.
-- [Agent Knowledge Validation 45679643727](https://github.com/daviduhden/ANONERO/actions/runs/45679643727)
-  on the same commit passed its two jobs and nine Python regressions, including
-  committed-range validation.
-- [Tests 45677086262](https://github.com/daviduhden/ANONERO/actions/runs/45677086262)
-  on `b85919b` was cancelled overall after the JVM job hit Maven Central HTTP
-  429 before test execution. Native archive creation, debug assembly and instrumentation remained
-  incomplete. See [CI-039](historical-failures.md#ci-039--maven-central-throttled-gradle-configuration-on-b85919b).
-- [Tests 44932222742](https://github.com/daviduhden/ANONERO/actions/runs/44932222742)
-  on `81f17ef` passed all nine jobs. The API 35 emulator used hardware acceleration
-  and booted in about 45 seconds. Archived XML confirms 113 JVM tests and four
-  instrumented tests per flavor, with zero failures, errors or skips. The Kotlin
-  logs contain no project source warnings. Android Lint recorded zero errors and
-  11 warnings per flavor: eight dependency update notices and three checked
-  preferences-write suggestions.
-- [Agent Knowledge Validation 44932222747](https://github.com/daviduhden/ANONERO/actions/runs/44932222747)
-  on the same commit passed its two jobs, including nine Python regressions.
-- [Tests 44927810332](https://github.com/daviduhden/ANONERO/actions/runs/44927810332)
-  on `75939ea` passed eight jobs before the API 35 job was cancelled. Archived
-  XML shows 110 JVM tests per flavor with zero failures, errors or skips. Android
-  Lint recorded 24 warnings and zero errors per flavor, and Kotlin emitted five
-  distinct project-owned warnings. Native ARM archives and debug APK assembly
-  passed. No instrumented reports were produced.
-- [Tests 43640612517](https://github.com/daviduhden/ANONERO/actions/runs/43640612517)
-  on `dff2ecb` is an earlier fully green run. Archived XML records four API 35
-  tests per flavor with no failures, errors or skips. The tests cover package
-  context, diagnostics isolation, LWS profile isolation and transport persistence
-  failure. This predates signing isolation and the current wallet hardening.
-- [Agent Knowledge Validation 44927810481](https://github.com/daviduhden/ANONERO/actions/runs/44927810481)
-  on `75939ea` passed the Python regression and knowledge checks. It did not
-  execute Android tests.
-- The [historical inventory](historical-failures.md) covers all 53 API records,
-  including successful runs with warnings, incomplete logs and artifact evidence.
-  No production signing, sanitizer, fuzz or device-farm execution was found.
+For signing failures, check the selected environment, branch eligibility,
+approval state and public certificate fingerprint. Verify APK alignment,
+signature schemes, distinct signer identities, checksums and byte equality
+between each universal APK and its canonical alias. Keep signing credentials
+inside their designated job. Confirm the remote tag still points to the
+tested commit and compare the staged asset names and digests before publication.
+Stop on discrepancies and preserve existing assets for review.
 
-## Verified platform coverage
-
-| Area | Evidence at `b09f9dc` | Remaining validation |
-| --- | --- | --- |
-| Android floor and toolchain | API 29 manifest floor verified for both debug APKs. Compile SDK 37.2, target 37, Kotlin 2.4.21, AGP 9.5.1 and Gradle 9.9.0 are pinned. | API 29 runtime behavior was not tested in this run. |
-| Native compile and link | Monero ARM archives and the JNI adapter built for `arm64-v8a` and `armeabi-v7a`. Debug ANON and NERO linked with NDK r30. | ARM device execution, JNI fault injection and dedicated CheckJNI coverage remain open. |
-| Android instrumentation | API 35 `google_apis` x86_64 guest ran ten tests per debug flavor. This is a test guest, with no x86_64 production ABI. | No ARM hardware report or other API level report in the current run. |
-| Wallet and transport | JVM test XML and API 35 XML cover the cases shipped in this revision, including LWS profile isolation and transport persistence failure. | Live Tor bridges, real LWS/daemon routing and full wallet2 flows require dedicated environment and device coverage. |
-| Release and signing | Manual workflow configuration is present. | No release workflow run, production signing result or signed APK artifact is recorded. |
-| Sanitizers and fuzzing | Archived jobs were reviewed for diagnostic patterns. | No sanitizer or fuzz suite execution is recorded, so these diagnostics have no test verdict. |
-
-## Preventive source regressions in this audit
-
-- [Receive subaddress issuance](receive-subaddress.md) records the implicit creation regression and wallet/account ownership checks.
-- [Coin selection preflight](coin-selection-preflight.md) records the wallet2
-  input-selection threat review, JVM regressions and compatibility scope.
-- [JNI conversion guards](../../app/src/main/cpp/AGENTS.md) prevent additional JNI
-  string acquisition or result allocation while a JVM exception remains pending.
-  The native source guard checks the corrected paths. A future authorized CI run
-  still needs native compilation and a CheckJNI fixture for conversion failures.
-
-## New source changes after 81f17ef
-
-- [OpenSSL API level](openssl-android-api.md) explains W-008 and the guard against
-  accidentally selecting a compiler above API 29.
-- [Broadcast recovery](broadcast-recovery.md) distinguishes a transaction accepted
-  by wallet2 from later refresh or persistence failures.
-- JNI network and background-sync entry points map throwing wallet2 calls to the
-  existing failure result. The static guard checks the new catch boundaries and
-  rejection of negative initialization size. Native CI and fault-injection
-  evidence are pending.
-
-## Approved safety changes awaiting CI
-
-The [safety iteration](../development-iteration-approved-safety.md) records the
-source changes and evidence required for release signing, transport transitions,
-the native listener, lock faults and review ownership. The [payment URI](payment-uri-parsing.md)
-and [spend export](spend-export-files.md) records describe the JVM regressions.
-Use reports from the exact candidate SHA. Prior green jobs do not validate this
-worktree.
-
-The signing gate now requires a direct successful instrumentation result for
-each flavor. The release source checker rejects a removed dependency, a
-condition that bypasses instrumentation, and an incorrect signing environment.
-The Python regression cases run in the existing manual workflow. A real
-instrumented run and the signing-gate behavior on GitHub remain to be verified
-for the candidate SHA.
+Use the [build and release guide](../build-and-release.md) and
+[signing guide](../android-release-signing.md) for release procedures.
+Treat compilation, device tests, signing and publication as separate outcomes.

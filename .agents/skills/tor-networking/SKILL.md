@@ -137,7 +137,7 @@ The November source guards validate full numeric proxy literals without InetAddr
 canonicalize localhost, validate complete RPC hosts in both selection gates, invalidate
 missing Tor listeners and reject stale suspended authorization publication. Keep cancellation
 propagation. These guards cannot revoke an endpoint already returned, prove socket closure
-or provide authenticated SOCKS circuit isolation; see `docs/network-anonymity-audit.md`.
+or provide authenticated SOCKS circuit isolation; see `docs/architecture/network-transport.md`.
 
 
 Onboarding ProxySettings delegates to the common editor; do not restore handler-level
