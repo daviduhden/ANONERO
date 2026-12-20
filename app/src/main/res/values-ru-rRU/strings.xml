@@ -210,10 +210,10 @@
 
     <string name="lws_title">Сервер лёгкого кошелька</string>
     <string name="use_lws">Использовать LWS</string>
-    <string name="lws_supporting">Переносит сканирование ключа просмотра на сервер лёгкого кошелька Monero. Передаются только публичный адрес и закрытый ключ просмотра; ключ траты не покидает устройство.</string>
+    <string name="lws_supporting">Сервер использует ваш публичный адрес и секретный ключ просмотра для поиска входящих платежей. Этот ключ не позволяет тратить ваши средства.</string>
     <string name="lws_host">Хост LWS</string>
     <string name="lws_port">Порт</string>
-    <string name="lws_privacy_warning">Приватность: оператор LWS видит ваш адрес, все входящие суммы и примерное время их поступления. Он не может тратить средства. Выбранный транспорт скрывает ваш IP от оператора в соответствии со своими свойствами, но не устраняет доверие к серверу. Предпочитайте собственный сервер.</string>
+    <string name="lws_privacy_warning">Сервер может связать ваш адрес с суммами поступлений и примерным временем каждого платежа. В зависимости от транспорта оператор может видеть ваш IP-адрес. По возможности используйте собственный сервер.</string>
     <string name="lws_restart_warning">Для применения LWS требуется перезапуск приложения. Обычные настройки узла игнорируются, пока LWS включён. Режим лёгкого кошелька может поддерживать не все серверы (особенно кошельки с большим числом субадресов) и является экспериментальным в ANONERO.</string>
     <string name="lws_saved_restart">Сохранено. Перезапустите ANONERO, чтобы использовать эту конфигурацию.</string>
     <string name="lws_error_host_empty">Хост не может быть пустым</string>
@@ -227,7 +227,7 @@
     <string name="decoy_remove_title">Удалить ложный кошелёк?</string>
     <string name="decoy_remove_warning">Это удалит файл ложного кошелька, его ключ Keystore и PIN принуждения. Средства в ложном кошельке будут потеряны, если у вас нет его seed-фразы. Настоящий кошелёк не затрагивается.</string>
     <string name="remove">Удалить</string>
-    <string name="decoy_intro">Ложный кошелёк — полностью отдельный файл кошелька со своим секретом в Keystore, PIN, парольной фразой и историей. Обычный PIN открывает этот кошелёк; PIN принуждения открывает ложный.</string>
+    <string name="decoy_intro">Обычный PIN открывает основной кошелёк. PIN для ввода под принуждением открывает ложный кошелёк с отдельным файлом, учётными данными и историей. При доступе к файлам устройства ложный кошелёк можно обнаружить.</string>
     <string name="decoy_limits">Ограничения: это разделение, а не правдоподобное отрицание. Судебный доступ к разблокированному устройству может выявить наличие двух кошельков. Не полагайтесь на ложный кошелёк при изъятии устройства.</string>
     <string name="creating_decoy_wallet">Создание ложного кошелька…</string>
     <string name="setup_decoy_wallet">НАСТРОИТЬ ЛОЖНЫЙ КОШЕЛЁК</string>
@@ -408,13 +408,13 @@
     <string name="network_error_i2p_app">Официальное приложение I2P для Android не установлено</string>
 
     <string name="lws_tls">Использовать HTTPS/TLS</string>
-    <string name="lws_tls_supporting">Требуется для внешнего clearnet-LWS. Для .onion и I2P можно использовать их транспорт без TLS.</string>
+    <string name="lws_tls_supporting">Для подключения к LWS в открытом интернете требуется TLS. Исключение составляют только адреса обратной петли в режиме системного VPN. Для .onion и .i2p TLS необязателен.</string>
     <string name="lws_transport_network">Сеть транспорта: %1$s</string>
     <string name="lws_transport_compatible">Адрес LWS совместим с выбранным транспортом</string>
     <string name="lws_transport_incompatible">Адрес LWS несовместим с выбранным транспортом</string>
     <string name="lws_consent_title">Отправить ключ просмотра этому LWS?</string>
     <string name="lws_network_mismatch">Адрес LWS не соответствует сети выбранного транспорта</string>
-    <string name="lws_clearnet_requires_tls">Для внешнего clearnet-LWS требуется TLS, если хост не локальный</string>
+    <string name="lws_clearnet_requires_tls">Для подключения к LWS в открытом интернете требуется TLS. Исключение составляют только адреса обратной петли в режиме системного VPN.</string>
     <string name="network_lws">LWS</string>
     <string name="network_lws_configure">Настроить LWS</string>
     <string name="network_lws_enabled">Включено</string>

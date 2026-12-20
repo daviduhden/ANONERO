@@ -18,4 +18,17 @@
 <resources>
     <string name="wallet_operation_failed">Не удалось завершить операцию кошелька. Перед повторной попыткой проверьте текущее состояние.</string>
     <string name="a11y_back">Назад</string>
+    <string name="a11y_add_subaddress">Создать подадрес</string>
+    <string name="a11y_subaddresses">Показать подадреса</string>
+    <string name="a11y_address_qr">Показать QR-код адреса</string>
+    <string name="camera_settings_unavailable">Не удалось открыть настройки приложения. Проверьте разрешение на доступ к камере в настройках Android.</string>
+    <string name="a11y_incoming">Входящая транзакция</string>
+    <string name="a11y_outgoing">Исходящая транзакция</string>
+    <string name="review_payment">Проверка платежа</string>
+    <string name="review_change">Сдача на адрес кошелька</string>
+    <string name="review_set_details">Транзакций: %1$d · Минимальный размер кольца: %2$d</string>
+    <string name="private_service_title">Фоновая служба</string>
+    <string name="private_service_body">Служба активна</string>
+    <string name="private_activity_body">Новая активность</string>
+    <string name="log_share_failed">Не удалось отправить журнал.</string>
 </resources>

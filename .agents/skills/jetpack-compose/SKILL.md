@@ -137,3 +137,23 @@ session again before publishing the result. For modal sheets that previously
 skipped partial expansion, specify both enabled anchors and start hidden.
 When clearing a secure field, also clear its undo history. Foundation records
 programmatic edits, including clearing the text.
+
+## Payment review and accessibility
+
+A stale route can name different recipients with the same total as an imported
+payment. In ReviewModel.reviewDestinations, give wallet2 rows or its nonblank
+raw confirmation exclusive precedence. For pending payments reject incomplete
+rows and inconsistent totals. Matching totals alone cannot authenticate a
+pending recipient. Keep confirmation after all review rows in the scrollable
+list. Check ReviewDestinationsTest in CI, then verify both flavors with long
+addresses, maximum font size, landscape orientation and TalkBack.
+
+Expose one switch state and action per settings row. Give icon buttons localized
+labels without wallet data. Draw PIN dots from the length with repeat. Mapping
+digits to composable calls allocates an unused list of Unit. Check both PIN
+entry paths after editing the shared pattern, including removal and reset.
+
+Keep camera permission recovery available before and after the first request.
+A missing rationale can also mean Android will refuse to show another prompt.
+Check dismissal without a decoded frame, denial, blocked settings access and
+permission grant on return. Avoid persisting the request state or camera data.

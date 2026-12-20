@@ -18,4 +18,17 @@
 <resources>
     <string name="wallet_operation_failed">No se ha podido completar la operación de la cartera. Comprueba el estado actual antes de reintentarlo.</string>
     <string name="a11y_back">Volver</string>
+    <string name="a11y_add_subaddress">Crear subdirección</string>
+    <string name="a11y_subaddresses">Ver subdirecciones</string>
+    <string name="a11y_address_qr">Mostrar el código QR de la dirección</string>
+    <string name="camera_settings_unavailable">No se han podido abrir los ajustes de la aplicación. Revisa los permisos de la cámara en los ajustes de Android.</string>
+    <string name="a11y_incoming">Transacción entrante</string>
+    <string name="a11y_outgoing">Transacción saliente</string>
+    <string name="review_payment">Revisar pago</string>
+    <string name="review_change">Cambio devuelto a la cartera</string>
+    <string name="review_set_details">Transacciones: %1$d · Tamaño mínimo del anillo: %2$d</string>
+    <string name="private_service_title">Servicio en segundo plano</string>
+    <string name="private_service_body">Servicio activo</string>
+    <string name="private_activity_body">Nueva actividad</string>
+    <string name="log_share_failed">No se pudieron compartir los registros.</string>
 </resources>

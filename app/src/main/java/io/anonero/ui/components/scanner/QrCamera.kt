@@ -19,6 +19,7 @@
 package io.anonero.ui.components.scanner
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -33,28 +34,27 @@ import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,6 +63,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -180,10 +181,10 @@ fun QRScanner(
 ) {
     val context = LocalContext.current
     val cameraPermissionState = rememberPermissionState(permission = Manifest.permission.CAMERA)
-    var progrees by remember { mutableFloatStateOf(0.0f) }
+    var scanProgress by remember { mutableFloatStateOf(0.0f) }
     val progressAnimDuration = 800
     val progressAnimation by animateFloatAsState(
-        targetValue = progrees,
+        targetValue = scanProgress,
         animationSpec = tween(durationMillis = progressAnimDuration, easing = FastOutSlowInEasing),
     )
     val widthInPx: Float
@@ -198,108 +199,63 @@ fun QRScanner(
     Box(
         modifier = modifier.fillMaxSize(),
     ) {
-        when (val status = cameraPermissionState.status) {
+        when (cameraPermissionState.status) {
             is PermissionStatus.Denied -> {
-                if (!status.shouldShowRationale) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            AnonIcons.ScanQrCode,
-                            contentDescription = "",
-                            tint = Color.White,
-                            modifier =
-                                Modifier
-                                    .size(84.dp)
-                                    .padding(
-                                        bottom = 8.dp,
-                                    ),
-                        )
-                        Text(
-                            stringResource(R.string.camera_permission_message),
-                            style =
-                                MaterialTheme.typography.bodyMedium.copy(
-                                    color = Color.White,
-                                ),
-                            modifier =
-                                Modifier.padding(
-                                    horizontal = 12.dp,
-                                    vertical = 16.dp,
-                                ),
-                        )
-                        Button(
-                            shape = MaterialTheme.shapes.small,
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                ),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.onBackground,
-                                ),
-                            onClick = {
-                                cameraPermissionState.launchPermissionRequest()
+                // A first request and a permanently denied permission can both lack a rationale.
+                var requestAttempted by remember { mutableStateOf(false) }
+                var settingsUnavailable by remember { mutableStateOf(false) }
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .navigationBarsPadding()
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        AnonIcons.ScanQrCode,
+                        contentDescription = null, // The permission explanation names the action.
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(72.dp),
+                    )
+                    Text(
+                        stringResource(
+                            when {
+                                settingsUnavailable -> R.string.camera_settings_unavailable
+                                requestAttempted -> R.string.camera_permission_required
+                                else -> R.string.camera_permission_message
                             },
-                        ) {
-                            Text(stringResource(R.string.allow))
-                        }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            AnonIcons.ScanQrCode,
-                            contentDescription = "",
-                            tint = Color.White,
-                            modifier =
-                                Modifier
-                                    .size(84.dp)
-                                    .padding(
-                                        bottom = 8.dp,
-                                    ),
-                        )
-                        Text(
-                            stringResource(R.string.camera_permission_required),
-                            style =
-                                MaterialTheme.typography.bodyMedium.copy(
-                                    color = Color.White,
-                                ),
-                            textAlign = TextAlign.Center,
-                            modifier =
-                                Modifier.padding(
-                                    horizontal = 14.dp,
-                                    vertical = 16.dp,
-                                ),
-                        )
-                        Button(
-                            shape = MaterialTheme.shapes.small,
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                ),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.onBackground,
-                                ),
-                            onClick = {
-                                // Open app settings to manually enable the permission
-                                val intent =
-                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = Uri.fromParts("package", context.packageName, null)
-                                    }
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                    Button(
+                        onClick = {
+                            settingsUnavailable = false
+                            requestAttempted = true
+                            cameraPermissionState.launchPermissionRequest()
+                        },
+                    ) { Text(stringResource(R.string.allow)) }
+                    TextButton(
+                        onClick = {
+                            val intent =
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                            try {
                                 context.startActivity(intent)
-                            },
-                        ) {
-                            Text(stringResource(R.string.open_app_settings))
-                        }
-                    }
+                            } catch (_: ActivityNotFoundException) {
+                                settingsUnavailable = true
+                            } catch (_: SecurityException) {
+                                settingsUnavailable = true
+                            }
+                        },
+                    ) { Text(stringResource(R.string.open_app_settings)) }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                 }
             }
 
@@ -309,8 +265,8 @@ fun QRScanner(
                         onText = onQRCodeScanned,
                         onUr = onUrRusult,
                         onProgress = { progress ->
-                            if (progress != progrees) {
-                                progrees = progress
+                            if (progress != scanProgress) {
+                                scanProgress = progress
                                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             }
                         },
@@ -517,7 +473,7 @@ fun QRScanner(
                             )
                         }
                     }
-                    if (progrees != 0.0f) {
+                    if (scanProgress != 0.0f) {
                         Box(
                             modifier =
                                 Modifier
@@ -533,7 +489,7 @@ fun QRScanner(
                                         .align(Alignment.Center),
                             ) {
                                 Text(
-                                    "${(progrees * 100).toInt()}%",
+                                    "${(scanProgress * 100).toInt()}%",
                                     textAlign = TextAlign.Center,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier =
@@ -557,36 +513,18 @@ fun QRScanner(
                                 },
                             )
                         }
-                        Button(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 24.dp),
-                            shape =
-                                MaterialTheme.shapes.extraSmall.copy(
-                                    all = CornerSize(12.dp),
-                                ),
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    color = MaterialTheme.colorScheme.onSecondary,
-                                ),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSecondary,
-                                ),
-                            onClick = {
-                                onDismiss.invoke()
-                            },
-                        ) {
-                            Row {
-                                Icon(Icons.Default.Close, contentDescription = "")
-                                Spacer(Modifier.padding(8.dp))
-                                Text(stringResource(R.string.close))
-                                Spacer(Modifier.padding(12.dp))
-                            }
-                        }
+                    }
+                    Button(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 16.dp),
+                        onClick = onDismiss,
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null) // The button text labels the action.
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.close))
                     }
                 }
             }

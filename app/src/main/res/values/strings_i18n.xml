@@ -80,10 +80,10 @@
 
     <string name="lws_title">Light Wallet Server</string>
     <string name="use_lws">Use LWS</string>
-    <string name="lws_supporting">Offloads view-key scanning to a Monero light-wallet server. Only the public address and private view key are sent; the spend key never leaves this device.</string>
+    <string name="lws_supporting">The server uses your public address and private view key to detect incoming payments. It cannot spend your funds with that key.</string>
     <string name="lws_host">LWS host</string>
     <string name="lws_port">Port</string>
-    <string name="lws_privacy_warning">Privacy: the LWS operator can see your address, every incoming amount, and approximately when it arrived. It cannot spend. The selected transport hides your IP from the operator according to its properties, but does not remove the trust you place in the server. Prefer a server you operate yourself.</string>
+    <string name="lws_privacy_warning">The server can link your address to incoming amounts and approximate payment times. Your transport may expose your IP address to the operator. Use a server you control when possible.</string>
     <string name="lws_restart_warning">Applying LWS requires an app restart. Normal node settings are ignored while LWS is enabled. Light-wallet mode may not support every server (notably subaddress-heavy wallets) and is experimental in ANONERO.</string>
     <string name="lws_saved_restart">Saved. Restart ANONERO to use this configuration.</string>
     <string name="lws_error_host_empty">Host cannot be empty</string>
@@ -97,7 +97,7 @@
     <string name="decoy_remove_title">Remove decoy wallet?</string>
     <string name="decoy_remove_warning">This deletes the decoy wallet file, its Keystore key, and its duress PIN. Funds in the decoy are lost unless you have its seed. The legitimate wallet is not touched.</string>
     <string name="remove">Remove</string>
-    <string name="decoy_intro">The decoy is a completely separate wallet file with its own Keystore-wrapped secret, PIN, passphrase and history. The normal PIN opens this wallet; the duress PIN opens the decoy.</string>
+    <string name="decoy_intro">Your regular PIN opens the main wallet. The duress PIN opens a separate decoy wallet with its own file, credentials, and history. Someone with access to device files may detect the decoy.</string>
     <string name="decoy_limits">Limits: this is separation, not plausible deniability. Forensic access to an unlocked device can reveal that two wallets exist. Do not rely on the decoy against device seizure.</string>
     <string name="creating_decoy_wallet">Creating decoy wallet…</string>
     <string name="setup_decoy_wallet">SET UP DECOY WALLET</string>
@@ -274,13 +274,13 @@
     <string name="network_error_i2p_app">The official I2P for Android app is not installed</string>
 
     <string name="lws_tls">Use HTTPS/TLS</string>
-    <string name="lws_tls_supporting">Required for a non-loopback clearnet LWS. Onion and I2P endpoints can use their transport without TLS.</string>
+    <string name="lws_tls_supporting">Clearnet LWS connections require TLS except for loopback addresses in system VPN mode. For .onion and .i2p, TLS is optional.</string>
     <string name="lws_transport_network">Transport network: %1$s</string>
     <string name="lws_transport_compatible">The LWS destination is compatible with the selected transport</string>
     <string name="lws_transport_incompatible">The LWS destination is incompatible with the selected transport</string>
     <string name="lws_consent_title">Send view key to this LWS?</string>
     <string name="lws_network_mismatch">The LWS destination does not match the selected transport network</string>
-    <string name="lws_clearnet_requires_tls">Clearnet LWS requires TLS unless the host is loopback</string>
+    <string name="lws_clearnet_requires_tls">Clearnet LWS connections require TLS except for loopback addresses in system VPN mode.</string>
     <string name="network_lws">LWS</string>
     <string name="network_lws_configure">Configure LWS</string>
     <string name="network_lws_enabled">Enabled</string>

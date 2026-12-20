@@ -18,4 +18,17 @@
 <resources>
     <string name="wallet_operation_failed">The wallet operation could not be completed. Check the current state before retrying.</string>
     <string name="a11y_back">Back</string>
+    <string name="a11y_add_subaddress">Create subaddress</string>
+    <string name="a11y_subaddresses">View subaddresses</string>
+    <string name="a11y_address_qr">Show address as QR code</string>
+    <string name="camera_settings_unavailable">Unable to open app settings. Check camera permissions in Android settings.</string>
+    <string name="a11y_incoming">Incoming transaction</string>
+    <string name="a11y_outgoing">Outgoing transaction</string>
+    <string name="review_payment">Review payment</string>
+    <string name="review_change">Change returned to wallet</string>
+    <string name="review_set_details">Transactions: %1$d · Minimum ring size: %2$d</string>
+    <string name="private_service_title">Background service</string>
+    <string name="private_service_body">Service active</string>
+    <string name="private_activity_body">New activity</string>
+    <string name="log_share_failed">Could not share diagnostics.</string>
 </resources>

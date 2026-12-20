@@ -210,10 +210,10 @@
 
     <string name="lws_title">轻钱包服务器</string>
     <string name="use_lws">使用 LWS</string>
-    <string name="lws_supporting">将查看密钥扫描卸载到 Monero 轻钱包服务器。仅发送公开地址和私有查看密钥；花费密钥绝不会离开此设备。</string>
+    <string name="lws_supporting">服务器使用您的公开地址和私有查看密钥来查找收到的付款。仅凭此密钥无法花费您的资金。</string>
     <string name="lws_host">LWS 主机</string>
     <string name="lws_port">端口</string>
-    <string name="lws_privacy_warning">隐私：LWS 运营者可以看到您的地址、每一笔入账金额及其大致到达时间。其无法花费资金。所选传输会按其特性向运营者隐藏您的 IP，但不会消除您对服务器的信任。请优先使用您自己运营的服务器。</string>
+    <string name="lws_privacy_warning">服务器可将您的地址与收款金额及每笔付款的大致时间关联起来。根据所选传输方式，运营者可能会看到您的 IP 地址。请尽量使用自己的服务器。</string>
     <string name="lws_restart_warning">应用 LWS 需要重启应用。启用 LWS 时会忽略普通节点设置。轻钱包模式可能不支持所有服务器（尤其是子地址较多的钱包），并且在 ANONERO 中属于实验性功能。</string>
     <string name="lws_saved_restart">已保存。请重启 ANONERO 以使用此配置。</string>
     <string name="lws_error_host_empty">主机不能为空</string>
@@ -227,7 +227,7 @@
     <string name="decoy_remove_title">移除诱饵钱包？</string>
     <string name="decoy_remove_warning">这将删除诱饵钱包文件、其 Keystore 密钥和胁迫 PIN。除非您拥有其助记词，否则诱饵钱包中的资金将丢失。合法钱包不会受到影响。</string>
     <string name="remove">移除</string>
-    <string name="decoy_intro">诱饵是一个完全独立的钱包文件，拥有自己的 Keystore 包装密钥、PIN、口令和历史记录。普通 PIN 打开此钱包；胁迫 PIN 打开诱饵钱包。</string>
+    <string name="decoy_intro">常用 PIN 用于打开主钱包。胁迫 PIN 用于打开诱饵钱包，后者有独立的文件、凭据和历史记录。能访问设备文件的人可能会发现诱饵钱包。</string>
     <string name="decoy_limits">限制：这是隔离，而非合理推诿。对已解锁设备的取证访问可能揭示存在两个钱包。请勿在设备被扣押时依赖诱饵钱包。</string>
     <string name="creating_decoy_wallet">正在创建诱饵钱包……</string>
     <string name="setup_decoy_wallet">设置诱饵钱包</string>
@@ -402,13 +402,13 @@
     <string name="network_error_i2p_app">未安装 I2P for Android 官方应用</string>
 
     <string name="lws_tls">使用 HTTPS/TLS</string>
-    <string name="lws_tls_supporting">非本机 clearnet LWS 必须使用。.onion 和 I2P 端点可使用其传输而不启用 TLS。</string>
+    <string name="lws_tls_supporting">连接明网 LWS 必须使用 TLS，只有在系统 VPN 模式下连接回环地址时例外。连接 .onion 和 .i2p 时可选择是否使用 TLS。</string>
     <string name="lws_transport_network">传输网络：%1$s</string>
     <string name="lws_transport_compatible">LWS 目标与所选传输兼容</string>
     <string name="lws_transport_incompatible">LWS 目标与所选传输不兼容</string>
     <string name="lws_consent_title">将此视图密钥发送到此 LWS？</string>
     <string name="lws_network_mismatch">LWS 目标与所选传输网络不匹配</string>
-    <string name="lws_clearnet_requires_tls">除非主机是本机地址，否则 clearnet LWS 需要 TLS</string>
+    <string name="lws_clearnet_requires_tls">连接明网 LWS 必须使用 TLS，只有在系统 VPN 模式下连接回环地址时例外。</string>
     <string name="network_lws">LWS</string>
     <string name="network_lws_configure">配置 LWS</string>
     <string name="network_lws_enabled">已启用</string>

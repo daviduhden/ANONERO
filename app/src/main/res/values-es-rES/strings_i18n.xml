@@ -80,10 +80,10 @@
 
     <string name="lws_title">Servidor de monedero ligero</string>
     <string name="use_lws">Usar LWS</string>
-    <string name="lws_supporting">Descarga el escaneo de la clave de visualización a un servidor de monedero ligero Monero. Solo se envían la dirección pública y la clave privada de visualización; la clave de gasto nunca sale del dispositivo.</string>
+    <string name="lws_supporting">El servidor usa tu dirección pública y tu clave privada de visualización para detectar los pagos recibidos. Esa clave no permite gastar tus fondos.</string>
     <string name="lws_host">Servidor LWS</string>
     <string name="lws_port">Puerto</string>
-    <string name="lws_privacy_warning">Privacidad: el operador del LWS puede ver su dirección, todos los importes entrantes y aproximadamente cuándo llegaron. No puede gastar. El transporte seleccionado oculta su IP al operador según sus propiedades, pero no elimina la confianza que deposita en el servidor. Prefiera un servidor que usted mismo opere.</string>
+    <string name="lws_privacy_warning">El servidor puede vincular tu dirección con los importes recibidos y la hora aproximada de cada pago. Según el transporte, el operador podría ver tu IP. Si puedes, usa tu propio servidor.</string>
     <string name="lws_restart_warning">Aplicar LWS requiere reiniciar la app. Los ajustes de nodo normal se ignoran mientras LWS está activado. El modo de monedero ligero puede no admitir todos los servidores (especialmente monederos con muchas subdirecciones) y es experimental en ANONERO.</string>
     <string name="lws_saved_restart">Guardado. Reinicie ANONERO para usar esta configuración.</string>
     <string name="lws_error_host_empty">El host no puede estar vacío</string>
@@ -97,7 +97,7 @@
     <string name="decoy_remove_title">¿Eliminar el monedero señuelo?</string>
     <string name="decoy_remove_warning">Esto elimina el archivo del monedero señuelo, su clave de Keystore y su PIN de coacción. Los fondos del señuelo se pierden a menos que tenga su semilla. El monedero legítimo no se modifica.</string>
     <string name="remove">Eliminar</string>
-    <string name="decoy_intro">El señuelo es un archivo de monedero completamente separado, con su propio secreto envuelto por Keystore, PIN, frase de paso e historial. El PIN normal abre este monedero; el PIN de coacción abre el señuelo.</string>
+    <string name="decoy_intro">Tu PIN habitual abre el monedero principal. El PIN de coacción abre un monedero señuelo con su propio archivo, credenciales e historial. Quien tenga acceso a los archivos del dispositivo podría detectar el señuelo.</string>
     <string name="decoy_limits">Límites: esto es separación, no negación plausible. Un acceso forense a un dispositivo desbloqueado puede revelar que existen dos monederos. No confíe en el señuelo frente a una incautación del dispositivo.</string>
     <string name="creating_decoy_wallet">Creando monedero señuelo…</string>
     <string name="setup_decoy_wallet">CONFIGURAR MONEDERO SEÑUELO</string>
@@ -276,13 +276,13 @@
     <string name="network_error_i2p_app">La app oficial de I2P para Android no está instalada</string>
 
     <string name="lws_tls">Usar HTTPS/TLS</string>
-    <string name="lws_tls_supporting">Obligatorio para un LWS clearnet que no sea local. Los destinos .onion e I2P pueden usar su transporte sin TLS.</string>
+    <string name="lws_tls_supporting">Un LWS en la red abierta requiere TLS, salvo para direcciones de bucle local en modo VPN del sistema. Para .onion e .i2p, TLS es opcional.</string>
     <string name="lws_transport_network">Red del transporte: %1$s</string>
     <string name="lws_transport_compatible">El destino LWS es compatible con el transporte seleccionado</string>
     <string name="lws_transport_incompatible">El destino LWS no es compatible con el transporte seleccionado</string>
     <string name="lws_consent_title">¿Enviar la clave de visualización a este LWS?</string>
     <string name="lws_network_mismatch">El destino LWS no coincide con la red del transporte seleccionado</string>
-    <string name="lws_clearnet_requires_tls">Un LWS clearnet requiere TLS salvo que el host sea local</string>
+    <string name="lws_clearnet_requires_tls">Un LWS en la red abierta requiere TLS, salvo para direcciones de bucle local en modo VPN del sistema.</string>
     <string name="network_lws">LWS</string>
     <string name="network_lws_configure">Configurar LWS</string>
     <string name="network_lws_enabled">Activado</string>

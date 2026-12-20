@@ -18,4 +18,17 @@
 <resources>
     <string name="wallet_operation_failed">无法完成钱包操作。重试前请检查当前状态。</string>
     <string name="a11y_back">返回</string>
+    <string name="a11y_add_subaddress">创建子地址</string>
+    <string name="a11y_subaddresses">查看子地址</string>
+    <string name="a11y_address_qr">显示地址二维码</string>
+    <string name="camera_settings_unavailable">无法打开应用设置。请在 Android 设置中检查相机权限。</string>
+    <string name="a11y_incoming">转入交易</string>
+    <string name="a11y_outgoing">转出交易</string>
+    <string name="review_payment">核对付款</string>
+    <string name="review_change">退回钱包的找零</string>
+    <string name="review_set_details">交易笔数：%1$d · 最小环大小：%2$d</string>
+    <string name="private_service_title">后台服务</string>
+    <string name="private_service_body">服务运行中</string>
+    <string name="private_activity_body">有新动态</string>
+    <string name="log_share_failed">无法分享诊断日志。</string>
 </resources>

@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -120,14 +121,14 @@ fun ReceiveScreen(
                     IconButton(
                         onClick = onBackPress,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 actions = {
                     IconButton(
                         onClick = navigateToSubAddresses,
                     ) {
-                        Icon(AnonIcons.History, contentDescription = null)
+                        Icon(AnonIcons.History, contentDescription = stringResource(R.string.a11y_subaddresses))
                     }
                 },
             )

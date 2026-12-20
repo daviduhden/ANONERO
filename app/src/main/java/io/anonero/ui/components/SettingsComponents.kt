@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -30,6 +31,9 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 // Reusable settings section header used across the settings surface.
@@ -44,7 +48,7 @@ fun SettingsSectionHeader(
             MaterialTheme.typography.titleLarge.copy(
                 color = MaterialTheme.colorScheme.primary,
             ),
-        modifier = modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+        modifier = modifier.padding(vertical = 12.dp, horizontal = 8.dp).semantics { heading() },
     )
 }
 
@@ -55,15 +59,18 @@ fun SettingsSwitchItem(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    enabled: Boolean = true,
 ) {
     ListItem(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(),
-                ) { onCheckedChange(!checked) },
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ),
         content = { Text(title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = {
             if (supporting != null) {
@@ -71,7 +78,7 @@ fun SettingsSwitchItem(
             }
         },
         trailingContent = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         },
     )
 }

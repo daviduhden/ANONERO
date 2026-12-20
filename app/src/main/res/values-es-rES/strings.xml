@@ -151,6 +151,6 @@
     <string name="signed_broadcast_unavailable">NERO no puede difundir esta transacción hasta verificar que el archivo firmado coincide con el pago revisado.</string>
     <string name="original_seed_passphrase">Frase de contraseña original de la semilla</string>
     <string name="archive_password">Contraseña de la copia</string>
-    <string name="restore_archive_password">Contraseña de la copia (frase de la semilla en copias antiguas)</string>
+    <string name="restore_archive_password">Contraseña de la copia (frase de paso de la semilla en copias antiguas)</string>
     <string name="backup_password_policy">Elige otra contraseña de al menos 12 caracteres. Guarda ambas credenciales. Para restaurar necesitarás las dos y una aplicación compatible con la versión 4.</string>
 </resources>

@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.anonero.R
 import io.anonero.icons.AnonIcons
 import io.anonero.model.Subaddress
 import io.anonero.model.TransactionInfo
@@ -166,7 +168,7 @@ fun SubAddressDetailScreen(
                     IconButton(
                         onClick = onBackPress,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 title = {},
@@ -176,7 +178,7 @@ fun SubAddressDetailScreen(
                             showQR = true
                         },
                     ) {
-                        Icon(AnonIcons.QrCode, contentDescription = null)
+                        Icon(AnonIcons.QrCode, contentDescription = stringResource(R.string.a11y_address_qr))
                     }
                 },
             )
