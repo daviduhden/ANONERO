@@ -163,7 +163,8 @@ code; they do not prove packet routing, concurrency or native correctness.
 
 Also run `python3 scripts/check-kotlin-cancellation.py` and
 `python3 scripts/sync-release-test-jobs.py --check` as allowed source checks. Constructor
-contracts cover four reviewed model constructors, not all JNI signatures. i18n discovers
+contracts cover native source types, four model constructors and four callbacks.
+Generated descriptors still require CI. i18n discovers
 all strings*.xml feature catalogs while keeping strings.xml mandatory. Static-checker
 regressions under scripts/tests execute only in CI, not locally.
 

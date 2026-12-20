@@ -55,6 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,7 @@ import io.anonero.util.WalletProfile
 import io.anonero.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -186,6 +188,7 @@ fun QRExchangeScreen(
     modifier: Modifier = Modifier,
     onBackPressed: () -> Unit = {},
     onNavigateToHome: () -> Unit,
+    reviewedExportCurrent: (() -> Boolean)? = null,
 ) {
     val viewModel = viewModel<QRExchangeScreenViewModel>()
     val walletState = koinInject<WalletState>()
@@ -194,6 +197,19 @@ fun QRExchangeScreen(
     val initialProfile = remember(params.exportType) { WalletSession.profile }
     var prepared by remember(params.exportType) { mutableStateOf<SpendQrArtifact?>(null) }
     var loading by remember(params.exportType) { mutableStateOf(true) }
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+
+    fun current(): Boolean {
+        if (initialWallet == null || initialWallet !== WalletManager.instance?.wallet || WalletSession.profile != initialProfile ||
+            walletState.backgroundSync || walletState.backgroundSyncRunning
+        ) {
+            return false
+        }
+        return when (params.exportType) {
+            ExportType.UN_SIGNED_TX, ExportType.SIGNED_TX -> reviewedExportCurrent?.invoke() == true
+            ExportType.OUTPUT, ExportType.IMAGE -> true
+        }
+    }
     val artifact = prepared?.takeIf { it.profile == profile && it.wallet === WalletManager.instance?.wallet }
     val ur = artifact?.ur
     val context = LocalContext.current
@@ -207,7 +223,10 @@ fun QRExchangeScreen(
         )
 
     LaunchedEffect(params.exportType) {
-        prepared = initialWallet?.let { viewModel.prepareExport(params.exportType, it, initialProfile) }
+        if (current()) {
+            val result = initialWallet?.let { viewModel.prepareExport(params.exportType, it, initialProfile) }
+            if (current()) prepared = result
+        }
         loading = false
     }
 
@@ -221,7 +240,8 @@ fun QRExchangeScreen(
                 scope.launch(Dispatchers.IO) {
                     val saved =
                         try {
-                            if (WalletManager.instance?.wallet !== export.wallet ||
+                            walletState.backgroundSyncFlow.first { !it }
+                            if (!current() || WalletManager.instance?.wallet !== export.wallet ||
                                 WalletSession.profile != export.profile || !export.file.isRegularNonEmptyExport()
                             ) {
                                 false
@@ -251,6 +271,13 @@ fun QRExchangeScreen(
                 }
             }
         }
+
+    // Retain the launcher across the system picker, but never leave a dialog above the lock overlay.
+    if (locked) return
+    if (!current()) {
+        LaunchedEffect(Unit) { onBackPressed() }
+        return
+    }
 
     BackHandler {
         onBackPressed()
@@ -293,7 +320,7 @@ fun QRExchangeScreen(
                                 onBackPressed.invoke()
                             },
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                         }
                     },
                     actions = {
@@ -349,7 +376,7 @@ fun QRExchangeScreen(
                         TextButton(
                             enabled = artifact != null,
                             onClick = {
-                                artifact?.file?.let {
+                                artifact?.file?.takeIf { current() }?.let {
                                     val sdf =
                                         SimpleDateFormat(
                                             "dd_MM_yyyy' 'HH_mm_a",

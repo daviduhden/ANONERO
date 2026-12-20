@@ -18,7 +18,6 @@
 
 package io.anonero.ui.home.spend.qr
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,10 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,23 +46,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sparrowwallet.hummingbird.ResultType
 import com.sparrowwallet.hummingbird.URDecoder
 import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.model.AnonUrRegistryTypes
-import io.anonero.model.UnsignedTransaction
+import io.anonero.model.Wallet
 import io.anonero.model.WalletManager
+import io.anonero.services.WalletState
+import io.anonero.util.WalletSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import timber.log.Timber
 import java.io.File
 
@@ -74,166 +73,102 @@ enum class ImportEvents {
     IMPORT_UNSIGNED_TX,
 }
 
-/**
- * Hands decoded UR payloads to wallet2 through type-specific private cache files.
- * Outputs and key images update the wallet. Unsigned sets go to review, where signing
- * requires a separate user action. Signed transaction import is disabled.
- */
-class QRScannerVM : ViewModel() {
-    suspend fun processUrCode(urResult: URDecoder.Result): Result<ImportEvents> {
-        if (urResult.type == ResultType.SUCCESS) {
-            var destinationFile: File? = null
-            val ur = urResult.ur
-            when (ur.type) {
-                AnonUrRegistryTypes.XMR_TX_UNSIGNED.type -> {
-                    destinationFile =
-                        File(AnonConfig.context?.cacheDir, AnonConfig.IMPORT_UNSIGNED_TX_FILE)
-                }
+// A second scan must never replace a file while wallet2 is reading it.
+private val importMutex = Mutex()
 
-                AnonUrRegistryTypes.XMR_TX_SIGNED.type -> {
-                    return Result.failure(
-                        IllegalArgumentException(AnonConfig.context?.getString(R.string.signed_broadcast_unavailable)),
-                    )
-                }
+internal fun persistImportedData(
+    status: String?,
+    current: () -> Boolean,
+    store: () -> Boolean,
+): Boolean = status.equals("imported", ignoreCase = true) && current() && store() && current()
 
-                AnonUrRegistryTypes.XMR_OUTPUT.type -> {
-                    destinationFile =
-                        File(AnonConfig.context?.cacheDir, AnonConfig.IMPORT_OUTPUT_FILE)
-                }
-
-                AnonUrRegistryTypes.XMR_KEY_IMAGE.type -> {
-                    destinationFile =
-                        File(AnonConfig.context?.cacheDir, AnonConfig.IMPORT_KEY_IMAGE_FILE)
-                }
-
-                else -> {
-                    Timber.tag(TAG).d("Unknown UR type")
-                }
-            }
-            destinationFile?.writeBytes(ur.toBytes())
-            if (destinationFile != null) {
-                val wallet = WalletManager.instance?.wallet
-                if (wallet == null) {
-                    Timber.tag(TAG).e("wallet is null")
-                    return Result.failure(
-                        Exception(AnonConfig.context?.getString(R.string.wallet_not_open)),
-                    )
-                }
-                val filePath = destinationFile.path
-                when (AnonUrRegistryTypes.fromUrTag(ur)) {
-                    AnonUrRegistryTypes.XMR_OUTPUT -> {
-                        _currentImportState.postValue(AnonUrRegistryTypes.XMR_OUTPUT)
-                        try {
-                            _loaderState.postValue(true)
-                            val status = wallet.importOutputs(filePath)
-                            if (status?.lowercase() == "imported") {
-                                Timber.tag(TAG).i("Imported outputs")
-                                // save the imported outputs
-                                wallet.store()
-                                return Result.success(ImportEvents.IMPORT_OUTPUTS)
-                            } else {
-                                Timber.tag(TAG).e("Failed to import outputs: %s", status)
-                                return Result.failure(
-                                    Exception(
-                                        AnonConfig.context?.getString(R.string.import_outputs_failed),
-                                    ),
-                                )
-                            }
-                        } catch (error: Exception) {
-                            return Result.failure(error)
-                        } finally {
-                            _loaderState.postValue(false)
-                            _currentImportState.postValue(null)
-                        }
-                    }
-
-                    AnonUrRegistryTypes.XMR_KEY_IMAGE -> {
-                        _loaderState.postValue(true)
-                        _currentImportState.postValue(AnonUrRegistryTypes.XMR_KEY_IMAGE)
-                        try {
-                            val status = wallet.importKeyImages(filePath)
-                            delay(1_520)
-                            Timber.tag(TAG).i("Import key images status $status")
-                            if (status?.lowercase() == "imported") {
-                                return Result.success(ImportEvents.IMPORT_KEY_IMAGES)
-                            } else {
-                                Timber.tag(TAG).e("Failed to import key images: %s", status)
-                                return Result.failure(
-                                    Exception(
-                                        AnonConfig.context?.getString(R.string.import_key_images_failed),
-                                    ),
-                                )
-                            }
-                        } finally {
-                            _loaderState.postValue(false)
-                            _currentImportState.postValue(null)
-                        }
+private suspend fun processUrCode(
+    result: URDecoder.Result,
+    wallet: Wallet,
+    walletState: WalletState,
+    current: () -> Boolean,
+): Result<ImportEvents> =
+    withContext(Dispatchers.IO) {
+        fun failure(message: Int) = Result.failure<ImportEvents>(Exception(AnonConfig.context?.getString(message)))
+        if (!importMutex.tryLock()) return@withContext failure(R.string.wallet_operation_failed)
+        var error = R.string.invalid_qr_code
+        try {
+            val ur = result.ur
+            if (result.type != ResultType.SUCCESS || ur == null) return@withContext failure(error)
+            val type = AnonUrRegistryTypes.fromUrTag(ur) ?: return@withContext failure(error)
+            val filename =
+                when (type) {
+                    AnonUrRegistryTypes.XMR_TX_SIGNED -> {
+                        return@withContext failure(R.string.signed_broadcast_unavailable)
                     }
 
                     AnonUrRegistryTypes.XMR_TX_UNSIGNED -> {
-                        _currentImportState.postValue(AnonUrRegistryTypes.XMR_TX_UNSIGNED)
-                        _loaderState.postValue(true)
-                        try {
-                            val unsignedTransaction =
-                                wallet.loadUnsignedTransaction(filePath)
-                            if (unsignedTransaction != null && unsignedTransaction.status == UnsignedTransaction.Status.Status_Ok) {
-                                // The signing UI handles a single transaction from an
-                                // imported set. Refuse sets outside that review scope.
-                                val count = unsignedTransaction.txCount
-                                if (count != 1L) {
-                                    Timber.tag(TAG).e("Unsigned transaction set has %d transactions", count)
-                                    return Result.failure(
-                                        Exception(
-                                            AnonConfig.context?.getString(
-                                                R.string.unsigned_tx_count_invalid,
-                                                count,
-                                            ),
-                                        ),
-                                    )
-                                }
-                                return Result.success(ImportEvents.IMPORT_UNSIGNED_TX)
-                            } else {
-                                Timber.tag(TAG).e("Failed to import unsigned transaction")
-                                return Result.failure(
-                                    Exception(
-                                        AnonConfig.context?.getString(R.string.import_unsigned_failed),
-                                    ),
-                                )
-                            }
-                        } finally {
-                            _loaderState.postValue(false)
-                            _currentImportState.postValue(null)
-                        }
+                        error = R.string.import_unsigned_failed
+                        if (AnonConfig.viewOnly) return@withContext failure(error)
+                        AnonConfig.IMPORT_UNSIGNED_TX_FILE
                     }
 
-                    AnonUrRegistryTypes.XMR_TX_SIGNED -> {
-                        error("Signed transaction imports are disabled")
+                    AnonUrRegistryTypes.XMR_OUTPUT -> {
+                        error = R.string.import_outputs_failed
+                        AnonConfig.IMPORT_OUTPUT_FILE
                     }
 
-                    null -> {
-                        Timber.tag(TAG).e("Unknown UR type")
-                        return Result.failure(
-                            Exception(AnonConfig.context?.getString(R.string.invalid_qr_code)),
-                        )
+                    AnonUrRegistryTypes.XMR_KEY_IMAGE -> {
+                        error = R.string.import_key_images_failed
+                        AnonConfig.IMPORT_KEY_IMAGE_FILE
                     }
                 }
-            }
+            check(current())
+            val file = File(checkNotNull(AnonConfig.context).cacheDir, filename)
+            val event =
+                try {
+                    val bytes = ur.toBytes()
+                    check(bytes.isNotEmpty())
+                    file.writeBytes(bytes)
+                    ensureActive()
+                    check(current())
+                    when (type) {
+                        AnonUrRegistryTypes.XMR_OUTPUT -> {
+                            check(persistImportedData(wallet.importOutputs(file.path), current) { wallet.store() })
+                            ImportEvents.IMPORT_OUTPUTS
+                        }
+
+                        AnonUrRegistryTypes.XMR_KEY_IMAGE -> {
+                            // wallet2 may check spent status with the daemon during import.
+                            check(!walletState.offline && walletState.isTransportApplied(wallet))
+                            check(persistImportedData(wallet.importKeyImages(file.path), current) { wallet.store() })
+                            ImportEvents.IMPORT_KEY_IMAGES
+                        }
+
+                        AnonUrRegistryTypes.XMR_TX_UNSIGNED -> {
+                            checkNotNull(wallet.loadUnsignedTransaction(file.path))
+                            ImportEvents.IMPORT_UNSIGNED_TX
+                        }
+
+                        AnonUrRegistryTypes.XMR_TX_SIGNED -> {
+                            return@withContext failure(R.string.signed_broadcast_unavailable)
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    try {
+                        check(file.delete() || !file.exists())
+                    } catch (cleanup: Exception) {
+                        failure.addSuppressed(cleanup)
+                    }
+                    throw failure
+                }
+            check(file.delete() || !file.exists())
+            check(current())
+            Result.success(event)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Timber.tag(TAG).w("QR import failed")
+            failure(error)
+        } finally {
+            importMutex.unlock()
         }
-        return Result.failure(
-            Exception(AnonConfig.context?.getString(R.string.invalid_qr_code)),
-        )
     }
-
-    private var _currentImportState: MutableLiveData<AnonUrRegistryTypes?> = MutableLiveData(null)
-    private var _loaderState: MutableLiveData<Boolean> = MutableLiveData(false)
-    val loaderState: LiveData<Boolean> = _loaderState
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun reset() {
-        _currentImportState.postValue(null)
-        _loaderState.postValue(false)
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,8 +178,20 @@ fun URQRScanner(
     onURResult: (Result<ImportEvents>) -> Unit,
     onDismiss: () -> Unit = {},
 ) {
-    val qrScannerVM = viewModel<QRScannerVM>()
-    val loaderState by qrScannerVM.loaderState.observeAsState(false)
+    val walletState = koinInject<WalletState>()
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val wallet = remember { WalletManager.instance?.wallet }
+    val profile = remember { WalletSession.profile }
+
+    fun current() =
+        wallet != null && wallet === WalletManager.instance?.wallet && profile == WalletSession.profile &&
+            !walletState.backgroundSync && !walletState.backgroundSyncRunning
+    if (locked || wallet == null || !current()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
     var detectedUR by remember { mutableStateOf<String?>(null) }
     val sheetState =
         rememberBottomSheetState(
@@ -274,35 +221,33 @@ fun URQRScanner(
             },
             properties =
                 ModalBottomSheetProperties(
-                    shouldDismissOnBackPress = loaderState == false,
+                    shouldDismissOnBackPress = !importing,
                 ),
             shape = MaterialTheme.shapes.large,
             dragHandle = {
                 Box(modifier = Modifier.height(0.dp))
             },
             onDismissRequest = {
-                if (loaderState == false) {
-                    onDismiss.invoke()
-                    qrScannerVM.reset()
-                }
+                if (!importing) onDismiss()
             },
         ) {
-            if (loaderState == false) {
+            if (!importing) {
                 io.anonero.ui.components.scanner.QRScanner(
-                    onDismiss = {
-                        onDismiss.invoke()
-                        qrScannerVM.reset()
-                    },
+                    onDismiss = { if (!importing) onDismiss() },
                     onQRCodeScanned = {
-                        onQRCodeScanned.invoke(it)
-                        qrScannerVM.reset()
+                        if (!importing && current()) onQRCodeScanned(it)
                     },
-                    onUrRusult = {
-                        detectedUR = it.ur?.type
-                        qrScannerVM.viewModelScope.launch(Dispatchers.IO) {
-                            val result = qrScannerVM.processUrCode(it)
-                            withContext(Dispatchers.Main) {
-                                onURResult.invoke(result)
+                    onUrRusult = { decoded ->
+                        if (!importing && current()) {
+                            importing = true
+                            detectedUR = decoded.ur?.type
+                            scope.launch {
+                                try {
+                                    val result = processUrCode(decoded, wallet, walletState, ::current)
+                                    if (current()) onURResult(result) else onDismiss()
+                                } finally {
+                                    importing = false
+                                }
                             }
                         }
                     },

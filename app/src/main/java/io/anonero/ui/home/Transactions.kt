@@ -173,7 +173,6 @@ fun TransactionScreen(
     val transactions by transactionsViewModel.transactions.observeAsState(listOf())
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior { true }
     var showExitDialog by remember { mutableStateOf(false) }
-    var scanFailure by remember { mutableStateOf<String?>(null) }
     var spendDialog by remember { mutableStateOf<String?>(null) }
     var settingBSync by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
@@ -193,7 +192,16 @@ fun TransactionScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
 
-    if (showExitDialog) {
+    LaunchedEffect(showLockScreen) {
+        if (showLockScreen) {
+            showMenu = false
+            showExitDialog = false
+            spendDialog = null
+            showScanner = false
+        }
+    }
+
+    if (showExitDialog && !showLockScreen) {
         AlertDialog(
             modifier =
                 Modifier
@@ -351,7 +359,7 @@ fun TransactionScreen(
         )
     }
 
-    if (spendDialog != null) {
+    if (spendDialog != null && !showLockScreen) {
         AlertDialog(
             modifier =
                 Modifier
@@ -539,7 +547,7 @@ fun TransactionScreen(
                     ) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
                         DropdownMenu(
-                            expanded = showMenu,
+                            expanded = showMenu && !showLockScreen,
                             containerColor = MaterialTheme.colorScheme.background,
                             modifier =
                                 Modifier
@@ -768,7 +776,7 @@ fun TransactionItem(
     hideAmounts: Boolean = false,
 ) {
     val isIncoming = tx.direction == TransactionInfo.Direction.Direction_In
-    val amount = if (isIncoming) tx.amount else tx.amount
+    val amount = tx.amount
     val confirmations = tx.confirmations
     Row(
         modifier =
@@ -797,7 +805,8 @@ fun TransactionItem(
                     if (isIncoming) AnonIcons.ArrowDownLeft else AnonIcons.ArrowUpRight,
                     modifier = Modifier.size(32.dp),
                     tint = if (isIncoming) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                    contentDescription = "",
+                    contentDescription =
+                        stringResource(if (isIncoming) R.string.a11y_incoming else R.string.a11y_outgoing),
                 )
             } else {
                 Box(

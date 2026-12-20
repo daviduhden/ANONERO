@@ -34,6 +34,7 @@ if "Timber.plant(DebugTree())" in application:
 if "defaultHandler?.uncaughtException(t, e)" in application:
     failures.append("Original uncaught exceptions must not reach the system log handler")
 for field in (
+    "VERSION.SDK_INT",
     "MODEL",
     "MANUFACTURER",
     "BRAND",
@@ -51,8 +52,49 @@ if (
     or "expectedGeneration != generation" not in repository
 ):
     failures.append("Diagnostic persistence requires sanitization and stale-session rejection")
+if (
+    "File.createTempFile(" not in repository
+    or "check(canShare(expected))" not in repository
+    or "viewModel.canShare(generation)" not in logs
+    or "getLogFile(" in logs
+):
+    failures.append("Diagnostic grants must use separate files and recheck the session")
 if service.count(".setVisibility(NotificationCompat.VISIBILITY_SECRET)") != 2:
     failures.append("Both wallet notification builders require secret lock-screen visibility")
+if (
+    service.count("StealthMode.notificationTitle(this, stealth)") != 2
+    or "StealthMode.notificationBody(this, stealth, content)" not in service
+    or "StealthMode.incomingBody(this, stealth)" not in service
+    or "if (!stealth && progress != null" not in service
+    or "manager.cancel(NOTIFICATION_ID + 1)" not in service
+):
+    failures.append("Stealth must cover startup, progress and previous activity notifications")
+
+controller = (JAVA / "network/TransportController.kt").read_text(encoding="utf-8")
+vpn = controller.split("private fun currentVpnNetwork(): Network?", 1)[-1].split(
+    "private fun refreshVpnState", 1
+)[0]
+if (
+    "if (!monitoringVpn) return null" not in vpn
+    or "NetworkCapabilities.TRANSPORT_VPN" not in vpn
+    or "connectivity.registerDefaultNetworkCallback(networkCallback)" not in controller
+):
+    failures.append("System VPN authorization requires loss monitoring and a current VPN network")
+
+keystore = (JAVA / "util/KeyStoreHelper.kt").read_text(encoding="utf-8")
+creation = keystore.split("private fun getOrCreateWalletSecretKey", 1)[-1].split(
+    "private fun generateWalletSecretKey", 1
+)[0]
+if (
+    "catch (_: StrongBoxUnavailableException)" not in creation
+    or "if (ks.containsAlias(alias)) throw GeneralSecurityException" not in creation
+    or "runCatching { ks.deleteEntry" in creation
+    or "Timber.tag(TAG).e(e)" in keystore
+):
+    failures.append(
+        "Require explicit StrongBox unavailability, verified cleanup and redacted errors"
+    )
+
 # New consumers must use profile-aware LwsConfig rather than legacy MAIN keys.
 for source in JAVA.rglob("*.kt"):
     if source.name in {"Prefs.kt", "PrivacySettings.kt"}:
@@ -98,7 +140,8 @@ if (
     or "manager.managedWalletAt(walletFile) === wallet" not in export
     or "checkOwner() it.copyTo(" not in export
     or "EncryptUtil.encryptFile(archivePassword, backupFile, staged) "
-    "checkOwner() check(staged.renameTo(" not in export
+    "checkOwner() check(staged.renameTo("
+    not in export
 ):
     failures.append("Backup export must keep its MAIN owner through publication")
 
@@ -152,6 +195,34 @@ network_settings = (JAVA / "ui/home/settings/NetworkSettings.kt").read_text(enco
 reapply = wallet_handler.split("private suspend fun reapplyCurrentLightWallet(", 1)[-1].split(
     "internal suspend fun connectRpcNode(", 1
 )[0]
+startup = wallet_handler.split("suspend fun startService()", 1)[-1].split(
+    "private suspend fun applyProxy(", 1
+)[0]
+if (
+    "manager.setDaemon(null)" not in startup
+    or "wallet.setListener(MoneroHandlerThread(" not in startup
+    or "if (!started && current())" not in startup
+    or "appliedTransport = null" not in startup
+    or "handler?.start()" in startup
+):
+    failures.append("Guard listener setup and clear stale offline signer credentials")
+consent = wallet_handler.split("internal suspend fun saveLwsSettings(", 1)[-1].split(
+    "suspend fun startService()", 1
+)[0]
+if not all(
+    marker in consent
+    for marker in (
+        "walletNetworkMutex.withLock",
+        "WalletProfileStore.tryProfileMutation",
+        "WalletManager.instance?.wallet === wallet",
+        "!walletState.backgroundSync && !walletState.backgroundSyncRunning",
+        "confirmed || !LwsConfig.requiresConsent(previous, config)",
+        "appliedTransport = null",
+        "wallet.pauseRefresh()",
+        "LwsConfig.save(prefs, config, profile)",
+    )
+):
+    failures.append("Serialize LWS consent with wallet changes and pause the previous session")
 required_lws_order = (
     "manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) !== wallet",
     "check(wallet.isLightWallet)",
@@ -222,6 +293,16 @@ if (
 ur_scanner = (JAVA / "ui/home/spend/qr/QRScanner.kt").read_text(encoding="utf-8")
 if "it.ur.type" in ur_scanner:
     failures.append("The scanner must handle a terminal UR decode failure without a payload")
+
+wallet_model = (JAVA / "model/Wallet.kt").read_text(encoding="utf-8")
+if (
+    "loaded.txCount != 1L" not in wallet_model
+    or "importMutex.tryLock()" not in ur_scanner
+    or "persistImportedData(wallet.importOutputs(" not in ur_scanner
+    or "persistImportedData(wallet.importKeyImages(" not in ur_scanner
+    or "walletState.isTransportApplied(wallet)" not in ur_scanner
+):
+    failures.append("QR imports must serialize, verify the session and persist before success")
 
 manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
 android = "{http://schemas.android.com/apk/res/android}"

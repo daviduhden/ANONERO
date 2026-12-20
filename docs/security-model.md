@@ -52,7 +52,7 @@ Repository workflows require manual dispatch and owner authorization.
 | Adversary | Can observe | ANONERO mitigation | Residual risk |
 | --- | --- | --- | --- |
 | Monero RPC node operator | Source IP (unless proxied), RPC queries, broadcast timing, transaction set | Tor/I2P/custom proxy, fail-closed transport, node-network filtering, no clearnet fallback in Tor/I2P modes | The node can lie about chain state and correlate queries; traffic analysis remains |
-| LWS operator | Public address, view key, incoming amounts/timing, connection IP unless proxied | Selected transport, TLS for non-loopback clearnet, untrusted-daemon policy, explicit consent, no automatic operator switch | The view key reveals incoming activity; the operator can lie or correlate |
+| LWS operator | Public address, view key, incoming amounts/timing, connection IP unless proxied | Selected transport, TLS for clearnet except direct loopback, untrusted-daemon policy, explicit consent, no automatic operator switch | The view key reveals incoming activity; the operator can lie or correlate |
 | VPN provider | Source IP, DNS, destinations, connection metadata | Explicit system-VPN mode, TLS for clearnet LWS, no silent fallback | VPN can log; Android cannot prove per-app inclusion or leak-free DNS |
 | Network/ISP observer | Destination IP, DNS/SNI, timing, volume where not encrypted | Tor/I2P paths, TLS, remote SOCKS resolution, no direct fallback | VPN/clearnet modes and traffic correlation remain observable |
 | Correlation adversary | Repeated destinations, timing, amounts, sync patterns, reuse | Tor by default, no intentional subaddress reuse, LWS consent, airgapped flows | Monero graph analysis, timing correlation, and off-device identity links remain |
@@ -221,7 +221,7 @@ wallet closed.
   custom-clearnet proxy); a mismatch is rejected and leaves the wallet offline. The server
   receives the public address and view key, can observe incoming transactions/amounts/timing,
   and can lie about chain state.
-- Non-loopback clearnet LWS requires TLS (`https://`); loopback may use `http://` for a
+- Clearnet LWS requires TLS except for loopback in system VPN mode with a
   local server. `.onion` and `.i2p` endpoints use `http://` and rely on their transport.
   Patch `0008-enforce-tls-for-https-daemon-address.patch` forces TLS for `https://`
   instead of wallet2's autodetection, which could otherwise retry in cleartext.
@@ -283,8 +283,8 @@ devices, or exported backups.
   domains. Do not re-enable cloud/device-transfer backup for wallet data.
 - In all builds, `AnonLogTree` accepts warnings and errors outside stealth mode.
   `DiagnosticPolicy` uses a fixed tag, rounds timestamps to the minute, and
-  substitutes a generic message for unknown text. Shared logs include the
-  Android API level and omit hardware identifiers. Session resets discard
+  substitutes a generic message for unknown text. Shared logs omit both the
+  Android API level and hardware identifiers. Session resets discard
   queued writes from earlier log generations. The app clears old diagnostics
   at startup and cancels stale incoming notifications on unlock.
 - Java crash forwarding uses a fixed exception. Native errors and operating
@@ -317,3 +317,101 @@ establish cryptographic correctness.
 See [wallet features](features.md), the [architecture overview](architecture/overview.md),
 [dependencies](architecture/dependencies.md), and [build and release](build-and-release.md)
 for implementation and distribution details.
+
+### Regression review for endpoint consent and platform failures
+
+- A pasted port, a stale settings screen or a proxy operator could redirect a
+  view-key disclosure. Compare the exact host, port and TLS selection with
+  the saved profile at confirmation. Serialize changes with wallet startup,
+  pause the previous light session before changing consent and reject
+  malformed input. SOCKS resolves loopback at the proxy, so the cleartext
+  exception applies only in system VPN mode. No new identifiers are stored.
+  An operator already given a view key retains it. Pausing cannot recall
+  in-flight traffic or prove that a proxy routes honestly.
+- Android reports default network changes to the process. A failed callback
+  registration could leave wallet2 running after VPN loss. Require monitoring
+  and a current VPN handle for direct authorization. Test callback refusal,
+  replacement, loss and per-app exclusion on device. Existing sockets and
+  the interval before Android reports a change remain exposure risks.
+- A partial Keystore alias or a provider error must not silently replace
+  a wallet wrapping key. Only explicit StrongBox unavailability permits the
+  existing platform fallback after cleanup. Keep aliases and provider errors
+  out of shareable logs. Check fresh creation, existing aliases, provider
+  failure and legacy unlock on API 29 and current devices, with and without
+  StrongBox. Hardware isolation still depends on the device.
+- Payment review must show the imported wallet2 destinations even if stale
+  navigation data exists. Exercise mixed routes, multiple outputs, unreadable
+  summaries and cancellation with disposable wallets. A hostile sender can
+  supply a misleading payment request. Review still depends on wallet2.
+- Require both flavors in manual CI and device tests for profile changes,
+  failed writes and interrupted reconnects. Existing preference names, key
+  formats and JNI linkage remain compatible. On failure withhold the release,
+  revert the affected change as a unit and keep the affected session offline.
+  Never restore consent or replace a missing alias as part of rollback.
+
+For pending payments, an old route can show another recipient with the same
+total. Bind the account and ordered request to the pending object in memory
+and reject different review rows. Only the sweep amount comes entirely from
+wallet2. Display imported change separately from the payment. Do not copy
+this comparison data to disk, logs or additional navigation arguments.
+This checks app-side consistency, not a reconstruction of native outputs.
+CI must cover same-total substitutions, sweeps, account changes, multi-send
+and failed storage after signing. Withhold signing or export on failure.
+Roll back the wrapper and review changes together without changing wallet
+files, transaction serialization or JNI signatures.
+
+A nearby observer or notification listener could correlate progress updates
+and startup text with a wallet scan. The service applies one stealth decision
+to title, body and progress, including the first foreground notification.
+Enabling stealth replaces the service notice and cancels the last activity
+notice while the service is running. Android can still expose app identity,
+icons, channels and delivery timing. No permission, channel or preference
+changes are required. Exercise cold restart, toggling during sync and incoming
+events in both flavors and all locales. If redaction fails, block distribution
+and revert the service and resource changes together.
+
+Diagnostic sharing crosses a FileProvider grant. A recipient retaining an
+old URI could read a later session's file if the same path were reused.
+Each explicit share gets a fresh cache file. Invalidate queued exports on
+clear, serialize file cleanup with writes and check the wallet and generation
+again before showing the chooser. A recipient can retain a copy once read.
+No stable identifier, new provider path or permission is needed. Check stale
+grants, failed writes, stealth, canceled sharing and profile changes on both
+flavors. On failure withhold sharing and clear cached files before rollback.
+
+Listener installation and initial history conversion can fail before login.
+Treat them as part of wallet startup, with the session offline until route
+activation. JNI owns a global listener reference. Starting an empty JVM thread
+does not protect a native callback against delayed delivery. Test replacement,
+close, canceled startup and injected conversion failures under CheckJNI.
+The callback contract and file formats remain unchanged. Preserve ownership
+and revert startup changes together if callbacks outlive close.
+
+### Review the exact release draft
+
+A repository writer or stale run could replace a tag or upload different
+bytes between review and publication. Keep the two signing identities in
+their own environments. Only the release job receives write access to
+stage a new draft. Compare the protected tag with the run SHA, the remote
+asset names and digests with the signed inventory, and the notes with the
+reviewed revision. Leave the draft private for a separate owner decision.
+Rebuilding does not preserve approval of the previously reviewed files.
+
+The draft exposes public package metadata to repository collaborators and
+links the publisher to the signing identities. It must contain no wallet
+or device data. GitHub and authorized writers remain trusted between checks.
+Preserve existing tags, package IDs, aliases and signing keys. CI must
+reject missing digests, duplicate tags and incomplete inventories, and stop
+before publication. On failure retain evidence, withhold approval and
+investigate the draft without overwriting it. Recheck after publication.
+
+### Interrupted unlock
+
+Cancellation or an Android service error during profile cleanup could leave
+an unlocked wallet behind a dismissed screen. Keep the acquired wallet
+identity until the main thread starts the service. Close only that identity
+on the I/O caller if handoff fails. A failed close retains ownership. No new
+data, key formats or identifiers are introduced. Cancel during log clearing
+and dispatch, then reopen each profile. Check clipboard, notifications and
+the absence of background spend access. If teardown fails, block promotion,
+preserve recovery files and investigate before retrying.

@@ -48,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -86,11 +87,11 @@ import io.anonero.ui.home.spend.qr.SpendQRExchangeParam
 import io.anonero.ui.theme.DangerColor
 import io.anonero.ui.theme.SuccessColor
 import io.anonero.util.Formats
+import io.anonero.util.MultiPaymentPolicy
 import io.anonero.util.WalletProfile
 import io.anonero.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.java.KoinJavaComponent.inject
@@ -105,24 +106,43 @@ enum class BroadcastState {
 }
 
 data class ReviewModel(
-    val address: String?,
     val amount: Long,
     val fee: Long,
     val total: Long,
-    val txId: String,
+    val pendingRows: List<SigningSummary.Destination>? = null,
     // Rows parsed from wallet2's confirmation sentence; imported unsigned sets only.
     val summary: SigningSummary? = null,
     // The raw sentence, shown only when it could not be parsed into rows.
     val confirmationMessage: String? = null,
 )
 
+/** Null blocks confirmation. An empty list means the raw wallet2 sentence is the entire review. */
+internal fun ReviewModel.reviewDestinations(route: ReviewTransactionRoute): List<SigningSummary.Destination>? {
+    if (pendingRows != null && (summary != null || confirmationMessage != null)) return null
+    if (confirmationMessage != null) {
+        return if (summary == null && confirmationMessage.isNotBlank()) emptyList() else null
+    }
+    if (summary != null) return summary.destinations.takeIf { summary.txCount == 1L && it.isNotEmpty() }
+
+    if (amount <= 0L || route.addresses.size != route.amounts.size) return null
+    if (route.addresses.isEmpty()) {
+        if (route.toAddress.isBlank()) return null
+        return pendingRows?.takeIf { it == listOf(SigningSummary.Destination(route.toAddress, amount)) }
+    }
+    if (route.toAddress.isNotEmpty() || route.addresses.size > MultiPaymentPolicy.MAX_RECIPIENTS) return null
+    val payments = route.addresses.zip(route.amounts)
+    if (MultiPaymentPolicy.totalOrNull(payments) != amount) return null
+    val expected = payments.map { (address, value) -> SigningSummary.Destination(address, value) }
+    return pendingRows?.takeIf { it == expected }
+}
+
 private const val TAG = "ReviewTransaction"
 
 /**
  * Review and broadcast state for a pending or imported transaction.
  *
- * For a pending transaction, amount/fee come from wallet2 and the destination list comes
- * from the navigation route. For an imported unsigned transaction, rows come from
+ * Pending payments require agreement between the request sent to wallet2, its
+ * returned amount and the navigation rows. For an imported unsigned transaction, rows come from
  * [UnsignedTransaction.confirmationMessage] parsed by [SigningSummary]; the advisory
  * scalar getters are not a review source. If the summary cannot be parsed, the raw sentence
  * is shown instead.
@@ -152,9 +172,24 @@ class ReviewTransactionViewModel : ViewModel() {
             WalletManager.instance?.wallet === wallet &&
                 WalletSession.profile == reviewOwner.profile &&
                 wallet.getAccountIndex() == reviewOwner.account &&
-                !walletState.backgroundSync,
+                !walletState.backgroundSync && !walletState.backgroundSyncRunning,
         ) { "Reviewed wallet session changed" }
         return wallet
+    }
+
+    fun isReviewedExportCurrent(): Boolean {
+        val session = owner ?: return false
+        val wallet = session.wallet
+        if (WalletManager.instance?.wallet !== wallet || WalletSession.profile != session.profile ||
+            wallet.getAccountIndex() != session.account || walletState.backgroundSync || walletState.backgroundSyncRunning
+        ) {
+            return false
+        }
+        return if (AnonConfig.viewOnly) {
+            pendingTransaction != null && pendingTransaction === wallet.getPendingTx()
+        } else {
+            unsignedTransaction != null && unsignedTransaction === wallet.getUnsginedTx()
+        }
     }
 
     fun signReviewedTransaction(destination: File): Boolean {
@@ -163,14 +198,14 @@ class ReviewTransactionViewModel : ViewModel() {
         val wallet = currentReviewWallet()
         val tx = checkNotNull(unsignedTransaction)
         check(wallet.getUnsginedTx() === tx) { "Reviewed transaction changed" }
+        check(tx.status == UnsignedTransaction.Status.Status_Ok && tx.txCount == 1L)
         return prepareSpendExport(destination) {
             if (!tx.sign(it.absolutePath)) {
                 currentReviewWallet()
                 signingNeedsMoreOutputs = tx.errorString?.contains("omit more outputs") == true
                 return@prepareSpendExport false
             }
-            currentReviewWallet().store()
-            true
+            currentReviewWallet().store() && isReviewedExportCurrent()
         }
     }
 
@@ -179,17 +214,15 @@ class ReviewTransactionViewModel : ViewModel() {
             .AtomicBoolean(false)
     private val reviewModel = MutableLiveData<ReviewModel?>(null)
     private val broadcastingTx = MutableLiveData(BroadcastState.STAGING)
-    private var _broadcastError: Exception? = null
 
-    val broadCastError get() = _broadcastError
     val getBroadcastingTxState get() = broadcastingTx
     val reviewModelLive: LiveData<ReviewModel?> get() = reviewModel
     val reviewLoadFailed: LiveData<Boolean> get() = _reviewLoadFailed
 
     private val _reviewLoadFailed = MutableLiveData(false)
 
-    var pendingTransaction: PendingTransaction? = null
-    var unsignedTransaction: UnsignedTransaction? = null
+    private var pendingTransaction: PendingTransaction? = null
+    private var unsignedTransaction: UnsignedTransaction? = null
 
     fun isUnsignedTransaction(): Boolean = unsignedTransaction != null
 
@@ -207,37 +240,35 @@ class ReviewTransactionViewModel : ViewModel() {
                     if (unsigned != null) {
                         // Use wallet2's actual signing summary. Preserve a nonempty raw
                         // sentence when parsing fails, but never attach an empty review.
+                        check(unsigned.status == UnsignedTransaction.Status.Status_Ok && unsigned.txCount == 1L)
                         val message = unsigned.confirmationMessage
                         check(message.isNotBlank())
                         val summary = SigningSummary.parse(message)
                         ReviewModel(
-                            address = summary?.destinations?.firstOrNull()?.address ?: "",
                             amount = summary?.amount ?: 0L,
                             fee = summary?.fee ?: 0L,
                             total = summary?.let { Math.addExact(it.amount, it.fee) } ?: 0L,
-                            txId = unsigned.firstTxId,
                             summary = summary,
                             confirmationMessage = if (summary == null) message else null,
                         )
                     } else {
                         checkNotNull(pending)
-                        val txId = pending.getFirstTxIdJ()
                         val amount = pending.getAmount()
                         val fee = pending.getFee()
-                        check(txId != null || amount > 0L)
+                        check(pending.status == PendingTransaction.Status.Status_Ok && fee >= 0L)
+                        val rows = checkNotNull(pending.payment?.review(session.account, amount))
                         ReviewModel(
-                            address = null,
                             amount = amount,
                             fee = fee,
                             total = Math.addExact(amount, fee),
-                            txId = txId ?: "",
+                            pendingRows = rows,
                         )
                     }
                 check(
                     WalletManager.instance?.wallet === wallet &&
                         WalletSession.profile == session.profile &&
                         wallet.getAccountIndex() == session.account &&
-                        !walletState.backgroundSync,
+                        !walletState.backgroundSync && !walletState.backgroundSyncRunning,
                 )
                 unsignedTransaction = unsigned
                 pendingTransaction = if (unsigned == null) pending else null
@@ -251,22 +282,13 @@ class ReviewTransactionViewModel : ViewModel() {
         }
     }
 
-    fun broadCast(): Job? {
-        if (AnonConfig.viewOnly) return null
-        if (broadcastingTx.value == BroadcastState.SUCCESS ||
-            broadcastingTx.value == BroadcastState.IN_PROGRESS
-        ) {
-            return null
-        }
-        // LiveData.postValue is asynchronous; an AtomicBoolean is the authoritative guard
-        // against a double tap broadcasting the same pending transaction twice.
-        if (!broadcastInProgress.compareAndSet(false, true)) {
-            return null
-        }
-        _broadcastError = null
-        broadcastingTx.postValue(BroadcastState.IN_PROGRESS)
+    fun broadcast() {
+        if (AnonConfig.viewOnly || broadcastingTx.value != BroadcastState.STAGING) return
+        // Keep the reservation through terminal states, even before LiveData delivers them.
+        if (!broadcastInProgress.compareAndSet(false, true)) return
+        broadcastingTx.value = BroadcastState.IN_PROGRESS
 
-        return viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             var submitted = false
             try {
                 val wallet = currentReviewWallet()
@@ -274,6 +296,7 @@ class ReviewTransactionViewModel : ViewModel() {
                     pendingTransaction
                         ?: throw IllegalStateException("No pending transaction to broadcast")
                 check(wallet.getPendingTx() === tx) { "Reviewed transaction changed" }
+                check(tx.status == PendingTransaction.Status.Status_Ok)
                 walletHandler.requireAppliedTransport(wallet)
                 check(wallet.send(tx)) { "Failed to send transaction" }
                 val recovered =
@@ -299,13 +322,11 @@ class ReviewTransactionViewModel : ViewModel() {
                 // STAGING is the only state that allows a deliberate retry.
                 if (!submitted) {
                     broadcastingTx.postValue(BroadcastState.STAGING)
+                    broadcastInProgress.set(false)
                 }
                 throw cancelled
-            } catch (ex: Exception) {
-                _broadcastError = ex
-                broadcastingTx.postValue(BroadcastState.ERROR)
-            } finally {
-                broadcastInProgress.set(false)
+            } catch (_: Exception) {
+                if (!submitted) broadcastingTx.postValue(BroadcastState.ERROR)
             }
         }
     }
@@ -327,6 +348,15 @@ fun ReviewTransactionScreen(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val broadcastState by viewModel.getBroadcastingTxState.observeAsState(BroadcastState.STAGING)
+    LaunchedEffect(broadcastState) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            when (broadcastState) {
+                BroadcastState.SUCCESS -> view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                BroadcastState.ERROR -> view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+                else -> Unit
+            }
+        }
+    }
     var signing by remember { mutableStateOf(false) }
 
     val titleStyle =
@@ -343,10 +373,12 @@ fun ReviewTransactionScreen(
     // After a broadcast, back must leave the flow: popping to Send showed the filled-in
     // form again, one tap from sending the same payment twice. Mid-broadcast it waits.
     val leave = {
-        when (broadcastState) {
-            BroadcastState.SUCCESS -> onFinished()
-            BroadcastState.IN_PROGRESS -> Unit
-            else -> onBackPressed()
+        if (!signing) {
+            when (viewModel.getBroadcastingTxState.value) {
+                BroadcastState.SUCCESS -> onFinished()
+                BroadcastState.IN_PROGRESS -> Unit
+                else -> onBackPressed()
+            }
         }
     }
     BackHandler { leave() }
@@ -354,6 +386,7 @@ fun ReviewTransactionScreen(
     if (qrScannerParam != null) {
         QRExchangeScreen(
             params = qrScannerParam!!,
+            reviewedExportCurrent = viewModel::isReviewedExportCurrent,
             onBackPressed = {
                 qrScannerParam = null
             },
@@ -385,13 +418,13 @@ fun ReviewTransactionScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text("")
+                    Text(stringResource(R.string.review_payment))
                 },
                 navigationIcon = {
                     IconButton(
                         onClick = { leave() },
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 actions = {
@@ -405,14 +438,17 @@ fun ReviewTransactionScreen(
                     .padding(it)
                     .padding(bottom = 0.dp),
         ) {
-            if (reviewLoadFailed) {
+            val review = reviewModel
+            val destinations = remember(review, reviewParams) { review?.reviewDestinations(reviewParams) }
+            if (review == null && !reviewLoadFailed) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            } else if (reviewLoadFailed || review == null || destinations == null) {
                 Text(
                     text = stringResource(R.string.wallet_operation_failed),
                     color = DangerColor,
                     modifier = Modifier.align(Alignment.Center),
                 )
-            }
-            if (reviewModel != null) {
+            } else {
                 AnimatedVisibility(
                     visible = broadcastState == BroadcastState.ERROR,
                     enter = fadeIn(),
@@ -445,7 +481,7 @@ fun ReviewTransactionScreen(
                     ) {
                         Icon(
                             Icons.Default.Check,
-                            contentDescription = null,
+                            contentDescription = null, // The adjacent success text conveys the result.
                             tint = SuccessColor,
                             modifier = Modifier.size(44.dp),
                         )
@@ -488,245 +524,221 @@ fun ReviewTransactionScreen(
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.SpaceBetween,
+                    LazyColumn(
                         modifier =
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 8.dp),
                     ) {
-                        LazyColumn {
-                            val summary = reviewModel!!.summary
-                            val rawSummary = reviewModel!!.confirmationMessage
-                            if (rawSummary != null) {
-                                // wallet2's sentence could not be parsed into rows; show it as-is and
-                                // nothing else -- the advisory getters are never a fallback
+                        val rawSummary = review.confirmationMessage
+                        if (rawSummary != null) {
+                            // wallet2's sentence could not be parsed into rows; show it as-is and
+                            // nothing else -- the advisory getters are never a fallback
+                            item {
+                                ListItem(
+                                    content = { Text(stringResource(R.string.what_will_be_signed), style = titleStyle) },
+                                    supportingContent = { Text(rawSummary, style = subTitleStyle) },
+                                )
+                            }
+                        } else {
+                            destinations.forEachIndexed { index, destination ->
                                 item {
                                     ListItem(
-                                        content = { Text(stringResource(R.string.what_will_be_signed), style = titleStyle) },
-                                        supportingContent = { Text(rawSummary, style = subTitleStyle) },
+                                        content = {
+                                            Text(
+                                                if (destinations.size == 1) {
+                                                    stringResource(R.string.address)
+                                                } else {
+                                                    stringResource(
+                                                        R.string.address_index_of_count,
+                                                        index + 1,
+                                                        destinations.size,
+                                                    )
+                                                },
+                                                style = titleStyle,
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                if (destinations.size == 1) {
+                                                    destination.address
+                                                } else {
+                                                    "${destination.address}\n${Formats.getExactDisplayAmount(destination.amount)}"
+                                                },
+                                                style = subTitleStyle,
+                                            )
+                                        },
                                     )
                                 }
-                            } else {
-                                val destinations = summary?.destinations
-                                if (reviewParams.addresses.isNotEmpty()) {
-                                    // Multi-destination send: the reviewed values are the
-                                    // validated destinations and exact atomic amounts, not
-                                    // a re-derived float representation.
-                                    reviewParams.addresses.forEachIndexed { index, address ->
-                                        item {
-                                            ListItem(
-                                                content = {
-                                                    Text(
-                                                        stringResource(
-                                                            R.string.address_index_of_count,
-                                                            index + 1,
-                                                            reviewParams.addresses.size,
-                                                        ),
-                                                        style = titleStyle,
-                                                    )
-                                                },
-                                                supportingContent = {
-                                                    Column {
-                                                        Text(address, style = subTitleStyle)
-                                                        Text(
-                                                            Formats.getExactDisplayAmount(
-                                                                reviewParams.amounts.getOrElse(index) { 0L },
-                                                            ),
-                                                            style = subTitleStyle,
-                                                        )
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    }
-                                } else if (destinations != null) {
-                                    // every output wallet2 will sign, from its own summary
-                                    destinations.forEachIndexed { index, destination ->
-                                        item {
-                                            ListItem(
-                                                content = {
-                                                    Text(
-                                                        if (destinations.size == 1) {
-                                                            stringResource(R.string.address)
-                                                        } else {
-                                                            "${stringResource(R.string.address)} ${index + 1} of ${destinations.size}"
-                                                        },
-                                                        style = titleStyle,
-                                                    )
-                                                },
-                                                supportingContent = {
-                                                    Text(
-                                                        if (destinations.size == 1) {
-                                                            destination.address
-                                                        } else {
-                                                            "${destination.address}\n${Formats.getExactDisplayAmount(destination.amount)}"
-                                                        },
-                                                        style = subTitleStyle,
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                } else {
+                            }
+                            review.summary?.let { summary ->
+                                item {
+                                    Text(
+                                        stringResource(R.string.review_set_details, summary.txCount, summary.minRingSize),
+                                        modifier = Modifier.padding(16.dp),
+                                    )
+                                }
+                                summary.change?.let { change ->
                                     item {
                                         ListItem(
-                                            content = { Text(stringResource(R.string.address), style = titleStyle) },
+                                            content = { Text(stringResource(R.string.review_change), style = titleStyle) },
                                             supportingContent = {
                                                 Text(
-                                                    reviewModel!!.address ?: reviewParams.toAddress,
+                                                    "${change.address}\n${Formats.getExactDisplayAmount(change.amount)}",
                                                     style = subTitleStyle,
                                                 )
                                             },
                                         )
                                     }
                                 }
-                                item {
-                                    ListItem(
-                                        content = { Text(stringResource(R.string.amount), style = titleStyle) },
-                                        supportingContent = {
-                                            Text(
-                                                Formats.getExactDisplayAmount(
-                                                    reviewModel!!.amount,
-                                                ),
-                                                style = subTitleStyle,
-                                            )
-                                        },
-                                    )
-                                }
-                                item {
-                                    ListItem(
-                                        content = { Text(stringResource(R.string.fee), style = titleStyle) },
-                                        supportingContent = {
-                                            Text(
-                                                Formats.getExactDisplayAmount(
-                                                    reviewModel!!.fee,
-                                                ),
-                                                style = subTitleStyle,
-                                            )
-                                        },
-                                    )
-                                }
-                                item {
-                                    ListItem(
-                                        content = { Text(stringResource(R.string.total), style = titleStyle) },
-                                        supportingContent = {
-                                            Text(
-                                                Formats.getExactDisplayAmount(
-                                                    reviewModel!!.total,
-                                                ),
-                                                textAlign = TextAlign.Center,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                modifier =
-                                                    Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(
-                                                            vertical = 24.dp,
-                                                        ),
-                                            )
-                                        },
-                                    )
-                                }
+                            }
+                            item {
+                                ListItem(
+                                    content = { Text(stringResource(R.string.amount), style = titleStyle) },
+                                    supportingContent = {
+                                        Text(
+                                            Formats.getExactDisplayAmount(
+                                                review.amount,
+                                            ),
+                                            style = subTitleStyle,
+                                        )
+                                    },
+                                )
+                            }
+                            item {
+                                ListItem(
+                                    content = { Text(stringResource(R.string.fee), style = titleStyle) },
+                                    supportingContent = {
+                                        Text(
+                                            Formats.getExactDisplayAmount(
+                                                review.fee,
+                                            ),
+                                            style = subTitleStyle,
+                                        )
+                                    },
+                                )
+                            }
+                            item {
+                                ListItem(
+                                    content = { Text(stringResource(R.string.total), style = titleStyle) },
+                                    supportingContent = {
+                                        Text(
+                                            Formats.getExactDisplayAmount(
+                                                review.total,
+                                            ),
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        vertical = 24.dp,
+                                                    ),
+                                        )
+                                    },
+                                )
                             }
                         }
                         if (AnonConfig.viewOnly) {
-                            Text(stringResource(R.string.signed_broadcast_unavailable))
+                            item { Text(stringResource(R.string.signed_broadcast_unavailable)) }
                         }
-                        AnonOutlineButton(
-                            enabled = reviewModel != null && !signing,
-                            onClick = {
-                                if (reviewModel == null) return@AnonOutlineButton
-                                if (viewModel.isUnsignedTransaction()) {
-                                    if (signing) return@AnonOutlineButton
-                                    signing = true
-                                    scope
-                                        .launch {
-                                            val signedTransaction =
-                                                File(
-                                                    context.cacheDir,
-                                                    AnonConfig.EXPORT_SIGNED_TX_FILE,
-                                                )
-                                            // sign the object that was reviewed, not a re-read of the
-                                            // file; ring signatures are CPU-heavy, so off the main thread
-                                            val signed =
-                                                try {
-                                                    withContext(Dispatchers.Default) {
-                                                        viewModel.signReviewedTransaction(signedTransaction)
-                                                    }
-                                                } catch (cancelled: CancellationException) {
-                                                    throw cancelled
-                                                } catch (_: Exception) {
-                                                    false
-                                                } finally {
-                                                    // always release the button, or a failed sign leaves
-                                                    // it disabled with no way to retry
-                                                    signing = false
-                                                }
-                                            if (signed) {
-                                                qrScannerParam =
-                                                    SpendQRExchangeParam(
-                                                        exportType = ExportType.SIGNED_TX,
-                                                        title = resources.getString(R.string.signed_tx),
-                                                        ctaText = resources.getString(R.string.finish),
+                        // Place confirmation after the full review, including the NERO warning.
+                        item {
+                            AnonOutlineButton(
+                                enabled = !signing && broadcastState == BroadcastState.STAGING,
+                                onClick = {
+                                    if (reviewModel !== review || broadcastState != BroadcastState.STAGING) {
+                                        return@AnonOutlineButton
+                                    }
+                                    if (viewModel.isUnsignedTransaction()) {
+                                        if (signing) return@AnonOutlineButton
+                                        signing = true
+                                        scope
+                                            .launch {
+                                                val signedTransaction =
+                                                    File(
+                                                        context.cacheDir,
+                                                        AnonConfig.EXPORT_SIGNED_TX_FILE,
                                                     )
-                                            } else {
-                                                Timber.tag(TAG).e("Signing failed")
-                                                val hint =
-                                                    if (viewModel.signingNeedsMoreOutputs) {
-                                                        "\n" + resources.getString(R.string.signing_hint_omit_outputs)
-                                                    } else {
-                                                        ""
+                                                // sign the object that was reviewed, not a re-read of the
+                                                // file; ring signatures are CPU-heavy, so off the main thread
+                                                val signed =
+                                                    try {
+                                                        withContext(Dispatchers.Default) {
+                                                            viewModel.signReviewedTransaction(signedTransaction)
+                                                        }
+                                                    } catch (cancelled: CancellationException) {
+                                                        throw cancelled
+                                                    } catch (_: Exception) {
+                                                        false
+                                                    } finally {
+                                                        // always release the button, or a failed sign leaves
+                                                        // it disabled with no way to retry
+                                                        signing = false
                                                     }
+                                                if (signed && viewModel.isReviewedExportCurrent()) {
+                                                    qrScannerParam =
+                                                        SpendQRExchangeParam(
+                                                            exportType = ExportType.SIGNED_TX,
+                                                            title = resources.getString(R.string.signed_tx),
+                                                            ctaText = resources.getString(R.string.finish),
+                                                        )
+                                                } else {
+                                                    Timber.tag(TAG).e("Signing failed")
+                                                    val hint =
+                                                        if (viewModel.signingNeedsMoreOutputs) {
+                                                            "\n" + resources.getString(R.string.signing_hint_omit_outputs)
+                                                        } else {
+                                                            ""
+                                                        }
+                                                    android.widget.Toast
+                                                        .makeText(
+                                                            context,
+                                                            resources.getString(R.string.signing_failed) + hint,
+                                                            android.widget.Toast.LENGTH_LONG,
+                                                        ).show()
+                                                }
+                                            }.invokeOnCompletion { error ->
+                                                if (error != null) {
+                                                    Timber
+                                                        .tag(TAG)
+                                                        .w("Unsigned transaction signing failed")
+                                                }
+                                            }
+                                    } else {
+                                        if (AnonConfig.viewOnly) {
+                                            if (!viewModel.isReviewedExportCurrent()) {
                                                 android.widget.Toast
                                                     .makeText(
                                                         context,
-                                                        resources.getString(R.string.signing_failed) + hint,
+                                                        R.string.wallet_operation_failed,
                                                         android.widget.Toast.LENGTH_LONG,
                                                     ).show()
+                                                return@AnonOutlineButton
                                             }
-                                        }.invokeOnCompletion { error ->
-                                            if (error != null) {
-                                                Timber
-                                                    .tag(TAG)
-                                                    .w("Unsigned transaction signing failed")
-                                            }
-                                        }
-                                } else {
-                                    if (AnonConfig.viewOnly) {
-                                        qrScannerParam =
-                                            SpendQRExchangeParam(
-                                                exportType = ExportType.UN_SIGNED_TX,
-                                                title = resources.getString(R.string.unsigned_tx),
-                                                ctaText = resources.getString(R.string.close),
-                                            )
-                                    } else {
-                                        viewModel.broadCast()?.invokeOnCompletion { error ->
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                                if (error == null) {
-                                                    view.performHapticFeedback(
-                                                        HapticFeedbackConstants.CONFIRM,
-                                                    )
-                                                } else {
-                                                    view.performHapticFeedback(
-                                                        HapticFeedbackConstants.REJECT,
-                                                    )
-                                                }
-                                            }
+                                            qrScannerParam =
+                                                SpendQRExchangeParam(
+                                                    exportType = ExportType.UN_SIGNED_TX,
+                                                    title = resources.getString(R.string.unsigned_tx),
+                                                    ctaText = resources.getString(R.string.close),
+                                                )
+                                        } else {
+                                            viewModel.broadcast()
                                         }
                                     }
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(),
+                            ) {
+                                if (signing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(ctaText)
                                 }
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(),
-                        ) {
-                            if (signing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Text(ctaText)
                             }
                         }
                     }

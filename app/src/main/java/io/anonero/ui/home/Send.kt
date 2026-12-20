@@ -499,7 +499,11 @@ fun SendScreen(
 
     val context = LocalContext.current
 
-    if (showCoinSelection) {
+    val locked by walletState.backgroundSyncFlow.asLiveData().observeAsState(walletState.backgroundSync)
+    LaunchedEffect(locked) {
+        if (locked) showCoinSelection = false
+    }
+    if (showCoinSelection && !locked) {
         ModalBottomSheet(
             scrimColor = MaterialTheme.colorScheme.background,
             contentColor = Color.Transparent,
@@ -551,7 +555,7 @@ fun SendScreen(
                     IconButton(
                         onClick = onBackPress,
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
                 actions = {
@@ -710,7 +714,7 @@ fun SendScreen(
                             qrScannerParam = null
                         },
                     ) {
-                        Icon(AnonIcons.Scan, contentDescription = "")
+                        Icon(AnonIcons.Scan, contentDescription = stringResource(R.string.scan))
                     }
 
                     txComposeError?.let { sendError ->
@@ -801,6 +805,10 @@ fun SendScreen(
                     }
 
                     null -> {
+                        val message = it.exceptionOrNull()?.message ?: resources.getString(R.string.invalid_qr_code)
+                        android.widget.Toast
+                            .makeText(context, message, android.widget.Toast.LENGTH_LONG)
+                            .show()
                     }
                 }
                 showScanner = false

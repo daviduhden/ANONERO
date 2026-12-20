@@ -65,9 +65,10 @@ overwriting them.
 - Pay-to-many reduces the number of transactions but links its outputs in one set. Coin
   control can reduce unintended input linkage only when used correctly; a poor manual
   selection can worsen linkability. Neither is an anonymity guarantee.
-- **Review** displays amount, fee, total, txid (when available), and destination rows. For
-  imported unsigned transactions, rows come from wallet2's `confirmationMessage`; if it
-  cannot be parsed, the raw sentence is shown. The advisory destination/amount getters are
+- **Review** compares pending recipients, account and amounts with the construction
+  request and wallet2 total. It displays the fee and total separately. For
+  imported unsigned transactions, rows come from wallet2's `confirmationMessage`; parsed summaries
+  also show change, transaction count and minimum ring size. If parsing fails, the raw sentence is shown. The advisory destination/amount getters are
   not used as a review source.
 - **Broadcast** commits a pending transaction in ANON. The UI does not
   return to the filled send form after a successful broadcast. A later refresh
@@ -144,8 +145,8 @@ anonymity, and a weak archive password weakens protection of the file.
   is marked trusted after initialization for full-node data.
 - **Light Wallet Server (LWS)** is optional. Host, port, and TLS scheme are stored separately; the
   destination must match the selected transport network (`.onion` on Tor, `.i2p` on I2P,
-  clearnet on system VPN or an explicit custom-clearnet proxy). Non-loopback clearnet LWS
-  requires TLS. The server receives the public address and view key and is kept untrusted
+  clearnet on system VPN or an explicit custom-clearnet proxy). Clearnet LWS requires TLS
+  except for loopback in system VPN mode. The server receives the public address and view key and is kept untrusted
   before and after login. Enabling LWS or changing the server requires consent
   for that profile. A decoy starts with LWS disabled. Toggling
   LWS or changing its endpoint takes effect on restart. A transport change
@@ -201,11 +202,21 @@ your PIN, manage accounts and connections, and view diagnostics. Open
 
 Both notification types request hidden lock-screen content. Stealth mode
 also redacts the notification text and suppresses new log entries. Shared
-diagnostics contain fixed warning or error messages, timestamps rounded to
-the minute, and the Android API level. Even a coarse timestamp can reveal
+diagnostics contain fixed warning or error messages and timestamps rounded
+to the minute. Even a coarse timestamp can reveal
 when you used the app.
 
 See the [security model](security-model.md) for what each protection covers
 and the [network guide](architecture/network-transport.md) for provider
 requirements, including numeric or loopback proxy addresses. A proxy or VPN
 setting alone cannot establish how a particular device routes traffic.
+
+### QR import limits
+
+Only a single transaction is accepted in an unsigned import. Multiple
+recipients within one payment are distinct from a set of transactions.
+Output and key-image imports require a successful store before reporting
+success. A failed store may leave an in-memory change. Reconcile wallet
+state before retrying. Key-image import needs an active transport and a
+trusted full daemon under the pinned wallet API. The operator may observe
+spent-status queries. Do not rely on node ranking as a trust decision.
