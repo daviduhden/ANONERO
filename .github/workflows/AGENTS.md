@@ -84,7 +84,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - On this release branch, dispatch only from `2.0.0-beta` with
-  `v2.0.0-beta.1`. The usual main-only environment policies will block this
+  `v2.0.0-beta.2`. The usual main-only environment policies will block this
   run. Obtain explicit owner permission before temporarily adding that exact
   branch to each environment. Keep required reviews and the existing main
   policies. Remove only the new policies when the run ends.

@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag v2.0.0-beta.1
+        description: Existing release tag v2.0.0-beta.2
         required: true
         type: string
       publish:
@@ -64,7 +64,7 @@ jobs:
     # every other job needs it, so a non-owner dispatch has no runnable jobs.
     if: >-
       github.ref == 'refs/heads/2.0.0-beta' &&
-      inputs.tag == 'v2.0.0-beta.1' &&
+      inputs.tag == 'v2.0.0-beta.2' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
@@ -819,8 +819,8 @@ jobs:
             echo "::error::Tag '$TAG' is not a valid release tag"
             exit 1
           fi
-          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.0.0-beta.1" || "$VERSION_CODE" != 5 ]]; then
-            echo "::error::Expected v2.0.0-beta.1, the complete matching versionName and versionCode 5"
+          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.0.0-beta.2" || "$VERSION_CODE" != 6 ]]; then
+            echo "::error::Expected v2.0.0-beta.2, the complete matching versionName and versionCode 6"
             exit 1
           fi
           git show-ref --verify --quiet "refs/tags/${TAG}" || {
@@ -1511,7 +1511,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" == v2.0.0-beta.1 && "$IS_PRERELEASE" == true ]]
+          [[ "$TAG" == v2.0.0-beta.2 && "$IS_PRERELEASE" == true ]]
           notes=.github/release-notes.md
           test -s "$notes"
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -1519,13 +1519,13 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" --verify-tag --draft --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "ANONERO 2.0.0-beta.1" --notes-file "$notes" \
+            --target "$GITHUB_SHA" --title "ANONERO 2.0.0-beta.2" --notes-file "$notes" \
             dist/*.apk dist/SHA256SUMS
           release_id="$(gh release view "$TAG" --json databaseId --jq '.databaseId')"
           [[ "$release_id" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/draft.json"
-          jq -e '.draft and .prerelease and .tag_name == "v2.0.0-beta.1" and
-            .name == "ANONERO 2.0.0-beta.1" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
+          jq -e '.draft and .prerelease and .tag_name == "v2.0.0-beta.2" and
+            .name == "ANONERO 2.0.0-beta.2" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
           ( cd dist && sha256sum -- *.apk SHA256SUMS ) | sort > "$RUNNER_TEMP/local-sums"
           jq -r '.assets[] | select(.state == "uploaded") |
             [(.digest | sub("^sha256:"; "")), .name] | join("  ")' "$RUNNER_TEMP/draft.json" |
