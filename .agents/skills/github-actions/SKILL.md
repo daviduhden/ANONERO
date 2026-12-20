@@ -139,7 +139,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 2. Create a `v<versionName>` tag that points at the release commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta` commit. Leave `publish=false`
+4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta.1` commit. Leave `publish=false`
    for verification and set `publish=true` only when authorizing a release.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
