@@ -17,7 +17,6 @@
 -->
 
 <resources>
-    <string name="app_name">anonnero</string>
     <string name="polyseed_mnemonic">МНЕМОНИЧЕСКАЯ ФРАЗА POLYSEED</string>
     <string name="next">ДАЛЕЕ</string>
     <string name="passphrase_encryption">ШИФРОВАНИЕ ПАРОЛЬНОЙ ФРАЗОЙ</string>
@@ -52,7 +51,7 @@
     <string name="coins">Монеты</string>
     <string name="output_number">ВЫХОД %1$d</string>
     <string name="battery_optimization_title">Оптимизация батареи</string>
-    <string name="battery_optimization_message">Чтобы ANONERO корректно работала в фоне, рекомендуется отключить оптимизацию батареи.\nВы можете изменить этот параметр в любой момент в настройках Android.\n\nПродолжить?</string>
+    <string name="battery_optimization_message">Чтобы %1$s корректно работала в фоне, рекомендуется отключить оптимизацию батареи.\nВы можете изменить этот параметр в любой момент в настройках Android.\n\nПродолжить?</string>
     <string name="enable">Включить</string>
     <string name="cancel">Отмена</string>
     <string name="enter_current_pin">ВВЕДИТЕ ТЕКУЩИЙ PIN</string>
@@ -213,8 +212,8 @@
     <string name="lws_host">Хост LWS</string>
     <string name="lws_port">Порт</string>
     <string name="lws_privacy_warning">Сервер может связать ваш адрес с суммами поступлений и примерным временем каждого платежа. В зависимости от транспорта оператор может видеть ваш IP-адрес. По возможности используйте собственный сервер.</string>
-    <string name="lws_restart_warning">Для применения LWS требуется перезапуск приложения. Обычные настройки узла игнорируются, пока LWS включён. Режим лёгкого кошелька может поддерживать не все серверы (особенно кошельки с большим числом субадресов) и является экспериментальным в ANONERO.</string>
-    <string name="lws_saved_restart">Сохранено. Перезапустите ANONERO, чтобы использовать эту конфигурацию.</string>
+    <string name="lws_restart_warning">Для применения LWS требуется перезапуск приложения. Обычные настройки узла игнорируются, пока LWS включён. Режим лёгкого кошелька может поддерживать не все серверы (особенно кошельки с большим числом субадресов) и является экспериментальным в %1$s.</string>
+    <string name="lws_saved_restart">Сохранено. Перезапустите %1$s, чтобы использовать эту конфигурацию.</string>
     <string name="lws_error_host_empty">Хост не может быть пустым</string>
     <string name="lws_error_host_too_long">Хост слишком длинный</string>
     <string name="lws_error_host_format">Укажите только имя хоста, без схемы, пути и порта</string>
@@ -275,7 +274,7 @@
 
     <string name="allow">Разрешить</string>
     <string name="open_app_settings">Открыть настройки приложения</string>
-    <string name="app_logo">Логотип ANONERO</string>
+    <string name="app_logo">Логотип %1$s</string>
     <string name="camera_permission_message">Разрешите доступ к камере для сканирования QR-кода</string>
     <string name="camera_permission_required">Для сканирования QR-кодов требуется разрешение на камеру. Включите его в настройках приложения.</string>
     <string name="label_cannot_be_empty">Метка не может быть пустой</string>
@@ -384,7 +383,7 @@
     <string name="network_nodes">Узлы</string>
     <string name="network_no_nodes">Нет сохранённых узлов для этой сети</string>
     <string name="network_manage_nodes">Управление узлами</string>
-    <string name="network_warning_vpn">Системный VPN не активен. ANONERO не перейдёт на прямое подключение.</string>
+    <string name="network_warning_vpn">Системный VPN не активен. %1$s не перейдёт на прямое подключение.</string>
     <string name="network_warning_i2p">I2P скрывает сеть назначения, но не время и не факт синхронизации кошелька. В этом режиме используйте только узлы .i2p.</string>
     <string name="network_warning_custom">Обычный SOCKS5-прокси не обеспечивает анонимность Tor или I2P. Выбирайте только сеть, доступную через этот прокси.</string>
     <string name="network_error_config">Неверная конфигурация прокси или сети узла</string>
@@ -400,7 +399,7 @@
     <string name="network_rpc_status">RPC: %1$s</string>
     <string name="network_rpc_connected">Подключено</string>
     <string name="network_i2p_java">I2P Java (официальное приложение Android)</string>
-    <string name="network_i2p_java_instructions">Установите I2P для Android, откройте I2PTunnel, создайте клиентский SOCKS-туннель на 127.0.0.1 и укажите этот порт здесь. ANONERO не запускает и не настраивает приложение I2P.</string>
+    <string name="network_i2p_java_instructions">Установите I2P для Android, откройте I2PTunnel, создайте клиентский SOCKS-туннель на 127.0.0.1 и укажите этот порт здесь. %1$s не запускает и не настраивает приложение I2P.</string>
     <string name="network_i2p_java_missing">Официальное приложение I2P для Android не установлено.</string>
     <string name="network_i2p_java_open">Открыть официальные загрузки I2P</string>
     <string name="network_error_i2p_app">Официальное приложение I2P для Android не установлено</string>

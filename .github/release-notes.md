@@ -7,6 +7,7 @@ separate password for version 4 encrypted backups.
 
 ## Changes since 2.0.0-beta.2
 
+- The launcher and wallet header now show ANON or NERO in all supported languages. Stealth mode keeps a neutral wallet header.
 - Wallet opening checks the native status and wallet type before enabling
   background synchronization. Interrupted unlocks and failed cleanup have
   additional ownership checks.

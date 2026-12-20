@@ -105,7 +105,7 @@ fun SetupPassphrase(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
                     painter = painterResource(R.drawable.ic_anon),
-                    contentDescription = stringResource(R.string.app_logo),
+                    contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
                     modifier =
                         Modifier
                             .size(120.dp),

@@ -53,3 +53,25 @@ class CatalogDiscoveryTest(unittest.TestCase):
             self.assertRaisesRegex(SystemExit, "missing resource file"),
         ):
             I18N.parse_catalog(I18N.string_catalogs(Path(directory)))
+
+    def test_product_labels_reject_locale_overrides_and_swapped_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory)
+            for flavor in ("anon", "nero"):
+                path = src / "dev/uhden" / flavor / "res/values/strings.xml"
+                path.parent.mkdir(parents=True)
+                path.write_text(
+                    f'<resources><string name="app_name" translatable="false">{flavor.upper()}</string></resources>',
+                    encoding="utf-8",
+                )
+            self.assertEqual(I18N.check_product_labels(src), [])
+            override = src / "main/res/values-es-rES/labels.xml"
+            override.parent.mkdir(parents=True)
+            override.write_text(
+                '<resources><string name="app_name">Other</string></resources>', encoding="utf-8"
+            )
+            self.assertEqual(len(I18N.check_product_labels(src)), 1)
+            path.write_text(
+                path.read_text(encoding="utf-8").replace("NERO", "ANON"), encoding="utf-8"
+            )
+            self.assertEqual(len(I18N.check_product_labels(src)), 2)

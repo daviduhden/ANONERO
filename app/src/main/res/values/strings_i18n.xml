@@ -84,8 +84,8 @@
     <string name="lws_host">LWS host</string>
     <string name="lws_port">Port</string>
     <string name="lws_privacy_warning">The server can link your address to incoming amounts and approximate payment times. Your transport may expose your IP address to the operator. Use a server you control when possible.</string>
-    <string name="lws_restart_warning">Applying LWS requires an app restart. Normal node settings are ignored while LWS is enabled. Light-wallet mode may not support every server (notably subaddress-heavy wallets) and is experimental in ANONERO.</string>
-    <string name="lws_saved_restart">Saved. Restart ANONERO to use this configuration.</string>
+    <string name="lws_restart_warning">Applying LWS requires an app restart. Normal node settings are ignored while LWS is enabled. Light-wallet mode may not support every server (notably subaddress-heavy wallets) and is experimental in %1$s.</string>
+    <string name="lws_saved_restart">Saved. Restart %1$s to use this configuration.</string>
     <string name="lws_error_host_empty">Host cannot be empty</string>
     <string name="lws_error_host_too_long">Host is too long</string>
     <string name="lws_error_host_format">Enter only the host name, without scheme, path or port</string>
@@ -146,7 +146,7 @@
 
     <string name="allow">Allow</string>
     <string name="open_app_settings">Open App Settings</string>
-    <string name="app_logo">ANONERO logo</string>
+    <string name="app_logo">%1$s logo</string>
     <string name="camera_permission_message">Allow camera access to scan QR code</string>
     <string name="camera_permission_required">Camera permission is required to scan QR codes. Please enable it in app settings.</string>
     <string name="label_cannot_be_empty">Label cannot be empty</string>
@@ -251,7 +251,7 @@
     <string name="network_nodes">Nodes</string>
     <string name="network_no_nodes">No saved nodes for this network</string>
     <string name="network_manage_nodes">Manage nodes</string>
-    <string name="network_warning_vpn">The system VPN is not active. ANONERO will not fall back to a direct connection.</string>
+    <string name="network_warning_vpn">The system VPN is not active. %1$s will not fall back to a direct connection.</string>
     <string name="network_warning_i2p">I2P hides the destination network, not timing or the fact that a wallet is syncing. Use only .i2p nodes in this mode.</string>
     <string name="network_warning_custom">A generic SOCKS5 proxy does not provide Tor or I2P anonymity. Only select a network the proxy can actually reach.</string>
     <string name="network_error_config">The proxy or node network configuration is invalid</string>
@@ -267,7 +267,7 @@
     <string name="network_rpc_status">RPC: %1$s</string>
     <string name="network_rpc_connected">Connected</string>
     <string name="network_i2p_java">I2P Java (official Android app)</string>
-    <string name="network_i2p_java_instructions">Install I2P for Android, open I2PTunnel, create a SOCKS client tunnel listening on 127.0.0.1, and enter that port here. ANONERO does not start or configure the I2P app.</string>
+    <string name="network_i2p_java_instructions">Install I2P for Android, open I2PTunnel, create a SOCKS client tunnel listening on 127.0.0.1, and enter that port here. %1$s does not start or configure the I2P app.</string>
     <string name="network_i2p_java_missing">The official I2P for Android app is not installed.</string>
     <string name="network_i2p_java_open">Open official I2P downloads</string>
     <string name="network_error_i2p_app">The official I2P for Android app is not installed</string>

@@ -17,7 +17,6 @@
 -->
 
 <resources>
-    <string name="app_name">anonnero</string>
     <string name="polyseed_mnemonic">POLYSEED 助记词</string>
     <string name="next">下一步</string>
     <string name="passphrase_encryption">口令加密</string>
@@ -52,7 +51,7 @@
     <string name="coins">代币</string>
     <string name="output_number">输出 %1$d</string>
     <string name="battery_optimization_title">电池优化</string>
-    <string name="battery_optimization_message">为确保 ANONERO 在后台正常运行，建议关闭电池优化。\n您可以随时在 Android 应用设置中更改此设置。\n\n是否继续？</string>
+    <string name="battery_optimization_message">为确保 %1$s 在后台正常运行，建议关闭电池优化。\n您可以随时在 Android 应用设置中更改此设置。\n\n是否继续？</string>
     <string name="enable">启用</string>
     <string name="cancel">取消</string>
     <string name="enter_current_pin">输入当前 PIN</string>
@@ -213,8 +212,8 @@
     <string name="lws_host">LWS 主机</string>
     <string name="lws_port">端口</string>
     <string name="lws_privacy_warning">服务器可将您的地址与收款金额及每笔付款的大致时间关联起来。根据所选传输方式，运营者可能会看到您的 IP 地址。请尽量使用自己的服务器。</string>
-    <string name="lws_restart_warning">应用 LWS 需要重启应用。启用 LWS 时会忽略普通节点设置。轻钱包模式可能不支持所有服务器（尤其是子地址较多的钱包），并且在 ANONERO 中属于实验性功能。</string>
-    <string name="lws_saved_restart">已保存。请重启 ANONERO 以使用此配置。</string>
+    <string name="lws_restart_warning">应用 LWS 需要重启应用。启用 LWS 时会忽略普通节点设置。轻钱包模式可能不支持所有服务器（尤其是子地址较多的钱包），并且在 %1$s 中属于实验性功能。</string>
+    <string name="lws_saved_restart">已保存。请重启 %1$s 以使用此配置。</string>
     <string name="lws_error_host_empty">主机不能为空</string>
     <string name="lws_error_host_too_long">主机名过长</string>
     <string name="lws_error_host_format">仅输入主机名，不要包含协议、路径或端口</string>
@@ -275,7 +274,7 @@
 
     <string name="allow">允许</string>
     <string name="open_app_settings">打开应用设置</string>
-    <string name="app_logo">ANONERO 标志</string>
+    <string name="app_logo">%1$s 标志</string>
     <string name="camera_permission_message">允许访问相机以扫描二维码</string>
     <string name="camera_permission_required">扫描二维码需要相机权限。请在应用设置中启用。</string>
     <string name="label_cannot_be_empty">标签不能为空</string>
@@ -378,7 +377,7 @@
     <string name="network_nodes">节点</string>
     <string name="network_no_nodes">此网络没有已保存的节点</string>
     <string name="network_manage_nodes">管理节点</string>
-    <string name="network_warning_vpn">系统 VPN 未激活。ANONERO 不会回退到直接连接。</string>
+    <string name="network_warning_vpn">系统 VPN 未激活。%1$s 不会回退到直接连接。</string>
     <string name="network_warning_i2p">I2P 隐藏目标网络，但不隐藏时间或钱包正在同步的事实。此模式仅使用 .i2p 节点。</string>
     <string name="network_warning_custom">通用 SOCKS5 代理不提供 Tor 或 I2P 匿名性。请仅选择该代理实际可访问的网络。</string>
     <string name="network_error_config">代理或节点网络配置无效</string>
@@ -394,7 +393,7 @@
     <string name="network_rpc_status">RPC：%1$s</string>
     <string name="network_rpc_connected">已连接</string>
     <string name="network_i2p_java">I2P Java（Android 官方应用）</string>
-    <string name="network_i2p_java_instructions">安装 I2P for Android，打开 I2PTunnel，创建监听 127.0.0.1 的 SOCKS 客户端隧道，并在此输入该端口。ANONERO 不会启动或配置 I2P 应用。</string>
+    <string name="network_i2p_java_instructions">安装 I2P for Android，打开 I2PTunnel，创建监听 127.0.0.1 的 SOCKS 客户端隧道，并在此输入该端口。%1$s 不会启动或配置 I2P 应用。</string>
     <string name="network_i2p_java_missing">未安装 I2P for Android 官方应用。</string>
     <string name="network_i2p_java_open">打开 I2P 官方下载</string>
     <string name="network_error_i2p_app">未安装 I2P for Android 官方应用</string>

@@ -28,7 +28,7 @@
     <issue id="VectorPath">
         <ignore path="src/main/res/drawable/anon_notification.xml" />
         <ignore path="src/main/res/drawable/ic_anon.xml" />
-        <ignore path="src/main/res/drawable/ic_launcher_foreground.xml" />
+        <ignore path="src/dev/uhden/anon/res/drawable/ic_launcher_foreground.xml" />
     </issue>
     <issue id="VectorRaster">
         <ignore path="src/main/res/drawable/anon_notification.xml" />

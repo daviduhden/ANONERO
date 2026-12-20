@@ -175,7 +175,7 @@ fun HomeScreenComposable(
                 Text(stringResource(R.string.battery_optimization_title))
             },
             text = {
-                Text(stringResource(R.string.battery_optimization_message))
+                Text(stringResource(R.string.battery_optimization_message, stringResource(R.string.app_name)))
             },
             confirmButton = {
                 TextButton(

@@ -83,8 +83,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // AGP 9 disables resValues by default; the flavors below use resValue().
-        resValues = true
     }
 
     // The JNI adapter is compiled here; Monero itself is prebuilt by external-libs.
@@ -130,19 +128,24 @@ android {
     productFlavors {
         create("anon") {
             applicationIdSuffix = ".anon"
-            resValue("string", "app_name", "ANON")
             dimension = "anon_mode"
             buildConfigField("String", "FLAVOR", "\"anon\"")
             buildConfigField("boolean", "VIEW_ONLY", "false")
         }
         create("nero") {
             applicationIdSuffix = ".nero"
-            resValue("string", "app_name", "NERO")
             dimension = "anon_mode"
             buildConfigField("String", "FLAVOR", "\"nero\"")
             buildConfigField("boolean", "VIEW_ONLY", "true")
         }
     }
+
+    // Product resources follow the production IDs. Kotlin and JNI stay shared.
+    sourceSets {
+        getByName("anon").setRoot("src/dev/uhden/anon")
+        getByName("nero").setRoot("src/dev/uhden/nero")
+    }
+
     // Keep these in sync with ANDROID_BUILD_TOOLS / ANDROID_NDK in the workflows and
     // with NDK_REVISION in external-libs/build.sh. The native archives are built there.
     buildToolsVersion = "37.0.0"

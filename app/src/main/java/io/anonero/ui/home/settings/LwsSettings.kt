@@ -289,7 +289,7 @@ fun LwsSettingsScreen(
             }
             item {
                 Text(
-                    stringResource(R.string.lws_restart_warning),
+                    stringResource(R.string.lws_restart_warning, stringResource(R.string.app_name)),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -305,7 +305,7 @@ fun LwsSettingsScreen(
             if (saved) {
                 item {
                     Text(
-                        stringResource(R.string.lws_saved_restart),
+                        stringResource(R.string.lws_saved_restart, stringResource(R.string.app_name)),
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodySmall,
                     )

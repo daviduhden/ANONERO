@@ -8,6 +8,7 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 - Single module: `:app`. Namespace: `io.anonero`. Application ID root: `dev.uhden`.
 - `minSdk = 29`, `compileSdk = 37` + `compileSdkMinor = 2` (API 37.2),
   `targetSdk = 37`.
+- Map each product source set to its application ID path under `src/dev/uhden/`. Keep its launcher foreground and non-translatable `app_name` together. Never override the name in a shared locale.
 - Flavors: `anon` (full wallet) and `nero` (view-only, `BuildConfig.VIEW_ONLY = true`).
 - Build types: `debug`, `release`, `stageNet` (debuggable, stagenet suffix).
 - ABIs: `arm64-v8a` and `armeabi-v7a`. Do not add `x86_64`.

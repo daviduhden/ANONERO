@@ -70,7 +70,7 @@ object StealthMode {
     fun notificationTitle(
         context: Context,
         stealth: Boolean,
-    ): String = if (stealth) context.getString(io.anonero.R.string.private_service_title) else "[ΛИ0ИΞR0]"
+    ): String = context.getString(if (stealth) io.anonero.R.string.private_service_title else io.anonero.R.string.app_name)
 
     fun notificationBody(
         context: Context,

@@ -7,6 +7,8 @@ wallet and can exchange transaction data with an offline signer. Both use the
 application ID affects installation and access to app data. Changing a Kotlin
 class name can break native lookups.
 
+Gradle maps the `anon` and `nero` source sets to [ANON](../../app/src/dev/uhden/anon/) and [NERO](../../app/src/dev/uhden/nero/). Each owns its launcher artwork and a single non-translatable label. The shared manifest references `@string/app_name`.
+
 The diagrams and paths below follow one process. Kotlin paths are relative to
 [the app package](../../app/src/main/java/io/anonero/).
 

@@ -16,8 +16,6 @@
 -->
 
 <resources>
-    <!-- Do not translate the app name. The app_name will be modified by the Gradle build system based on the build variants (Nero/Anon). -->
-    <string name="app_name">anonnero</string>
     <!---->
     <string name="polyseed_mnemonic">Frase mnemónica de Polyseed</string>
     <string name="next">SIGUIENTE</string>
@@ -53,7 +51,7 @@
     <string name="coins">Monedas</string>
     <string name="output_number">SALIDA %1$d</string>
     <string name="battery_optimization_title">Optimización de batería</string>
-    <string name="battery_optimization_message">Para que ANONERO funcione correctamente en segundo plano, se recomienda desactivar la optimización de batería.\nPuede cambiar este ajuste en cualquier momento en los ajustes de Android.\n\n¿Desea continuar?</string>
+    <string name="battery_optimization_message">Para que %1$s funcione correctamente en segundo plano, se recomienda desactivar la optimización de batería.\nPuede cambiar este ajuste en cualquier momento en los ajustes de Android.\n\n¿Desea continuar?</string>
     <string name="enable">Activar</string>
     <string name="cancel">Cancelar</string>
     <string name="enter_current_pin">INTRODUCE EL PIN ACTUAL</string>

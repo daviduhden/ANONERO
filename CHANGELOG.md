@@ -2,6 +2,7 @@
 
 ## 2.0.0 (unreleased)
 
+- Use the uppercase ANON and NERO names in every locale. Keep each launcher icon with its own application resources.
 - Validate the original wallet status and watch-only mode before enabling
   background sync. Preserve ownership when cleanup fails.
 - Bind pending review to the ordered payment request and account. Show change,

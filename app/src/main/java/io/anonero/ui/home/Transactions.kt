@@ -483,10 +483,8 @@ fun TransactionScreen(
                     Text(
                         if (stealthEnabled) {
                             stringResource(R.string.wallet_title)
-                        } else if (AnonConfig.viewOnly) {
-                            "[ИΞR0]"
                         } else {
-                            "[ΛИ0И]"
+                            stringResource(R.string.app_name)
                         },
                     )
                 },

@@ -13,7 +13,7 @@ For changes spanning proxy acquisition and LWS login, use both the transport and
 
 | Skill | Purpose | Location | Use when |
 | --- | --- | --- | --- |
-| `android-kotlin` | Android/Kotlin architecture, state, coroutines, services, persistence | `.agents/skills/android-kotlin/SKILL.md` | Changing ViewModels, Flow, Koin, lifecycle, wallet-state plumbing, or app services |
+| `android-kotlin` | Android/Kotlin architecture, product resource roots, state, coroutines, services, persistence | `.agents/skills/android-kotlin/SKILL.md` | Changing ViewModels, Flow, Koin, lifecycle, wallet-state plumbing, or app services |
 | `jetpack-compose` | Compose screens, navigation, theming, accessibility, localization | `.agents/skills/jetpack-compose/SKILL.md` | Changing UI, routes, components, text resources, or accessibility |
 | `native-jni` | C++ JNI adapter, handles, callbacks, symbol contract | `.agents/skills/native-jni/SKILL.md` | Changing `external` declarations, JNI exports, native memory, or `app/CMakeLists.txt` |
 | `monero-wallet` | Wallet2 behavior: create/restore, accounts, UTXOs, transactions, signing | `.agents/skills/monero-wallet/SKILL.md` | Changing wallet operations, fees, coin control, sync, or transaction review |

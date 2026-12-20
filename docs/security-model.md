@@ -428,3 +428,14 @@ checks. Existing package identities and API 29 must survive upgrades.
 Test stale tags, wrong versions and draft pre-release flags. On mismatch
 withhold publication and retain verified artifacts for investigation.
 Checks cannot prevent a compromised administrator from changing policy.
+
+### Product labels and local exposure
+
+The launcher, standard notification title and wallet header identify ANON
+or NERO. An observer can distinguish the installed products. Stealth mode
+keeps neutral wallet and notification titles, but cannot hide the installed
+app from Android. Never include a profile or wallet identifier in the label.
+Keep application IDs, signing identities and the shared JNI namespace intact.
+Check both flavors in each locale and with stealth enabled in device CI.
+If labels cross flavors, withhold release and revert the resource mapping
+and label consumers together.

@@ -533,7 +533,7 @@ fun NetworkSettings(
                 if (transport.status == TransportStatus.UNAVAILABLE) {
                     item {
                         Text(
-                            text = stringResource(R.string.network_warning_vpn),
+                            text = stringResource(R.string.network_warning_vpn, stringResource(R.string.app_name)),
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
@@ -551,7 +551,7 @@ fun NetworkSettings(
             if (selectedMode == TransportMode.I2P_JAVA) {
                 item {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Text(stringResource(R.string.network_i2p_java_instructions))
+                        Text(stringResource(R.string.network_i2p_java_instructions, stringResource(R.string.app_name)))
                         if (!i2pJavaInstalled) {
                             Text(
                                 text = stringResource(R.string.network_i2p_java_missing),

@@ -84,8 +84,8 @@
     <string name="lws_host">Servidor LWS</string>
     <string name="lws_port">Puerto</string>
     <string name="lws_privacy_warning">El servidor puede vincular tu dirección con los importes recibidos y la hora aproximada de cada pago. Según el transporte, el operador podría ver tu IP. Si puedes, usa tu propio servidor.</string>
-    <string name="lws_restart_warning">Aplicar LWS requiere reiniciar la app. Los ajustes de nodo normal se ignoran mientras LWS está activado. El modo de monedero ligero puede no admitir todos los servidores (especialmente monederos con muchas subdirecciones) y es experimental en ANONERO.</string>
-    <string name="lws_saved_restart">Guardado. Reinicie ANONERO para usar esta configuración.</string>
+    <string name="lws_restart_warning">Aplicar LWS requiere reiniciar la app. Los ajustes de nodo normal se ignoran mientras LWS está activado. El modo de monedero ligero puede no admitir todos los servidores (especialmente monederos con muchas subdirecciones) y es experimental en %1$s.</string>
+    <string name="lws_saved_restart">Guardado. Reinicie %1$s para usar esta configuración.</string>
     <string name="lws_error_host_empty">El host no puede estar vacío</string>
     <string name="lws_error_host_too_long">El host es demasiado largo</string>
     <string name="lws_error_host_format">Introduzca solo el nombre del host, sin esquema, ruta ni puerto</string>
@@ -146,7 +146,7 @@
 
     <string name="allow">Permitir</string>
     <string name="open_app_settings">Abrir ajustes de la app</string>
-    <string name="app_logo">Logotipo de ANONERO</string>
+    <string name="app_logo">Logotipo de %1$s</string>
     <string name="camera_permission_message">Permita el acceso a la cámara para escanear el código QR</string>
     <string name="camera_permission_required">Se requiere permiso de cámara para escanear códigos QR. Actívelo en los ajustes de la app.</string>
     <string name="label_cannot_be_empty">La etiqueta no puede estar vacía</string>
@@ -253,7 +253,7 @@
     <string name="network_nodes">Nodos</string>
     <string name="network_no_nodes">No hay nodos guardados para esta red</string>
     <string name="network_manage_nodes">Gestionar nodos</string>
-    <string name="network_warning_vpn">La VPN del sistema no está activa. ANONERO no usará una conexión directa como respaldo.</string>
+    <string name="network_warning_vpn">La VPN del sistema no está activa. %1$s no usará una conexión directa como respaldo.</string>
     <string name="network_warning_i2p">I2P oculta la red de destino, no el momento ni el hecho de que la cartera se sincroniza. Usa solo nodos .i2p en este modo.</string>
     <string name="network_warning_custom">Un proxy SOCKS5 genérico no proporciona anonimato de Tor o I2P. Selecciona solo una red que el proxy pueda alcanzar.</string>
     <string name="network_error_config">La configuración del proxy o de la red del nodo no es válida</string>
@@ -269,7 +269,7 @@
     <string name="network_rpc_status">RPC: %1$s</string>
     <string name="network_rpc_connected">Conectado</string>
     <string name="network_i2p_java">I2P Java (app oficial de Android)</string>
-    <string name="network_i2p_java_instructions">Instala I2P para Android, abre I2PTunnel, crea un túnel cliente SOCKS escuchando en 127.0.0.1 e introduce ese puerto aquí. ANONERO no inicia ni configura la app de I2P.</string>
+    <string name="network_i2p_java_instructions">Instala I2P para Android, abre I2PTunnel, crea un túnel cliente SOCKS escuchando en 127.0.0.1 e introduce ese puerto aquí. %1$s no inicia ni configura la app de I2P.</string>
     <string name="network_i2p_java_missing">La app oficial de I2P para Android no está instalada.</string>
     <string name="network_i2p_java_open">Abrir descargas oficiales de I2P</string>
     <string name="network_error_i2p_app">La app oficial de I2P para Android no está instalada</string>

@@ -166,3 +166,9 @@ Keep a newly opened wallet under the unlock mutex until main-thread service
 handoff. Cancel before and after the dispatcher change. Close only the
 captured wrapper on failed delivery and preserve service ownership after
 delivery. Ensure the PIN throttle writes and native close stay off Main.
+
+Use the Gradle product roots `app/src/dev/uhden/anon` and
+`app/src/dev/uhden/nero` for product-specific resources. Keep shared Kotlin
+and JNI in `io.anonero`. A localized app_name can supersede the default
+launcher label. Check both products in all supported locales, including
+the resolved Android label, regular notifications and stealth redaction.

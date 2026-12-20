@@ -26,7 +26,7 @@ catalogs and cross-references Kotlin resource usage:
 * no duplicated keys inside one resource configuration;
 * format placeholders (%1$s, %2$02d, ...) match the base string;
 * each plural defines the quantities its language requires;
-* every R.string/R.plurals reference resolves to a base resource;
+* every reference resolves to a shared resource or a verified product label;
 * XML is well formed and UTF-8;
 * a conservative scan for hardcoded user-facing Compose/notification text.
 
@@ -152,8 +152,42 @@ def android_escape_errors(path: Path) -> list[str]:
     return errors
 
 
+def check_product_labels(src: Path) -> list[str]:
+    """Only the default product resource may define the launcher label."""
+    errors = []
+    expected = {
+        src / "dev/uhden" / flavor / "res/values/strings.xml": flavor.upper()
+        for flavor in ("anon", "nero")
+    }
+    for path in src.glob("**/res/values*/*.xml"):
+        labels = [
+            item
+            for item in ET.parse(path).getroot()
+            if item.get("name") == "app_name"
+            and (item.tag == "string" or item.get("type") == "string")
+        ]
+        if not labels:
+            continue
+        name = expected.pop(path, None)
+        if name is None:
+            errors.append(f"{path.relative_to(src)} overrides the product label")
+        elif (
+            len(labels) != 1
+            or labels[0].tag != "string"
+            or labels[0].get("translatable") != "false"
+            or labels[0].text != name
+            or len(labels[0])
+        ):
+            errors.append(f"Expected one non-translatable {name} label")
+    errors.extend(f"Missing product label for {name}" for name in expected.values())
+    return errors
+
+
 def main() -> int:
-    errors = 0
+    label_errors = check_product_labels(ROOT / "app/src")
+    for message in label_errors:
+        fail(message)
+    errors = len(label_errors)
     base_strings, base_plurals = parse_catalog(BASE_FILES)
     base_keys = set(base_strings)
     base_names = {key for key in base_strings if not key.endswith("]") and "[" not in key}
@@ -195,6 +229,8 @@ def main() -> int:
     for path in kotlin_files:
         text = path.read_text(encoding="utf-8")
         for kind, name in reference.findall(text):
+            if kind == "string" and name == "app_name" and not label_errors:
+                continue
             if name not in declared:
                 fail(f"{path.relative_to(ROOT)}: unresolved R.{kind}.{name}")
                 errors += 1
@@ -228,7 +264,7 @@ def main() -> int:
     print(
         "i18n check passed: "
         f"{len(base_names)} strings, {len(base_plurals)} plurals, "
-        f"{len(LOCALES)} locales"
+        f"{len(LOCALES)} locales, ANON and NERO labels"
     )
     return 0
 
