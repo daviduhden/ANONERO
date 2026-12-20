@@ -78,6 +78,9 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     environment, each restricted to `main` with required reviewers;
   - Actions allowed actions restricted to the pinned set, with SHA pinning required.
   See `docs/github-security.md` for the inspected state and exact administrative commands.
+- Accept the `V3.0 Signer:` and `Signer #1` labels in apksigner output.
+  Require one signer, both v2 and v3, one pinned certificate digest, and one
+  consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - Release dispatch is restricted to `main`. Restrict environment deployment refs as

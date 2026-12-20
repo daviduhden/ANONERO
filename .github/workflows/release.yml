@@ -1255,10 +1255,16 @@ jobs:
             grep -Fxq 'Number of signers: 1' <<< "$verification"
             grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verification"
             grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$verification"
-            digest="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$verification")"
-            [[ "$digest" == "$CERT_SHA256" ]]
-            key_digest="$(sed -n 's/^Signer #1 public key SHA-256 digest: //p' <<< "$verification")"
-            [[ "$key_digest" =~ ^[0-9a-f]{64}$ && "$key_digest" == "${public_key:-$key_digest}" ]]
+            digest="$(sed -En 's/^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: //p' <<< "$verification")"
+            [[ "$digest" == "$CERT_SHA256" ]] || {
+              echo "::error::Missing, ambiguous, or unexpected signer certificate digest"
+              exit 1
+            }
+            key_digest="$(sed -En 's/^(Signer #1|V3\.0 Signer:) public key SHA-256 digest: //p' <<< "$verification")"
+            [[ "$key_digest" =~ ^[0-9a-f]{64}$ && "$key_digest" == "${public_key:-$key_digest}" ]] || {
+              echo "::error::Missing, ambiguous, or inconsistent signer public key digest"
+              exit 1
+            }
             public_key="$key_digest"
             [[ "$("$tools/aapt2" dump packagename "$apk")" == "dev.uhden.$FLAVOR" ]]
             "$tools/zipalign" -c -P 16 -v 4 "$apk" >/dev/null

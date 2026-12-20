@@ -75,6 +75,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   runnable jobs. A repository transfer to an organization changes the owner value; revisit
   the gate before transferring, because it fails closed.
 - Default `permissions: contents: read`. Only `publish` gets `contents: write`.
+- Accept the `V3.0 Signer:` and `Signer #1` labels in apksigner output.
+  Require one signer, both v2 and v3, one pinned certificate digest, and one
+  consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - The owner dispatches from `main`. The tag must resolve to the dispatched SHA.
