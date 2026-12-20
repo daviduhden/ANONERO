@@ -67,3 +67,13 @@ private view key.
 If you need help, describe the app version, Android version, and failing
 step without including wallet data, addresses, or proxy credentials.
 Follow the [security policy](../.github/SECURITY.md) for private reports.
+
+## Changing light wallet servers
+
+The operator receives your public address and view key and can track incoming
+payments. Check the exact host, port and TLS setting before confirming.
+Changing this consent pauses the current connection. Restart after saving.
+For a clearnet server use TLS, including when a custom proxy connects to
+its own loopback address. Only system VPN loopback can omit clearnet TLS.
+If saving fails, verify the stored settings before reconnecting. Disabling
+the server cannot withdraw information it has already received.

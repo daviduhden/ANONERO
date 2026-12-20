@@ -1,0 +1,25 @@
+# Changes
+
+## 2.0.0-beta.3 (unreleased)
+
+- Validate the original wallet status and watch-only mode before enabling
+  background sync. Preserve ownership when cleanup fails.
+- Bind pending review to the ordered payment request and account. Show change,
+  transaction count and minimum ring size for parsed imported sets. Require
+  a successful wallet store before exporting a signature.
+- Check VPN monitoring before direct authorization. Recheck LWS consent and
+  pause the previous connection on changes. Custom SOCKS5 now requires TLS
+  for every clearnet LWS destination, including proxy-side loopback.
+- Limit fallback to explicit StrongBox unavailability and verify cleanup.
+  Remove alias and exception details from Keystore diagnostics.
+- Give each diagnostic export its own temporary file, omit the Android API
+  level and check the session again before opening the share sheet.
+- Redact stealth notifications at startup and during progress. Improve screen
+  reader labels, camera permission recovery, long payment reviews and warnings
+  in English, Spanish, Russian and Simplified Chinese.
+- Compare JNI source types and strengthen APK checks and artifact selection
+  during partial reruns. Keep release publication manual and owner-gated.
+- Recheck native inputs after download, stagger the single Maven Central
+  throttle retry and stop at a verified release draft for owner review.
+- Address ARM32 shift warnings in bc-ur and the null default argument
+  in easylogging++ during container builds.

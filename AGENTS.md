@@ -55,7 +55,7 @@ archives produced by `external-libs/`. There is no project-owned Java.
 - `external-libs/monero` is a git submodule pinned to
   `85f036ba7019cd36f08e8a38a27c37ea7b522618` (README: Monero `v0.18.5.4`).
 - `external-libs/patches/` contains the eight wallet-API patches (seven from `monero_c`
-  plus one project-original TLS-enforcement patch), `apply.sh`, and `README.md`. The
+  plus one project-original TLS-enforcement patch), two container-only dependency fixes, `apply.sh`, and `README.md`. The
   series is adapted from the `monero_c` Monero patches and applies to
   the pinned commit; see `external-libs/patches/README.md` for provenance and license.
 - The CI workflow `test.yml` has a `native-language-policy` job that enforces the
@@ -109,8 +109,8 @@ Key process facts:
 - `WalletManager` is a process-wide singleton that manages exactly one live wallet.
   Decoy creation and backup re-keying use explicitly unmanaged wallets.
 - `MoneroHandlerThread` implements the Kotlin wallet listener. JNI calls it on the
-  calling wallet2 thread. Its own `run()` is empty, so its configured stack size
-  does not determine the callback stack. Wallet refreshes and stores must not
+  calling wallet2 thread. The adapter holds the Kotlin target through a JNI
+  global reference. Wallet refreshes and stores must not
   block the main thread.
 - `WalletState` is the UI-facing state owner. Do not create a second source of truth.
 - Tor and wallet state are process-scoped Koin singletons (`AppModule.kt`).
@@ -255,7 +255,7 @@ threat models, regression requirements and remaining boundaries.
     only after merge to the default branch.
   - `.github/workflows/release.yml`: required test suite, unsigned release APKs,
     isolated ANON/NERO signing with pinned certificates, checksum/signature verification,
-    and separately approved GitHub Release publishing.
+    and private draft staging. Final publication needs separate owner approval.
 - **Every diagnosis requires a root-cause pass.** A compile error, compiler warning, test
   failure, crash, JNI diagnostic, or sanitizer report requires the same process
   even when its job succeeds. Review available logs and artifacts from historical,
@@ -482,7 +482,7 @@ Rules for documentation:
   syncing. LWS sees the view key and incoming transaction metadata.
 - Seven patches of the series are adapted from the `monero_c` lineage and are licensed
   under LGPL-3.0; `0008-enforce-tls-for-https-daemon-address.patch` is project-original
-  and Apache-2.0. See `external-libs/patches/README.md` and `LICENSE-LGPL-3.0`.
+  and Apache-2.0. Container-only patches 0009 and 0010 retain the upstream header licenses. See `external-libs/patches/README.md` and `LICENSE-LGPL-3.0`.
 - NERO signed-file broadcast is disabled. Resume it only when wallet2 can validate
   actual outputs, fees and change against the reviewed payment and submit the same
   validated object. Include substituted and multi-transaction fixtures in CI. The Kotlin
@@ -502,9 +502,17 @@ registry and its deletion guard; never discard a failed-close wrapper, delete it
 files/credentials or publish backup/decoy success first. Backup export rejects NERO and
 DECOY before accessing MAIN scratch state. Native output/history conversion is atomic:
 failed allocation/conversion must raise an error, never expose a partial successful list.
-Four JNI model constructor contracts are checked statically; full export signatures and
-native lifetime still require CI/device review. Legacy proxy onboarding uses the common
+JNI checks compare Kotlin declarations with native source types, four model
+constructors and four callbacks. Generated descriptors, linkage and native lifetime
+still require CI and device review. Acquire managed ownership before configuring
+background sync and reject mismatched watch-only status. Legacy proxy onboarding uses the common
 transport editor.
+
+Never infer a local LWS from a SOCKS destination. Cleartext clearnet LWS is
+limited to loopback in system VPN mode. Direct authorization requires successful
+VPN monitoring. Compare the latest saved profile before reusing consent.
+Pending payment rows must match the request supplied to JNI, including order,
+account and amounts. Imported signing summaries take precedence over routes.
 
 For outbound wallet activity, reject stale profile or transport snapshots after
 proxy acquisition. Refresh callbacks must keep an offline wallet offline and must

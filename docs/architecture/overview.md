@@ -112,8 +112,8 @@ envelope. Validate the entire version before choosing a credential.
 timestamps. Unknown tags, throwable text, QR contents, paths and endpoints
 must stay out of storage and exports. A clear invalidates queued writes.
 Recheck stealth mode at the actual write and sanitize previously stored
-records on read. Diagnostic exports include the Android API level without a
-hardware fingerprint. Java crash forwarding substitutes a fixed exception
+records on read. Diagnostic exports omit device and API identifiers. Each
+explicit share uses a fresh file under the existing provider root. Java crash forwarding substitutes a fixed exception
 to keep the original message and cause out of the default handler.
 
 Notifications request secret lock-screen visibility. Stealth mode also
@@ -127,3 +127,19 @@ operator, traffic timing or the use of outputs together. See the
 [security model](../security-model.md) for the limits of these controls and
 the [dependency guide](dependencies.md) for the native and Android build
 inputs.
+
+## Session and payment checks
+
+Managed acquisition checks the original wallet2 status inside the reserved
+slot. The private JNI configuration step verifies the flavor before enabling
+background sync in ANON. NERO and temporary copies skip setup. See the
+[ownership sequence](jni-boundary.md#acquire-and-configure-a-session).
+
+A pending payment carries its ordered input request and account in memory.
+Review compares the wallet2 amount and route against that request. An
+imported unsigned set uses its own wallet2 confirmation. These checks do
+not independently authenticate native transaction construction.
+
+The wallet network mutex serializes LWS changes with startup and reconnect.
+Saving changed consent revokes the applied route before writing preferences.
+See [network transport](network-transport.md) for VPN and proxy limitations.

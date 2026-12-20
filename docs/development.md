@@ -89,7 +89,7 @@ and Git operations.
   files or credentials while a managed or auxiliary wallet may still use them.
 - `AnonWalletHandler` owns open/close, profile resolution, transport application, daemon, LWS, and wipe.
 - `MoneroHandlerThread` receives callbacks on the calling wallet2 thread.
-  Its configured stack size does not determine the callback stack. Recheck
+  JNI retains this listener without starting a separate JVM thread. Recheck
   the session and transport before reconnecting. Keep offline wallets offline.
 - `AnonNeroService` keeps sync alive and publishes notifications; it does not own the wallet.
 - `TransportController` (in `network/`) owns mode policy, proxy validation, VPN checks, and the node-network matrix. `TorService` owns only the embedded daemon.

@@ -8,6 +8,10 @@ Monero or **NERO** to monitor a wallet without putting its spend key on the devi
 | ANON | Create or restore a wallet, receive funds, and sign transactions | `dev.uhden.anon` |
 | NERO | Track incoming payments with view-only access | `dev.uhden.nero` |
 
+The 2.0 line is in beta. See the [release blockers](TODO.md) and
+[changes under review](CHANGELOG.md). NERO can export unsigned payments.
+It cannot relay a returned signed file.
+
 ## Install
 
 You need Android 10 (API 29) or later on an ARM device. The universal APK
@@ -47,3 +51,7 @@ before choosing a wallet or network configuration.
 ANONERO includes code derived from [Monerujo](https://github.com/m2049r/xmrwallet).
 See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
+
+The [release checklist](TODO.md) tracks required device and distribution
+evidence. The release workflow stops at a private draft for review of the
+exact signed files. Only published assets are intended for distribution.

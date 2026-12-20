@@ -24,3 +24,8 @@ Start with the [contribution guide](../CONTRIBUTING.md) and [development guide](
 - [GitHub security](github-security.md) covers repository settings and release access.
 - [Signing key recovery](android-release-signing.md#recover-a-signing-key) is for release maintainers.
 - [Instruction validation](agent-knowledge-validation.md) covers checks for repository guidance.
+
+## Release readiness
+
+Read the [candidate changes](../CHANGELOG.md), [baseline evidence](../PROGRESS.md),
+[validation matrix](../ROADMAP.md) and [open gates](../TODO.md) together.

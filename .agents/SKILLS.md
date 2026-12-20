@@ -21,7 +21,7 @@ For changes spanning proxy acquisition and LWS login, use both the transport and
 | `tor-networking` | Embedded Tor, SOCKS/manual proxy, fail-closed networking, network anonymity hierarchy | `.agents/skills/tor-networking/SKILL.md` | Changing connectivity, proxy application, Tor lifecycle, or network anonymity |
 | `monero-lws` | Optional LWS configuration, login, trust, sync, UI | `.agents/skills/monero-lws/SKILL.md` | Changing LWS behavior or reviewing view-key/transport/trust rules |
 | `wallet-privacy` | Local anonymity, stealth mode, decoy wallet, duress PIN, lock, wipe, notifications | `.agents/skills/wallet-privacy/SKILL.md` | Changing local-exposure or coercion controls and profile isolation |
-| `github-actions` | CI/CD, build gates, per-app signing and certificate pins, artifacts, releases, GitHub security configuration | `.agents/skills/github-actions/SKILL.md` | Editing workflows, security policy/Dependabot config, or auditing build/sign/publish and GitHub security behavior |
+| `github-actions` | CI/CD, build gates, per-app signing and certificate pins, native inventory checks, release draft review, GitHub security configuration | `.agents/skills/github-actions/SKILL.md` | Editing workflows, security policy/Dependabot config, or auditing build/sign/publish and GitHub security behavior |
 | `static-analysis` | Audits without building or running tests | `.agents/skills/static-analysis/SKILL.md` | Reviewing references, JNI parity, i18n, manifest, dependencies, or diffs |
 | `compatibility-migrations` | Persisted formats, legacy paths, Monero/toolchain upgrades | `.agents/skills/compatibility-migrations/SKILL.md` | Changing backups, PIN/Keystore migration, preferences, pins, SDK/AGP/Gradle |
 
@@ -93,3 +93,8 @@ For monetary narrowing and receive-address issuance, follow the native-jni
 and monero-wallet contracts together. For a green workflow with unexpected
 XML counters or guest sanitizer output, consult github-actions before
 attributing a pass to either flavor.
+
+Use monero-wallet and native-jni together for two-stage wallet initialization
+and pending payment review. Pair tor-networking and monero-lws when checking
+local destinations through SOCKS, callback loss or consent during reconnect.
+Use wallet-privacy for initial foreground and progress redaction.
