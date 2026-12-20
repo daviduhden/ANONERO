@@ -47,3 +47,30 @@ class DebugApkTest(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         CHECK.verify(apk)
+
+    def test_release_checks_reject_executable_in_place_of_shared_library(self):
+        import subprocess
+        import sys
+        import textwrap
+
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/release.yml"
+        checks = workflow.read_text().split("""python3 - "$apk" <<'PYTHON'""")[1:]
+        self.assertEqual(len(checks), 2)
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "ANON-example-arm64-v8a.apk"
+            for elf_type in (3, 2):
+                with ZipFile(apk, "w") as archive:
+                    header = bytearray(20)
+                    header[:6] = b"\x7fELF\x02\x01"
+                    header[16:20] = bytes([elf_type, 0, 183, 0])
+                    archive.writestr("lib/arm64-v8a/libanonero.so", header)
+                for check in checks:
+                    script = textwrap.dedent(check.split("\n          PYTHON", 1)[0])
+                    result = subprocess.run(
+                        [sys.executable, "-c", script, str(apk)],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0 if elf_type == 3 else 1, result.stderr)

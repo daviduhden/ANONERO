@@ -81,7 +81,7 @@ and administrative procedures.
 | `unit` | `:app:testAnonDebugUnitTest` and `:app:testNeroDebugUnitTest` |
 | `lint` | Android Lint for both flavors; uploads HTML/XML reports |
 | `assemble` | Links `libanonero.so` and checks the API 29 floor without an emulator |
-| `jni-contract` | `python3 scripts/check-jni-contract.py` (exact class/method names, not signatures) |
+| `jni-contract` | `python3 scripts/check-jni-contract.py` (source symbols, JNI types, constructors and callbacks) |
 | `i18n` | `python3 scripts/check-i18n.py` (parity, placeholders, unresolved resources, hardcoded text) |
 | `native-language-policy` | Rejects project-owned Java sources |
 | `native` | Verifies the Monero submodule/patch series, then builds the pinned archives |
@@ -116,7 +116,7 @@ gh workflow run dependency-review.yml --ref main \
 
 `.github/workflows/release.yml` is manual-dispatch only. Check the workflow's
 allowed branch and tag before dispatch. The protected tag, reviewed commit,
-and dispatched SHA must match. Publication requires `publish=true` and
+and dispatched SHA must match. Draft creation requires `publish=true` and
 approval of the publication environment.
 
 | Stage | What it does |
@@ -126,7 +126,7 @@ approval of the publication environment.
 | `build` | Verifies version/tag, enforces Kotlin/C++ policy, installs native archives, builds unsigned release APKs, verifies package ID, version, minSdk, ABI splits, non-debuggability, and six artifacts |
 | `sign-anon`, `sign-nero` | Use separate protected environments, validate alignment, sign with v2/v3 and verify the package and pinned certificate |
 | `prepare` | Checks both identities, verifies the artifact inventory and consolidates the APKs and `SHA256SUMS` |
-| `publish` | Runs only when `publish == true`; re-checks the tag/commit, verifies checksums, and publishes without overwriting existing assets |
+| `publish` | Runs only when `publish == true`; re-checks the tag/commit, verifies checksums, and stages a new draft for review |
 
 After authorization, use the reviewed branch and existing tag for a
 signing run. Set `branch` and `tag` to their exact names first.
@@ -136,8 +136,10 @@ gh workflow run release.yml --ref "${branch:?}" \
   -f tag="${tag:?}" -f publish=false -f run_instrumented=true
 ```
 
-For an approved publication, use `publish=true` instead. This starts a full
-build. Verify the signed assets from that run before approving publication.
+For an approved draft, use `publish=true` instead. This starts a full
+build. The legacy input name is retained for dispatch compatibility.
+Every dispatch produces a new inventory. Use only the successful run that
+created the draft for the final review.
 
 Release invariants:
 
@@ -161,7 +163,20 @@ Release invariants:
 Follow the [environment review procedure](github-security.md) for a
 dedicated release branch. Review the [release notes](../.github/release-notes.md)
 against the tagged source. The publish job checks all nine draft assets,
-including the checksum file, before making the pre-release public.
+including the checksum file, and stops. Record the draft ID, run, producer
+attempts and commit. Download the private draft for independent review.
+Compare each digest with the job summary, verify every signature and manifest,
+and confirm the notes and protected tag still match the approved source.
+Request explicit authorization for that draft ID before making it public
+through GitHub Releases. Recheck all assets and the tag immediately afterward.
+Never repeat the build to promote an approved draft.
+
+For stable 2.0.0, require a separately reviewed change to the beta-only
+branch, version, tag, title and pre-release guards after candidate validation.
+Use branch `2.0.0`, tag `v2.0.0`, title `ANONERO 2.0.0` and the
+[stable notes draft](../.github/release-notes-2.0.0.md). Confirm the next
+version code exceeds every distributed build. Clear pre-release and set
+Latest on final approval. Preserve every previous release.
 See [Android signing](android-release-signing.md) for custody and recovery.
 
 ## 6. Build from source as a contributor
@@ -213,3 +228,17 @@ existing publication condition still requires instrumentation. No workflow run i
 implicitly authorized by preparing these files.
 
 The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The first three lines identify the application and Monero inputs. The remaining records cover the patches and staged files. CI checks these against the workspace before including the manifest in the artifact. This checks consistency, not publisher identity.
+
+## Candidate verification
+
+The current release gate targets `v2.0.0-beta.3` on `2.0.0-beta` with code 7.
+A matching tag requires separate owner approval. Do not reuse the published
+beta.2 tag. Artifact names carry the full version, for example
+`ANON-2.0.0-beta.3-universal.apk` and `NERO-2.0.0-beta.3-arm64-v8a.apk`.
+For a future approved stable version the same pattern yields
+`ANON-2.0.0-universal.apk` and `NERO-2.0.0-universal.apk`.
+
+Each download uses the producing job's attempt within the same run and
+rejects digest mismatches. Inspect both signing summaries and compare
+SHA-256 inventories. Check shared library ELF type before and after signing.
+See [partial reruns](ci/README.md#missing-apks-after-a-partial-rerun).

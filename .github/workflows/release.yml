@@ -15,17 +15,17 @@
 # limitations under the License.
 #
 
-name: Build and publish APKs
+name: Build, sign, and stage APKs
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag v2.0.0-beta.2
+        description: Existing release tag v2.0.0-beta.3
         required: true
         type: string
       publish:
-        description: Publish signed APKs to GitHub Releases
+        description: Stage a private GitHub Release draft for separate owner review
         required: false
         type: boolean
         default: false
@@ -64,7 +64,7 @@ jobs:
     # every other job needs it, so a non-owner dispatch has no runnable jobs.
     if: >-
       github.ref == 'refs/heads/2.0.0-beta' &&
-      inputs.tag == 'v2.0.0-beta.2' &&
+      inputs.tag == 'v2.0.0-beta.3' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
@@ -133,7 +133,14 @@ jobs:
           bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace \
             :app:testAnonDebugUnitTest \
             :app:testNeroDebugUnitTest
-          python3 scripts/check-test-reports.py app/build/test-results --unit
+
+      - name: Verify JVM results
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '### JVM test reports' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check-test-reports.py app/build/test-results --unit |
+            sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload unit test reports
         if: always()
@@ -449,23 +456,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.native.outputs.artifact }}
+          digest-mismatch: error
           path: native-artifact
 
-      - name: Install native archives
+      - name: Verify and install native archives
         shell: bash
-        run: |
-          set -euo pipefail
-          if [ -d native-artifact/native-out ]; then
-            cp -a native-artifact/native-out/. external-libs/
-          else
-            cp -a native-artifact/. external-libs/
-          fi
-          for f in \
-            external-libs/arm64-v8a/monero/libwallet_api.a \
-            external-libs/armeabi-v7a/monero/libwallet_api.a \
-            external-libs/include/wallet2_api.h; do
-            [[ -s "$f" ]] || { echo "::error::missing native artifact: $f"; exit 1; }
-          done
+        run: bash .github/scripts/install-native-archives.sh
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -589,23 +585,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.native.outputs.artifact }}
+          digest-mismatch: error
           path: native-artifact
 
-      - name: Install native archives
+      - name: Verify and install native archives
         shell: bash
-        run: |
-          set -euo pipefail
-          if [ -d native-artifact/native-out ]; then
-            cp -a native-artifact/native-out/. external-libs/
-          else
-            cp -a native-artifact/. external-libs/
-          fi
-          for f in \
-            external-libs/arm64-v8a/monero/libwallet_api.a \
-            external-libs/armeabi-v7a/monero/libwallet_api.a \
-            external-libs/include/wallet2_api.h; do
-            [[ -s "$f" ]] || { echo "::error::missing native artifact: $f"; exit 1; }
-          done
+        run: bash .github/scripts/install-native-archives.sh
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -694,7 +679,11 @@ jobs:
       - name: Verify instrumented results
         if: always()
         shell: bash
-        run: python3 scripts/check-test-reports.py app/build/outputs/androidTest-results --verify
+        run: |
+          set -euo pipefail
+          echo '### Android instrumented test reports' >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/check-test-reports.py app/build/outputs/androidTest-results --verify |
+            sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload instrumented reports
         if: always()
@@ -755,6 +744,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      producer_attempt: ${{ github.run_attempt }}
       version: ${{ steps.meta.outputs.version }}
       version_code: ${{ steps.meta.outputs.version_code }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -819,8 +809,8 @@ jobs:
             echo "::error::Tag '$TAG' is not a valid release tag"
             exit 1
           fi
-          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.0.0-beta.2" || "$VERSION_CODE" != 6 ]]; then
-            echo "::error::Expected v2.0.0-beta.2, the complete matching versionName and versionCode 6"
+          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.0.0-beta.3" || "$VERSION_CODE" != 7 ]]; then
+            echo "::error::Expected v2.0.0-beta.3, the complete matching versionName and versionCode 7"
             exit 1
           fi
           git show-ref --verify --quiet "refs/tags/${TAG}" || {
@@ -870,35 +860,12 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.test.outputs.native_artifact }}
+          digest-mismatch: error
           path: native-artifact
 
-      - name: Install native archives
+      - name: Verify and install native archives
         shell: bash
-        run: |
-          set -euo pipefail
-          manifest=native-artifact/NATIVE-MANIFEST.txt
-          if [[ -d native-artifact/native-out ]]; then
-            manifest=native-artifact/native-out/NATIVE-MANIFEST.txt
-          fi
-          [[ "$(head -n 1 "$manifest")" == "source_sha=$GITHUB_SHA" ]] || {
-            echo "::error::Native archives do not match this workflow commit"
-            exit 1
-          }
-          if [ -d native-artifact/native-out ]; then
-            cp -a native-artifact/native-out/. external-libs/
-          else
-            cp -a native-artifact/. external-libs/
-          fi
-          required=(
-            external-libs/arm64-v8a/monero/libwallet_api.a
-            external-libs/armeabi-v7a/monero/libwallet_api.a
-            external-libs/include/wallet2_api.h
-          )
-          for f in "${required[@]}"; do
-            [[ -s "$f" ]] || { echo "::error::missing native artifact: $f"; exit 1; }
-          done
-          echo "Native artifacts:"
-          du -sh external-libs/arm64-v8a external-libs/armeabi-v7a
+        run: bash .github/scripts/install-native-archives.sh
 
       - name: Set up Java 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -1131,7 +1098,9 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
       CERT_SHA256: ${{ vars.ANON_CERT_SHA256 }}
+      EXPECTED_CERT_SHA256: "fef0f95389f16772a0e51d6b0fd5be3d376c63a5add0d5034f8d05ee956d7877"
     outputs:
+      producer_attempt: ${{ github.run_attempt }}
       fingerprint: ${{ steps.verify.outputs.fingerprint }}
       public_key: ${{ steps.verify.outputs.public_key }}
     steps:
@@ -1154,7 +1123,8 @@ jobs:
       - name: Download unsigned ANON APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-anon-${{ github.run_id }}-${{ github.run_attempt }}
+          name: unsigned-anon-${{ github.run_id }}-${{ needs.build.outputs.producer_attempt }}
+          digest-mismatch: error
           path: unsigned
 
       - &validate_unsigned
@@ -1162,8 +1132,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
-            echo "::error::Missing or invalid environment certificate fingerprint"
+          [[ "$CERT_SHA256" =~ ^[0-9a-f]{64}$ && "$CERT_SHA256" == "$EXPECTED_CERT_SHA256" ]] || {
+            echo "::error::Certificate fingerprint is missing or differs from the reviewed signing identity"
             exit 1
           }
           tools="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}"
@@ -1180,7 +1150,15 @@ jobs:
           import zipfile
 
           with open(sys.argv[1], "rb") as apk, zipfile.ZipFile(apk) as archive:
+              if len(set(archive.namelist())) != len(archive.infolist()):
+                  sys.exit("Duplicate ZIP entries in unsigned APK")
               for name in archive.namelist():
+                  if name.startswith("lib/") and name.endswith(".so"):
+                      with archive.open(name) as library:
+                          header = library.read(20)
+                      if (len(header) != 20 or header[:4] != b"\x7fELF"
+                              or header[5] != 1 or header[16:18] != b"\x03\x00"):
+                          sys.exit("Expected a little-endian ET_DYN library before signing")
                   if name == "assets/adi-registration.properties":
                       sys.exit("Android ownership challenge found in a release APK")
                   if re.fullmatch(r"META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)",
@@ -1192,6 +1170,14 @@ jobs:
                       sys.exit("APK already contains an APK Signing Block")
           PYTHON
             [[ "$("$tools/aapt2" dump packagename "$apk")" == "dev.uhden.$FLAVOR" ]]
+            badging="$("$tools/aapt2" dump badging "$apk")"
+            package="$(sed -n '/^package: /p' <<< "$badging")"
+            [[ "$package" == *"versionName='$VERSION'"* && "$package" == *"versionCode='$VERSION_CODE'"* ]]
+            min_sdk="$(sed -nE "s/^[[:space:]]*(minSdkVersion|sdkVersion):'([^']*)'.*/\2/p" <<< "$badging")"
+            [[ "$min_sdk" == "$ANDROID_MIN_SDK" && "$badging" != *application-debuggable* ]] || {
+              echo "::error::Unexpected minimum SDK or debuggable APK"
+              exit 1
+            }
             checked="validated/${apk##*/}"
             if "$tools/zipalign" -c -P 16 -v 4 "$apk" >/dev/null; then
               cp -- "$apk" "$checked"
@@ -1279,6 +1265,11 @@ jobs:
             badging="$("$tools/aapt2" dump badging "$apk")"
             package="$(sed -n '/^package: /p' <<< "$badging")"
             [[ "$package" == *"versionName='$VERSION'"* && "$package" == *"versionCode='$VERSION_CODE'"* ]]
+            min_sdk="$(sed -nE "s/^[[:space:]]*(minSdkVersion|sdkVersion):'([^']*)'.*/\2/p" <<< "$badging")"
+            [[ "$min_sdk" == "$ANDROID_MIN_SDK" && "$badging" != *application-debuggable* ]] || {
+              echo "::error::Unexpected minimum SDK or debuggable APK"
+              exit 1
+            }
             python3 - "$apk" <<'PYTHON'
           import sys
           import zipfile
@@ -1297,9 +1288,10 @@ jobs:
                   _, abi, name = item.filename.split("/")
                   with archive.open(item) as library:
                       header = library.read(20)
-                  # Check ELF class, little-endian encoding and e_machine.
+                  # Check ELF class, little-endian encoding, ET_DYN and e_machine.
                   if (abi not in expected or len(header) != 20 or header[:4] != b"\x7fELF"
-                          or header[5] != 1 or (header[4], int.from_bytes(header[18:20], "little")) != supported[abi]):
+                          or header[5] != 1 or header[16:18] != b"\x03\x00"
+                          or (header[4], int.from_bytes(header[18:20], "little")) != supported[abi]):
                       sys.exit(f"Unexpected architecture in {item.filename}")
                   if name == "libanonero.so":
                       found.add(abi)
@@ -1312,6 +1304,14 @@ jobs:
             echo "fingerprint=$CERT_SHA256"
             echo "public_key=$public_key"
           } >> "$GITHUB_OUTPUT"
+          {
+            printf '### %s %s (code %s)\n\n' "$LABEL" "$VERSION" "$VERSION_CODE"
+            echo 'Verified the pinned certificate, APK signatures v2 and v3, and ZIP alignment.'
+            echo
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload signed ANON APKs and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1337,7 +1337,9 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       VERSION_CODE: ${{ needs.build.outputs.version_code }}
       CERT_SHA256: ${{ vars.NERO_CERT_SHA256 }}
+      EXPECTED_CERT_SHA256: "913287af46665e23a5e980e040b44a7b1621bfba1db9c604862e0eb2f9c0fa53"
     outputs:
+      producer_attempt: ${{ github.run_attempt }}
       fingerprint: ${{ steps.verify.outputs.fingerprint }}
       public_key: ${{ steps.verify.outputs.public_key }}
     steps:
@@ -1348,7 +1350,8 @@ jobs:
       - name: Download unsigned NERO APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-nero-${{ github.run_id }}-${{ github.run_attempt }}
+          name: unsigned-nero-${{ github.run_id }}-${{ needs.build.outputs.producer_attempt }}
+          digest-mismatch: error
           path: unsigned
 
       - *validate_unsigned
@@ -1382,17 +1385,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: {}
+    outputs:
+      producer_attempt: ${{ github.run_attempt }}
     steps:
       - name: Download signed ANON APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-anon-${{ github.run_id }}-${{ github.run_attempt }}
+          name: signed-anon-${{ github.run_id }}-${{ needs.sign-anon.outputs.producer_attempt }}
+          digest-mismatch: error
           path: anon
 
       - name: Download signed NERO APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-nero-${{ github.run_id }}-${{ github.run_attempt }}
+          name: signed-nero-${{ github.run_id }}-${{ needs.sign-nero.outputs.producer_attempt }}
+          digest-mismatch: error
           path: nero
 
       - name: Require separate signer certificates and verify the release inventory
@@ -1443,7 +1450,7 @@ jobs:
           retention-days: 30
 
   publish:
-    name: Publish GitHub Release
+    name: Stage and verify the release draft
     needs: [authorize, build, prepare]
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.run_instrumented == true && needs.build.outputs.is_release == 'true'
     runs-on: ubuntu-latest
@@ -1472,7 +1479,8 @@ jobs:
       - name: Download signed APKs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: anonero-signed-${{ github.run_id }}-${{ github.run_attempt }}
+          name: anonero-signed-${{ github.run_id }}-${{ needs.prepare.outputs.producer_attempt }}
+          digest-mismatch: error
           path: dist
 
       - name: Verify release contents and checksums
@@ -1497,41 +1505,46 @@ jobs:
             exit 1
           }
           [[ -s dist/SHA256SUMS ]] || { echo "::error::SHA256SUMS is missing"; exit 1; }
-          ( cd dist && sha256sum -c SHA256SUMS )
-          mapfile -t listed < <(awk '{print $2}' dist/SHA256SUMS | sort)
-          mapfile -t actual < <(printf '%s\n' dist/*.apk | xargs -n1 basename | sort)
-          if ! diff -u <(printf '%s\n' "${listed[@]}") <(printf '%s\n' "${actual[@]}") >/dev/null; then
-            echo "::error::SHA256SUMS does not list exactly the published APKs"
-            diff -u <(printf '%s\n' "${listed[@]}") <(printf '%s\n' "${actual[@]}") || true
-            exit 1
-          fi
-          ls -lh dist
+          (
+            cd dist
+            sha256sum -- *.apk | sort > "$RUNNER_TEMP/expected-apks"
+            sort SHA256SUMS | diff -u "$RUNNER_TEMP/expected-apks" -
+            sha256sum --strict --check SHA256SUMS
+          )
 
-      - name: Stage and verify the beta before publishing
+      - name: Check the draft against the signed inventory
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" == v2.0.0-beta.2 && "$IS_PRERELEASE" == true ]]
+          [[ "$TAG" == v2.0.0-beta.3 && "$IS_PRERELEASE" == true ]]
           notes=.github/release-notes.md
           test -s "$notes"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # A failed lookup must never be treated as permission to create a draft.
+          gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          if ! jq -e --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)' "$RUNNER_TEMP/releases.json"; then
             echo "::error::Release or draft already exists. Review it before retrying."
             exit 1
           fi
           gh release create "$TAG" --verify-tag --draft --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "ANONERO 2.0.0-beta.2" --notes-file "$notes" \
+            --target "$GITHUB_SHA" --title "ANONERO 2.0.0-beta.3" --notes-file "$notes" \
             dist/*.apk dist/SHA256SUMS
           release_id="$(gh release view "$TAG" --json databaseId --jq '.databaseId')"
           [[ "$release_id" =~ ^[0-9]+$ ]]
           gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/draft.json"
-          jq -e '.draft and .prerelease and .tag_name == "v2.0.0-beta.2" and
-            .name == "ANONERO 2.0.0-beta.2" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
+          jq -e '.draft and .prerelease and .tag_name == "v2.0.0-beta.3" and
+            .name == "ANONERO 2.0.0-beta.3" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
           ( cd dist && sha256sum -- *.apk SHA256SUMS ) | sort > "$RUNNER_TEMP/local-sums"
           jq -r '.assets[] | select(.state == "uploaded") |
             [(.digest | sub("^sha256:"; "")), .name] | join("  ")' "$RUNNER_TEMP/draft.json" |
             sort > "$RUNNER_TEMP/remote-sums"
           diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/remote-sums"
           [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
-          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
-            -F draft=false -F prerelease=true -f make_latest=false \
-            --jq .html_url
+          {
+            echo "## Draft awaiting separate owner approval"
+            echo "Draft ID \`$release_id\` · Tag \`$TAG\` · Commit \`$GITHUB_SHA\`"
+            echo
+            echo 'Verified SHA-256 digests'
+            echo '```text'
+            cat "$RUNNER_TEMP/local-sums"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

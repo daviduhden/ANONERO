@@ -1,0 +1,87 @@
+#
+# Copyright (c) 2026, David Uhden Collado
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+
+"""Exercise native archive installation with synthetic files in CI."""
+
+import hashlib
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class NativeInventoryTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+        monero = subprocess.check_output(
+            ["git", "rev-parse", "HEAD:external-libs/monero"], cwd=ROOT, text=True
+        ).strip()
+        rows = [f"source_sha={self.sha}", f"monero_sha={monero}", "monero_describe=fixture"]
+        for name in (
+            "external-libs/patches/sample.patch",
+            "native-out/arm64-v8a/monero/libwallet_api.a",
+            "native-out/armeabi-v7a/monero/libwallet_api.a",
+            "native-out/include/wallet2_api.h",
+            "native-out/VERSION",
+        ):
+            path = self.root / name.replace("native-out/", "native-artifact/")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = name.encode()
+            path.write_bytes(data)
+            rows.append(f"{hashlib.sha256(data).hexdigest()}  {name}")
+        self.artifact = self.root / "native-artifact"
+        self.manifest = self.artifact / "NATIVE-MANIFEST.txt"
+        self.manifest.write_text("\n".join(rows) + "\n")
+
+    def install(self):
+        return subprocess.run(
+            ["bash", str(ROOT / ".github/scripts/install-native-archives.sh")],
+            cwd=self.root,
+            env={**os.environ, "GIT_DIR": str(ROOT / ".git"), "GITHUB_SHA": self.sha},
+            check=False,
+            timeout=10,
+        ).returncode
+
+    def test_verified_files_only(self):
+        self.assertEqual(self.install(), 0)
+        self.assertTrue((self.root / "external-libs/include/wallet2_api.h").is_file())
+        self.assertFalse((self.root / "external-libs/NATIVE-MANIFEST.txt").exists())
+
+    def test_stale_commit(self):
+        self.manifest.write_text(self.manifest.read_text().replace(self.sha, "stale"))
+        self.assertNotEqual(self.install(), 0)
+
+    def test_extra_file(self):
+        (self.artifact / "include/extra.h").touch()
+        self.assertNotEqual(self.install(), 0)
+
+    def test_tampered_archive(self):
+        (self.artifact / "arm64-v8a/monero/libwallet_api.a").write_bytes(b"changed")
+        self.assertNotEqual(self.install(), 0)
+        self.assertFalse((self.root / "external-libs/arm64-v8a").exists())
+
+    def test_changed_patch(self):
+        (self.root / "external-libs/patches/sample.patch").write_bytes(b"changed")
+        self.assertNotEqual(self.install(), 0)

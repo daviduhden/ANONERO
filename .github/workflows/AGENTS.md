@@ -23,7 +23,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
   - `tag`: existing `v*` tag to build; required.
-  - `publish`: publish signed APKs to GitHub Releases; default `false`.
+  - `publish`: stage a private draft for owner review; default `false`.
   - `run_instrumented`: pass through to `test.yml`; default `true`.
   Jobs:
   - `authorize`: owner gate; every other job needs it.
@@ -39,7 +39,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `prepare`: verifies distinct signer certificates and public keys, all checksums,
     and the two canonical universal filenames before staging release assets.
   - `publish`: only when `publish == true`; re-checks the tag, verifies checksums, and
-    publishes without overwriting existing assets.
+    stops at a verified draft. Final publication requires a separate decision.
 
 - `dependency-review.yml` — manually dispatched, owner-gated dependency review for
   owner-supplied `base` and `head` refs. It uses the pinned
@@ -84,7 +84,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - On this release branch, dispatch only from `2.0.0-beta` with
-  `v2.0.0-beta.2`. The usual main-only environment policies will block this
+  `v2.0.0-beta.3`. The usual main-only environment policies will block this
   run. Obtain explicit owner permission before temporarily adding that exact
   branch to each environment. Keep required reviews and the existing main
   policies. Remove only the new policies when the run ends.
@@ -126,7 +126,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 - Do not add a debug signing fallback to release builds.
 - Do not remove artifact verification, checksum verification, or signature
   verification.
-- Publishing requires `publish == true`, instrumentation, a valid `tag` input, and successful preparation.
+- Staging requires `publish == true`, instrumentation, a valid `tag` input, and successful preparation.
   A disabled `publish` input must still leave the signed artifacts available for review.
 - Do not overwrite an existing release's assets. The current workflow refuses this.
 - Do not add a step that uploads source, artifacts, logs, environment data, or build
@@ -141,10 +141,13 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, including the beta suffix, code 4, and the
+- Require the complete version, including the beta suffix, code 7, and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
-  before publishing the pre-release. Never reuse an existing release.
+  before requesting final approval. Never reuse an existing release.
+- Check every native download against the checkout and Monero gitlink.
+  Recompute patch and file digests before copying any library. Require
+  artifact digest verification even during partial reruns.
 - Expected artifacts: three APKs per flavor (`arm64-v8a`, `armeabi-v7a`, universal)
   for `anon` and `nero`. The two canonical universal copies bring the signed file count to eight.
 - Expected application IDs: `dev.uhden.anon` and `dev.uhden.nero`.
@@ -263,3 +266,18 @@ Keep lint eligible after an authorized JVM job fails. Waiting for a successful
 job's cache save on cold runners must preserve independent diagnostics.
 
 Stage the native manifest outside native-out, verify all checksum records after the three provenance lines, then move it into the upload tree. Never hash the manifest itself.
+
+## APK evidence across attempts
+
+Keep upload names unique by run and attempt. On a partial rerun, derive every
+APK download from the current run ID and the successful producer's
+`producer_attempt` output. Reject digest mismatches. Never search for the
+latest artifact or infer the producer from the consumer's attempt number.
+Before signing, reject duplicate ZIP names and require little-endian ET_DYN
+headers for packaged native libraries. Repeat the ELF type check with the
+architecture checks after signing. The job summary may contain public APK
+hashes and counts from validated reports only.
+
+Check the environment certificate fingerprint against the reviewed workflow
+pin before using any signing secret. Compare both app pins with the signing
+guide and previous releases. Never update them solely from a failing run.

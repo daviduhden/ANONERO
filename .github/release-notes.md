@@ -13,6 +13,12 @@ your seed, PIN, wallet files, or backup password.
 - The Kotlin wallet session layer tracks wallet ownership across operations.
   The build checks the Kotlin/JNI interface and the native C++ archive
   checksums before linking the Android wallet library.
+- Imported payments show wallet2 destinations even if a previous payment
+  left multiple recipients in navigation state.
+- Changing LWS consent pauses the current connection. Restart after saving.
+  Clearnet LWS over custom SOCKS5 now requires TLS even for loopback.
+- NERO cannot broadcast imported signed transaction files. Keep the
+  original payment details and verify all destinations before signing.
 
 ## Network and privacy
 
@@ -44,7 +50,7 @@ data does not automatically transfer to these apps.
    the download directory. Substitute the exact filename for other builds.
 
    ```sh
-   apk=ANON-2.0.0-beta.2-arm64-v8a.apk
+   apk=ANON-2.0.0-beta.3-arm64-v8a.apk
    sha256sum "$apk"
    apksigner verify --verbose --print-certs "$apk"
    aapt2 dump badging "$apk"
@@ -52,8 +58,8 @@ data does not automatically transfer to these apps.
 
 3. Compare the hash with the exact filename in SHA256SUMS and the signer
    SHA-256 certificate digest with the independently trusted
-   [signing record](https://github.com/daviduhden/ANONERO/blob/v2.0.0-beta.2/docs/android-release-signing.md).
-   Check for version `2.0.0-beta.2`, code `6`, and the correct application ID
+   [signing record](https://github.com/daviduhden/ANONERO/blob/v2.0.0-beta.3/docs/android-release-signing.md).
+   Check for version `2.0.0-beta.3`, code `7`, and the correct application ID
    (`dev.uhden.anon` or `dev.uhden.nero`). Stop if any check fails.
 4. Open the verified APK with Android's package installer. Allow installation
    from the selected source only as needed. An in-place update requires

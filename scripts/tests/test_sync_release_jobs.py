@@ -35,6 +35,54 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         self.source = (ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8")
         self.release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
+    def test_signing_identity_matches_the_reviewed_fingerprint_for_each_flavor(self):
+        guide = (ROOT / "docs/android-release-signing.md").read_text(encoding="utf-8")
+        for flavor in ("anon", "nero"):
+            row = next(
+                line for line in guide.splitlines() if line.startswith(f"| {flavor.upper()} |")
+            )
+            pin = row.split("`")[-2]
+            self.assertRegex(pin, r"^[0-9a-f]{64}$")
+            job = self.release.split(f"\n  sign-{flavor}:\n", 1)[1].split("    steps:", 1)[0]
+            self.assertIn(f'EXPECTED_CERT_SHA256: "{pin}"', job)
+        self.assertIn('"$CERT_SHA256" == "$EXPECTED_CERT_SHA256"', self.release)
+        self.assertEqual(self.release.count("Unexpected minimum SDK or debuggable APK"), 2)
+
+    def test_release_stops_for_review_of_the_verified_draft(self):
+        job = self.release.split("\n  publish:\n", 1)[1]
+        self.assertIn("environment: release", job)
+        self.assertIn("gh api --paginate --slurp", job)
+        self.assertIn('gh release create "$TAG" --verify-tag --draft', job)
+        self.assertIn('diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/remote-sums"', job)
+        self.assertNotIn("draft=false", job)
+        self.assertNotIn("gh release edit", job)
+        self.assertNotIn("--clobber", job)
+
+    def test_every_native_download_is_verified_before_installation(self):
+        for workflow, count in ((self.source, 2), (self.release, 3)):
+            self.assertEqual(workflow.count("path: native-artifact"), count)
+            self.assertEqual(
+                workflow.count("digest-mismatch: error\n          path: native-artifact"), count
+            )
+            self.assertEqual(
+                workflow.count("run: bash .github/scripts/install-native-archives.sh"), count
+            )
+
+    def test_partial_reruns_consume_the_producers_artifacts(self):
+        for prefix, producer in (
+            ("unsigned-anon", "build"),
+            ("unsigned-nero", "build"),
+            ("signed-anon", "sign-anon"),
+            ("signed-nero", "sign-nero"),
+            ("anonero-signed", "prepare"),
+        ):
+            job = self.release.split(f"\n  {producer}:\n", 1)[1].split("    steps:", 1)[0]
+            self.assertIn("producer_attempt: ${{ github.run_attempt }}", job)
+            name = "name: " + prefix + "-${{ github.run_id }}-"
+            download = name + "${{ needs." + producer + ".outputs.producer_attempt }}"
+            self.assertIn(download + "\n          digest-mismatch: error", self.release)
+            self.assertEqual(self.release.count(name + "${{ github.run_attempt }}"), 1)
+
     def test_native_manifest_stays_outside_its_input_tree(self):
         for workflow in (self.source, self.release):
             stage = workflow.split("Stage native archives and build manifest", 1)[1].split(
@@ -43,7 +91,9 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
             self.assertIn('mktemp "$RUNNER_TEMP/native-manifest.', stage)
             self.assertNotIn("> native-out/NATIVE-MANIFEST.txt", stage)
             self.assertLess(stage.index("find native-out"), stage.index('} > "$manifest"'))
-            self.assertLess(stage.index("sha256sum --strict --check"), stage.index('mv -- "$manifest"'))
+            self.assertLess(
+                stage.index("sha256sum --strict --check"), stage.index('mv -- "$manifest"')
+            )
 
     def test_callable_entry_point_is_rejected(self):
         for source, release in (

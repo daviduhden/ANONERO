@@ -57,7 +57,7 @@ the intended base and head in the manual Dependency Review workflow.
   resolve or update the base digest reliably. Native downloads are pinned with hashes
   in `external-libs/build.sh` and need build verification.
 - `gitsubmodule` is omitted: `external-libs/monero` is a security-critical pin tied to
-  the eight-patch series and native release validation. Automated branch bumps would
+  the wallet and container patch series and native release validation. Automated branch bumps would
   usually not be a supported Monero release and require coordinated patch work.
 - `pip` is omitted: `pyproject.toml` contains only Ruff configuration and the Python
   scripts use the standard library.

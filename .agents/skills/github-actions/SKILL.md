@@ -98,7 +98,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   signatures pinned to one distinct certificate and public key per app, and `SHA256SUMS`.
 - The manual `tag` input must match `versionName` and point at the built commit. Re-check
   in `publish`.
-- Publishing requires `publish == true`; a build-only run must leave the signed artifacts
+- Staging requires `publish == true`; a build-only run must leave the signed artifacts
   available without creating a release.
 - Do not overwrite existing release assets.
 - Keep `persist-credentials: false`, timeouts, and concurrency groups unless a change
@@ -142,8 +142,8 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 2. Create a `v<versionName>` tag that points at the release commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta.2` commit. Leave `publish=false`
-   for verification and set `publish=true` only when authorizing a release.
+4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta.3` commit. Leave `publish=false`
+   for verification and set `publish=true` only when authorizing a private draft.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
    of the separate `release` environment and successful instrumentation.
@@ -151,7 +151,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
    each draft asset digest matches the local inventory on the publishing
    runner. A missing digest or an existing draft requires manual review.
    Remove temporary branch permissions after completion or failure.
-7. Confirm signatures with the workflow logs; do not manually re-sign or upload.
+7. Confirm signatures against independently held pins. Stop at the draft.
+   Require a separate owner decision on the exact draft ID, tag SHA and
+   asset inventory before publication. Do not rebuild, re-sign or upload.
 8. If a release fails, fix forward with a new commit/tag. Do not mutate an existing
    release’s assets.
 
@@ -315,3 +317,21 @@ merge/owner action. Do not run `gh api` mutating commands or workflow dispatches
 explicit authorization.
 
 When changing native provenance, keep the metadata-line count synchronized with the sha256sum input and preserve the negative self-inclusion regression.
+
+## Partial release reruns and package validation
+
+Trace each download to its direct producer through `needs`. Check the run ID,
+producer attempt and digest policy separately for each flavor and for the
+prepared release. A signing-only rerun can legitimately have an attempt number
+different from the unsigned build. Keep the two signing environments isolated.
+Run the CI-only packaging regressions through the existing manual Tests workflow
+when authorized. They exercise the embedded unsigned and signed ELF checks
+without signing keys. Review both YAML anchor consumers manually because
+zizmor reports limited anchor support. A success summary covers only the
+checks completed in that step. Verify the uploads and final inventory separately.
+
+Verify the downloaded native inventory in every consumer before installation.
+Compare the dispatched commit and gitlink, recompute the full file list and
+patch hashes from disk, and reject extra or missing entries. For Gradle HTTP
+429 failures preserve the first failure and allow only the bounded initial
+classpath retry documented in the CI guide.

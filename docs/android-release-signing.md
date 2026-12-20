@@ -134,3 +134,17 @@ the checkout.
 4. Check the package and signer fingerprint. Send only the verification APK
    to the console. Keep both the challenge and proof out of source control
    and Releases. Distribution APKs must never include the challenge file.
+
+## Beta update check
+
+Verify code 7 for the proposed 2.0.0-beta.3 build before testing an update
+from code 6. Compare the signer for each app with its own published pin.
+Test the universal APK and the matching ARM split on separate disposable
+installations. Confirm wallet access and profile settings after restart.
+A version code alone cannot establish update compatibility.
+
+Before exposing keystore secrets, the signing workflow compares the public
+environment fingerprint with a second copy in the reviewed workflow for
+each app. The CI regression checks both against the table above. A mismatch
+requires custody review. Never replace a pin to make an unexpected signer
+pass. Recheck the version, SDK floor and debug status on the signed bytes.
