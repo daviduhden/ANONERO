@@ -58,11 +58,11 @@ class DebugApkTest(unittest.TestCase):
         self.assertEqual(len(checks), 2)
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "ANON-example-arm64-v8a.apk"
-            for elf_type in (3, 2):
+            for elf_type, machine in ((3, 183), (2, 183), (3, 40)):
                 with ZipFile(apk, "w") as archive:
                     header = bytearray(20)
                     header[:6] = b"\x7fELF\x02\x01"
-                    header[16:20] = bytes([elf_type, 0, 183, 0])
+                    header[16:20] = bytes([elf_type, 0, machine, 0])
                     archive.writestr("lib/arm64-v8a/libanonero.so", header)
                 for check in checks:
                     script = textwrap.dedent(check.split("\n          PYTHON", 1)[0])
@@ -73,4 +73,8 @@ class DebugApkTest(unittest.TestCase):
                         timeout=10,
                         check=False,
                     )
-                    self.assertEqual(result.returncode, 0 if elf_type == 3 else 1, result.stderr)
+                    self.assertEqual(
+                        result.returncode,
+                        0 if (elf_type, machine) == (3, 183) else 1,
+                        result.stderr,
+                    )

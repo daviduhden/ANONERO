@@ -52,19 +52,21 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('versionName = "2.0.0"', gradle)
         self.assertRegex(gradle, r"(?m)^\s*versionCode = 8$")
-        gate = self.release.split("  authorize:", 1)[1].split("    runs-on:", 1)[0]
-        self.assertIn("github.ref == 'refs/heads/main'", gate)
-        self.assertIn("inputs.tag == '2.0.0'", gate)
+        gate = self.release.split("  authorize:", 1)[1].split("  # BEGIN GENERATED TEST JOBS", 1)[0]
+        self.assertIn('"$GITHUB_REF" != refs/heads/main', gate)
+        self.assertIn('"$REQUESTED_TAG" != v2.0.0', gate)
         self.assertIn(
-            '"$TAG" != "$VERSION" || "$VERSION" != "2.0.0" || "$VERSION_CODE" != 8', self.release
+            '"$TAG" != "v$VERSION" || "$VERSION" != "2.0.0" || "$VERSION_CODE" != 8', self.release
         )
         self.assertIn(
             '"$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA"',
             self.release,
         )
+        self.assertEqual(self.release.count('git cat-file -t "refs/tags/${TAG}"'), 2)
+        self.assertEqual(self.release.count('"$target_sdk" == 37'), 2)
         self.assertIn("--draft --prerelease=false --latest=false", self.release)
         self.assertIn(
-            '.draft == true and .prerelease == false and .tag_name == "2.0.0"', self.release
+            '.draft == true and .prerelease == false and .tag_name == "v2.0.0"', self.release
         )
         self.assertIn('.name == "ANONERO 2.0.0"', self.release)
 

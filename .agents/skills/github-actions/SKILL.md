@@ -96,7 +96,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - Verify before publish: six versioned APKs and two canonical copies, package IDs, versionName/versionCode, minSdk 29,
   non-debuggable, native ABI inventory, 16 KiB arm64 ELF and ZIP alignment, v2/v3
   signatures pinned to one distinct certificate and public key per app, and `SHA256SUMS`.
-- The manual `tag` input must match `versionName` and point at the built commit. Re-check
+- The manual `tag` input must equal v followed by `versionName` and point at the built commit. Re-check
   in `publish`.
 - Staging requires `publish == true`; a build-only run must leave the signed artifacts
   available without creating a release.
@@ -139,7 +139,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Release procedure
 
 1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
-2. Verify ruleset coverage before creating the exact `2.0.0` tag at the approved commit.
+2. Verify ruleset coverage before creating the exact `v2.0.0` tag at the approved commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
 4. Dispatch from `main` at the exact `2.0.0` commit. Leave `publish=false`
@@ -150,10 +150,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 6. Confirm all eight APK files and `SHA256SUMS` are present. Verify that
    each draft asset digest matches the local inventory on the publishing
    runner. A missing digest or an existing draft requires manual review.
-   Remove temporary branch permissions after completion or failure.
-7. Confirm signatures against independently held pins. Stop at the draft.
-   Require a separate owner decision on the exact draft ID, tag SHA and
-   asset inventory before publication. Do not rebuild, re-sign or upload.
+   Keep all deployment policies restricted to main.
+7. Confirm signatures against independently held pins. Verify the draft ID,
+   tag SHA and asset inventory before a separately authorized publication. Do not rebuild, re-sign or upload.
 8. If a release fails, fix forward with a new commit/tag. Do not mutate an existing
    release’s assets.
 
@@ -343,3 +342,14 @@ Keep production checks and unexpected subprocess errors visible.
 When lint reports newer Android UI artifacts, compare the AAR compile
 SDK minor version, manifest floor and transitive Compose requirements
 against the catalog and BOM before proposing pin updates.
+
+## Version selection
+
+Develop and release exclusively from `main`. Use protected annotated
+`v<SemVer>` tags for stable and prerelease commits. Never create a version
+branch. Fail the owner job for an incorrect ref or tag instead of silently
+skipping every job. Verify the tag object type and dereferenced commit
+in both checkouts. Require target SDK 37 and the expected ARM ELF class,
+machine and JNI library set before and after signing. The workflow stops
+at a verified draft. Publication via gh requires explicit authorization
+and successful distribution checks, even when authorized in advance.
