@@ -127,3 +127,60 @@ Stop on discrepancies and preserve existing assets for review.
 Use the [build and release guide](../build-and-release.md) and
 [signing guide](../android-release-signing.md) for release procedures.
 Treat compilation, device tests, signing and publication as separate outcomes.
+
+## Missing APKs after a partial rerun
+
+Compare the run ID, source SHA and successful producer attempt for each
+download. The artifact name ends with the uploader's attempt. A rerun of one
+signing job can consume an earlier successful build from the same run. The two
+signed artifacts can also come from different attempts. Never substitute a
+similarly named artifact from a different run. Missing outputs, expired
+artifacts and digest failures block the release. Preserve the evidence and
+request authorization for a fresh run if the original inputs are unavailable.
+
+Check the public SHA-256 summary against the signed inventory, then verify the
+prepared checksums and the uploaded release assets separately. An ELF type
+failure means the library header did not identify a little-endian shared
+object. Inspect the packaged library and ABI before investigating ZIP alignment.
+Neither header checks nor 16 KiB alignment demonstrate successful device loading.
+
+For Kotlin unused-result diagnostics, identify the operation whose result was
+discarded. Check cleanup failures explicitly, use iteration for side effects,
+and make negative parser tests fail on unexpected successful decoding.
+Compare the same Kotlin sources in both flavor logs before closing the finding.
+
+For native warnings, group by source location and ABI before assigning
+ownership. Inspect template instantiations and operand widths for shifts
+in bc-ur. Check nullable call arguments in easylogging++ against the target
+headers. Inspect the Boost component selection and linked archives before
+deciding whether an unsuccessful variant affected the APK. Preserve the
+first diagnostic, including successful builds. Never suppress these classes
+globally or edit the pinned Monero checkout in place.
+
+For a stale diagnostic export, inspect the generation at the tap, file creation
+and chooser launch. Verify that a previous URI cannot read a new snapshot,
+that clear removes the old file, and that write failure never opens a chooser.
+
+## Maven Central throttling before Gradle tasks
+
+Review the primary HTTP error in the root classpath failure. Stack traces
+repeat the request and may separate it from the HTTP status by many lines.
+Only a Gradle exit code of 1 with matching Maven Central GET or HEAD requests
+and adjacent HTTP 429 responses is eligible for one retry. A task marker,
+multiple build failures, mixed primary request errors or interruption stops
+the wrapper. The first log remains in Actions output.
+
+The single pause varies from 120 to 180 seconds because a one-minute wait can
+still hit throttling and simultaneous runners can repeat the burst. This is
+a bounded mitigation. If throttling persists, record both timestamps, check
+the job's cache policy and keep the final failed exit. Preserve the release
+cache isolation and the separate instrumentation retry policy.
+
+### Native download integrity and draft review
+
+On inventory failure compare the producer attempt with the download name,
+the patch list in the checkout, and the archive entries against the manifest.
+Inspect omitted hidden files or symlinks before changing staging. Preserve
+digest verification. A successful producer does not validate extracted files.
+The draft summary binds all uploaded files to one run. If staging fails, check
+the remote draft by ID before any retry and never overwrite an existing asset.
