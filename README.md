@@ -52,6 +52,9 @@ ANONERO includes code derived from [Monerujo](https://github.com/m2049r/xmrwalle
 See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
 
-The [release checklist](TODO.md) tracks required device and distribution
-evidence. The release workflow stops at a private draft for review of the
-exact signed files. Only published assets are intended for distribution.
+Development and releases use a single branch, `main`. Immutable annotated release tags add a
+`v` prefix to the semantic version, such as `v2.0.0`. The [release checklist](TODO.md)
+tracks the required device and CI evidence. The workflow stages a private
+draft. An operator with explicit advance authorization can publish that
+same draft through GitHub CLI after the [release checks](docs/build-and-release.md)
+pass. Install only published assets.

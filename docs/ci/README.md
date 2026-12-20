@@ -116,7 +116,7 @@ and only the selected architecture in each split. Compare the package ID,
 version name, version code, minimum SDK and debuggability with the build
 configuration.
 
-For signing failures, check the selected environment, branch eligibility,
+For signing failures, check the selected environment, eligibility of `main`,
 approval state and public certificate fingerprint. Verify APK alignment,
 signature schemes, distinct signer identities, checksums and byte equality
 between each universal APK and its canonical alias. Keep signing credentials
@@ -182,8 +182,16 @@ On inventory failure compare the producer attempt with the download name,
 the patch list in the checkout, and the archive entries against the manifest.
 Inspect omitted hidden files or symlinks before changing staging. Preserve
 digest verification. A successful producer does not validate extracted files.
-The draft summary binds all uploaded files to one run. If staging fails, check
-the remote draft by ID before any retry and never overwrite an existing asset.
+The draft summary binds all uploaded files to one run. For `v2.0.0` confirm
+that the protected annotated tag resolves to the dispatched `main` SHA and all
+nine remote files match the run inventory. If staging fails, check the
+remote draft by ID before any retry and never overwrite an existing asset.
+A successful draft job leaves the release private. Follow the
+[publication procedure](../build-and-release.md#verify-and-publish-the-same-draft)
+only when owner authorization covers public distribution and CI, device
+and draft checks pass. After an interrupted GitHub CLI promotion, read
+back the same release ID and verify visibility, flags, tag and digests
+before making another change.
 
 ### Unexpected failure annotation on a passing checker
 

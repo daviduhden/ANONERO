@@ -2,7 +2,7 @@
 
 ## Published baseline
 
-The beta branch at `4c29edcb38a5c03513c0530e24c75beee4979021` produced
+The historical beta commit `4c29edcb38a5c03513c0530e24c75beee4979021` produced
 2.0.0-beta.2
 with version code 6. The [release run](https://github.com/daviduhden/ANONERO/actions/runs/50650276124)
 succeeded on its second attempt. Each flavor reported 155 JVM cases and
@@ -17,8 +17,8 @@ artifact or update result from beta.2 qualifies this candidate. See the
 [remaining gates](TODO.md) and [validation plan](ROADMAP.md).
 
 The three deployment environments currently admit only `main`. The branch
-check in the proposed release workflow also requires `main`. Confirm protection
-of the unprefixed tag and obtain approvals before signing.
+check in the release workflow also requires `main`. The active `v*` ruleset
+covers `v2.0.0`. Verify the annotated tag and commit before signing.
 The public environment fingerprints match the signing guide. Secret names
 alone cannot verify custody or prove a successful signing operation.
 

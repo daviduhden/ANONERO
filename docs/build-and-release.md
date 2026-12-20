@@ -100,9 +100,10 @@ gh workflow run test.yml --ref main \
   -f run_instrumented=true
 ```
 
-Select the branch or tag to test with `--ref`; the workflow executes that dispatched
-commit and accepts no separate checkout ref input. Every job that invokes Gradle verifies
-that `gradle/wrapper/gradle-wrapper.jar` is present before invoking Gradle.
+Use `main` for development, validation and releases. Dispatch Tests from
+that branch and record the actual commit. The workflow accepts no separate
+checkout ref input. Every job that invokes Gradle verifies that
+`gradle/wrapper/gradle-wrapper.jar` is present before invoking Gradle.
 
 Manual dependency review for proposed changes:
 
@@ -114,10 +115,13 @@ gh workflow run dependency-review.yml --ref main \
 
 ## 5. GitHub Actions: release pipeline
 
-`.github/workflows/release.yml` is manual-dispatch only. Check the workflow's
-allowed branch and tag before dispatch. The protected tag, reviewed commit,
-and dispatched SHA must match. Draft creation requires `publish=true` and
-approval of the publication environment.
+Dispatch [Release](../.github/workflows/release.yml) manually from `main`,
+the only development and release branch. Use an immutable, protected, annotated
+tag in the form `v<SemVer>`. For version 2.0.0 the existing tag must be `v2.0.0`, with
+Android `versionName` set to `2.0.0` and `versionCode` set to 8. Tag creation
+and publication require explicit owner authorization. The reviewed commit,
+dispatched SHA, checkout and tag must agree. Check the [environment
+policies](github-security.md) before dispatch.
 
 | Stage | What it does |
 | --- | --- |
@@ -128,23 +132,22 @@ approval of the publication environment.
 | `prepare` | Checks both identities, verifies the artifact inventory and consolidates the APKs and `SHA256SUMS` |
 | `publish` | Runs only when `publish == true`; re-checks the tag/commit, verifies checksums, and stages a new draft for review |
 
-After authorization, use the reviewed branch and existing tag for a
-signing run. Set `branch` and `tag` to their exact names first.
+After authorization, request a signing run without creating a draft.
 
 ```sh
-gh workflow run release.yml --ref "${branch:?}" \
-  -f tag="${tag:?}" -f publish=false -f run_instrumented=true
+gh workflow run release.yml --ref main \
+  -f tag=v2.0.0 -f publish=false -f run_instrumented=true
 ```
 
-For an approved draft, use `publish=true` instead. This starts a full
-build. The legacy input name is retained for dispatch compatibility.
-Every dispatch produces a new inventory. Use only the successful run that
-created the draft for the final review.
+For an authorized draft run, set `publish=true`. This still requires the
+protected `release` environment and stops at a private draft. Each dispatch
+builds a new inventory. Use only the successful run that produced the draft
+for final verification.
 
-Release invariants:
+### Release invariants
 
-- The `tag` input is required; it must exactly match `versionName`, and it must point at the
-  checked-out commit.
+- Require the protected tag `v2.0.0` on the exact dispatched commit.
+  Keep the prefix out of Android version fields and APK filenames.
 - Six versioned APKs, with arm64-v8a, armeabi-v7a and universal builds per app.
   `anon-release.apk` and `nero-release.apk` are byte-identical copies of the universal APKs.
 - Application IDs must be `dev.uhden.anon` / `dev.uhden.nero`.
@@ -160,22 +163,36 @@ Release invariants:
 - Gradle caches are disabled in the publishing workflow to avoid cache poisoning before
   signing.
 
-Follow the [environment review procedure](github-security.md) for a
-dedicated release branch. Review the [release notes](../.github/release-notes.md)
-against the tagged source. The publish job checks all nine draft assets,
-including the checksum file, and stops. Record the draft ID, run, producer
-attempts and commit. Download the private draft for independent review.
-Compare each digest with the job summary, verify every signature and manifest,
-and confirm the notes and protected tag still match the approved source.
-Request explicit authorization for that draft ID before making it public
-through GitHub Releases. Recheck all assets and the tag immediately afterward.
-Never repeat the build to promote an approved draft.
+### Verify and publish the same draft
 
-Dispatch from `main` with the exact protected tag `2.0.0`, title
-`ANONERO 2.0.0` and the [draft notes](../.github/release-notes.md). Confirm the next
-version code exceeds every distributed build. Clear pre-release and set
-Latest on final approval. Preserve every previous release.
-See [Android signing](android-release-signing.md) for custody and recovery.
+1. Confirm the [release checklist](../TODO.md), including physical device
+   tests and updates from previous versions. Require successful CI for
+   both apps and review all warnings. Confirm the version code exceeds
+   every distributed build.
+2. Record the repository, draft ID, workflow run, producer attempts,
+   commit and protected tag. Check the draft title `ANONERO 2.0.0`,
+   pre-release flag, and [notes](../.github/release-notes.md) against the
+   approved revision. Download all nine draft assets for independent
+   inspection. Verify every APK manifest and [signature](android-release-signing.md),
+   compare digests with the job summary, and check `SHA256SUMS` and both
+   universal copies. Reject missing, extra or changed files.
+   When the owner has configured GnuPG signing, sign the verified
+   `SHA256SUMS` outside Actions. Verify and attach `SHA256SUMS.asc`
+   to the same draft and record its digest alongside the nine originals.
+3. Require explicit owner authorization for public distribution. Advance
+   authorization may cover promotion of this exact release once every
+   check succeeds. An operator acting under that authorization can proceed
+   autonomously. Permission to run the workflow or stage a draft alone
+   does not authorize distribution.
+4. Immediately before publication, recheck the remote tag, draft ID,
+   private status, notes and inventory. Use a separate GitHub CLI operation
+   outside Actions to publish the verified draft by ID. Set pre-release to
+   false and mark the stable release as Latest. Never rebuild to promote
+   the draft, overwrite an asset or modify a previous release.
+5. Read back the published release. Confirm the same ID, tag, SHA, title,
+   notes, public status, Latest designation and all recorded file digests. If any
+   check fails or the result is uncertain, halt and preserve the evidence.
+   Inspect the remote state before considering a retry.
 
 ## 6. Build from source as a contributor
 
@@ -229,7 +246,7 @@ The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The firs
 
 ## Candidate verification
 
-The release gate requires tag `2.0.0` on the dispatched main commit
+The release gate requires tag `v2.0.0` on the dispatched `main` commit
 with version code 8. A matching tag requires owner approval. Examples include
 `ANON-2.0.0-universal.apk` and `NERO-2.0.0-universal.apk`.
 

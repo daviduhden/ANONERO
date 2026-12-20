@@ -46,8 +46,9 @@ before removing an old installation.
 ## Release maintainers
 
 A contributor, compromised dependency, runner, or administrator could replace
-release inputs. Review the entire change and require the protected tag,
-checkout, workflow run, and approved commit to resolve to the same SHA.
+release inputs. Review the entire change on `main`. Require the protected
+tag `v2.0.0`, checkout, workflow run and approved commit to resolve to
+the same SHA.
 Follow the [environment review procedure](github-security.md) for branch access.
 
 Gradle runs with read-only repository access and no signing credentials.
@@ -60,7 +61,9 @@ Require instrumentation, package and certificate checks, and verification of
 all six APKs and both universal aliases against the draft assets. Test installation
 and upgrades for both packages. ZIP alignment alone cannot establish behavior
 on a 16 KiB device. Stop on failure. Preserve the tag and keys, investigate the
-draft, and use a new tag and higher version code for a published correction.
+draft, and use a new `v<SemVer>` tag and higher version code for a published
+correction. Follow the [draft verification and publication procedure](build-and-release.md#verify-and-publish-the-same-draft)
+before making the signed assets public.
 
 ## Key custody
 

@@ -98,3 +98,5 @@ Use monero-wallet and native-jni together for two-stage wallet initialization
 and pending payment review. Pair tor-networking and monero-lws when checking
 local destinations through SOCKS, callback loss or consent during reconnect.
 Use wallet-privacy for initial foreground and progress redaction.
+
+Use github-actions for releases from main with protected annotated `v<SemVer>` tags. Never create version branches.

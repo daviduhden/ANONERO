@@ -255,7 +255,7 @@ threat models, regression requirements and remaining boundaries.
     only after merge to the default branch.
   - `.github/workflows/release.yml`: required test suite, unsigned release APKs,
     isolated ANON/NERO signing with pinned certificates, checksum/signature verification,
-    and private draft staging. Final publication needs separate owner approval.
+    and private draft staging. Explicit publication authorization may be granted in advance.
 - **Every diagnosis requires a root-cause pass.** A compile error, compiler warning, test
   failure, crash, JNI diagnostic, or sanitizer report requires the same process
   even when its job succeeds. Review available logs and artifacts from historical,
@@ -535,6 +535,19 @@ For instrumentation diagnoses, reconcile aggregate and nested XML counts with ac
 
 When a parser has a finite allowlist, review allocations before validation as well as the accepted payload. Record which allocations the platform performs before application limits apply.
 
-For the 2.0.0 release, dispatch from main with the exact unprefixed tag
-`2.0.0`. Verify tag protection independently of the older `v*` rule.
-Never repoint the tag, reuse beta APKs or promote a draft automatically.
+## Release history
+
+Use only `main` for development and distribution. Never create release branches.
+Identify each version by an immutable annotated `v<SemVer>` tag on main,
+including prereleases such as `v2.1.0-beta.1`. Sign with the configured identity.
+The Android version omits the leading v. Tag pushes never dispatch workflows.
+Review the exact draft and asset digests before an authorized publication.
+Never reuse beta APKs or infer authorization from a workflow result.
+
+Release provenance protects installed wallets against package substitution.
+A mutable or ambiguous ref could bind a trusted signature to unrelated code.
+Dispatch on main, verify the annotated tag and exact checkout, and validate
+target SDK and ELF architecture before and after signing. Keep the two
+signers isolated. Require CI evidence for both ARM ABIs and physical upgrade
+checks. These controls cannot establish wallet runtime safety or anonymity.
+On mismatch stop distribution and fix forward without moving a published tag.

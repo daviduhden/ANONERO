@@ -6,6 +6,7 @@ authorized CI. Check the [release blockers](TODO.md) after each stage.
 
 ## 1. Candidate CI
 
+Select a commit on `main`. Use a protected annotated `v<SemVer>` tag for distribution.
 Compare both flavors on the same SHA. Preserve initial reports and review
 compiler warnings even after a successful retry. Require Kotlin tests,
 static checker regressions, localization, Android Lint, native archives,

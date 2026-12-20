@@ -31,8 +31,8 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
   language alone does not establish that the Android build was analyzed.
 - Review each active ruleset's conditions, bypass list, and protections
   against deletion and forced updates for `main` and release tags matching
-  `v*`. Verify `refs/tags/2.0.0` separately. That literal tag requires
-  its own inclusion. Keep the action allowlist aligned with full-length reviewed commit
+  `v*`. Verify that the effective rules include `refs/tags/v2.0.0`.
+  Keep the action allowlist aligned with full-length reviewed commit
   pins. Review token permissions per job, including jobs that use caches.
 
 Before retrying a failed Java/Kotlin analysis, compare the hosted extractor
@@ -83,13 +83,16 @@ for env in android-anon-release android-nero-release release; do
 done
 ```
 
-1. Record the original branch policy IDs and names. If only `main` is allowed,
-   obtain explicit administrative authorization before admitting a dedicated
-   release branch. Add only its exact name to the required environments.
-2. Record each newly created ID. Preserve `main`, all existing rules, reviewers,
-   and bypass settings. Never grant a wildcard exception.
-3. Before each approval, compare the reviewed SHA with the protected tag,
-   run, and checkout. Review the [build and release checks](build-and-release.md)
+1. Confirm that all three environments admit only `main`. Keep the same
+   branch for development and distribution. Never add a temporary branch,
+   wildcard or tag exception to get a deployment through.
+2. Record the policy IDs, required reviewers and bypass settings. Preserve
+   signing key isolation. Only the draft job may request repository write
+   access in the release workflow.
+3. Before each approval, compare the reviewed SHA with the protected
+   `v<SemVer>` tag, run and checkout. Review the [build and release checks](build-and-release.md)
    and [signing identities](android-release-signing.md). Reject mismatches.
-4. On completion or abort, remove only the temporary IDs you created.
-   Read back all policies and compare them with the original inventory.
+4. The environment approval permits draft staging. Require owner
+   authorization for the separate GitHub CLI publication, which may be
+   granted in advance subject to successful CI, device and draft checks.
+   Recheck the effective policies after any authorized administrative change.

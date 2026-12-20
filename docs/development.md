@@ -202,8 +202,9 @@ both workflows. The `--check` option detects drift without writing files.
 
 ## Reading CI results
 
-Repository workflows require manual dispatch and an owner authorization
-check. The [Tests workflow](../.github/workflows/test.yml) runs JVM tests
+Keep development and releases on `main`. Use protected annotated `v<SemVer>` tags
+for releases, including `v2.0.0` for Android version 2.0.0. Repository
+workflows require manual dispatch and an owner authorization check. The [Tests workflow](../.github/workflows/test.yml) runs JVM tests
 and Android Lint for both flavors. Separate jobs check the JNI contract,
 localization, and the Kotlin/C++ source layout. The native job builds the
 archives. Assembly links the JNI library and checks the API 29 floor.
@@ -213,9 +214,10 @@ skipped job provides no device coverage.
 Check the revision, exit status, and reports for both flavors. A passing
 build alone cannot establish that the wallet behaves correctly on a device.
 The [release workflow](../.github/workflows/release.yml) requires successful
-instrumentation before signing. Publishing requires a separate input and
-release eligibility. See [build and release](build-and-release.md) for the
-signing and publishing controls.
+instrumentation before signing. Its `publish` input requests a private draft.
+Public distribution uses GitHub CLI outside Actions after verification and
+explicit owner authorization, which can be granted in advance. See
+[build and release](build-and-release.md) for the signing and publishing controls.
 
 ## Before submitting
 

@@ -36,6 +36,6 @@ reports separately and exclude wallet data, secrets and network identifiers.
   devices, library loading and checksums. Review third-party redistribution
   obligations and protection of release environments before publication.
 - [ ] Obtain separate owner decisions for any tag, workflow or publication.
-- [ ] Confirm main-only deployment and protection of the exact 2.0.0 tag.
+- [ ] Confirm main-only deployment and protection of the exact v2.0.0 tag.
   Keep required reviewers. Review the draft ID, tag, notes, APK signatures
-  and remote digests before separately approving publication.
+  and remote digests before authorized publication.

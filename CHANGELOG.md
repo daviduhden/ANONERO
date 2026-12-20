@@ -21,7 +21,9 @@
 - Compare JNI source types and strengthen APK checks and artifact selection
   during partial reruns. Keep release publication manual and owner-gated.
 - Recheck native inputs after download, stagger the single Maven Central
-  throttle retry and stop at a verified release draft for owner review.
+  throttle retry and stage a verified release draft from main.
+- Require annotated version tags such as `v2.0.0` and check ARM ELF
+  architecture and target SDK before and after signing.
 - Address ARM32 shift warnings in bc-ur and the null default argument
   in easylogging++ during container builds.
 - Report oversized QR encoding failures without displaying stale data.

@@ -394,8 +394,11 @@ bytes between review and publication. Keep the two signing identities in
 their own environments. Only the release job receives write access to
 stage a new draft. Compare the protected tag with the run SHA, the remote
 asset names and digests with the signed inventory, and the notes with the
-reviewed revision. Leave the draft private for a separate owner decision.
-Rebuilding does not preserve approval of the previously reviewed files.
+reviewed revision. Keep the draft private until CI, physical devices and
+the exact signed files pass review. Explicit advance owner authorization
+can permit autonomous promotion of the same draft by ID through GitHub
+CLI outside the workflow. Any change to the authorized inputs invalidates
+the review. A new build requires a new inventory and verification.
 
 The draft exposes public package metadata to repository collaborators and
 links the publisher to the signing identities. It must contain no wallet
@@ -418,10 +421,11 @@ preserve recovery files and investigate before retrying.
 
 ### Stable tag and signing boundary
 
-The unprefixed tag `2.0.0` falls outside a `v*` ruleset. Protect that
-exact tag against deletion and replacement before creating it. A writer
-could otherwise redirect a trusted download to a different commit.
-Dispatch from reviewed main with the existing per-app environment gates,
+Use `main` as the sole development and release branch. Before creating
+an immutable annotated `v<SemVer>` tag, confirm that effective rules protect it against deletion
+and replacement. For 2.0.0, verify that `v*` covers the exact tag
+`v2.0.0`. A writer could otherwise redirect a trusted download to a
+different commit. Dispatch from `main` with the per-app environment gates,
 require the tag, checkout and build SHA to agree, and compare the signed
 draft against the run before publication. No wallet data belongs in these
 checks. Existing package identities and API 29 must survive upgrades.
