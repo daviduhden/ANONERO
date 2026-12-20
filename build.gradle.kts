@@ -33,3 +33,16 @@ buildscript {
 plugins {
     alias(libs.plugins.androidApplication) apply false
 }
+
+// CodeQL's Gradle autobuilder requests this JVM lifecycle task after clean.
+// Android exposes variant-specific compilation tasks instead.
+tasks.register("testClasses") {
+    group = "build"
+    description = "Compile both debug flavors and their Kotlin unit tests."
+    dependsOn(
+        ":app:compileAnonDebugKotlin",
+        ":app:compileNeroDebugKotlin",
+        ":app:compileAnonDebugUnitTestKotlin",
+        ":app:compileNeroDebugUnitTestKotlin",
+    )
+}

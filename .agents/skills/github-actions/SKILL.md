@@ -51,6 +51,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   and `python`. Java/Kotlin default-setup validation failed and was not retained on
   2026-12-19; do not add `.github/workflows/codeql.yml` while default setup is configured
   or claim Java/Kotlin coverage without a successful analysis and readback.
+- When changing Android variants, keep the root `testClasses` lifecycle task
+  aligned with the Kotlin app and unit test compilers for both flavors.
+  CodeQL autobuild invokes it after `clean`. Check the setup logs for Kotlin
+  extraction separately from JVM test success.
 - Dependency Review is manual-only: owner-supplied `base`/`head`, vulnerability check on,
   license check off (no project license policy), no `pull-requests: write`, no cache.
 - Secret scanning and push protection are remote settings; keep credential paths in

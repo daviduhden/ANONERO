@@ -26,7 +26,7 @@ State observed through the GitHub API on 2026-12-19 (read-only inspection):
 | Dependency graph | Enabled and verified | Six manifests detected and the SPDX 2.3 SBOM endpoint responds. Automatic dependency submission is active (`Automatic Dependency Submission (Gradle)` workflow) and the dependency graph workflow is active. |
 | Dependency Review | Enabled and verified | Manual `.github/workflows/dependency-review.yml` uses `actions/dependency-review-action` pinned to `v5.0.1`. Owner-authorized run 50507976575 passed for base `937020a` → head `39877dd`, covering the merged Dependabot PR #1/#2 dependency changes with vulnerability checks enabled and license checks disabled. |
 | Code Scanning | Enabled and verified remotely for `actions`, `c-cpp`, `python`; 0 open alerts | CodeQL default setup uses the default query suite, `remote` threat model, and weekly schedule. Analyses at `39877dd` succeeded with zero results; the 13 baseline actions cache-poisoning alerts are closed. The 2026-12-19 Java/Kotlin validation run (50507717872) failed with `unsuccessful execution, exit code: 0` and the language was not retained. |
-| CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin needs a separate build-strategy decision before retrying. |
+| CodeQL | Default setup active; partially compatible | Default setup covers `actions`, `c-cpp`, and `python`. No advanced `codeql.yml` workflow is added because default setup is active and the two mechanisms are incompatible; Java/Kotlin awaits an authorized retry with the root `testClasses` task (section 3.1). |
 | SARIF Integration | Not configured | CodeQL default setup covers `actions`, `c-cpp`, and `python`; Java/Kotlin remains uncovered because default-setup autobuild fails. The existing Python checks and Android Lint are project-specific correctness/quality checks, not a replacement security analyzer; no duplicate SARIF upload is added. |
 | Secret Scanning | Enabled and verified; 0 open alerts | `secret_scanning.status == enabled`; zero open secret-scanning alerts. Non-provider patterns and validity checks remain disabled: the 2026-12-19 API update returned 200 but the readback stayed disabled, so the feature is not applied for this repository/plan. |
 | Push Protection | Enabled and verified | `secret_scanning_push_protection.status == enabled`. Bypass policy remains the GitHub default; the repository is effectively owner-maintained. |
@@ -85,11 +85,15 @@ administration permission. Do not change them further without owner authorizatio
 
 ### 3.1 Enable Java/Kotlin in CodeQL default setup
 
-The default setup covered `actions`, `c-cpp`, and `python`; earlier Java/Kotlin
-autobuild failed. On 2026-12-19 the setup was updated to include `java-kotlin` and a
-CodeQL validation run (50507717872) was started. The validation analysis failed with
-`unsuccessful execution, exit code: 0`, and the readback still lists only `actions`,
-`c-cpp`, and `python`. The request used:
+[Setup run 50507717872](https://github.com/daviduhden/ANONERO/actions/runs/50507717872)
+ran Gradle `clean` and then failed because the Android build had no `testClasses`
+task. The root build now maps that lifecycle task to the Kotlin application and
+unit test compilers for both debug flavors. It does not run tests, assemble APKs,
+or replace the JNI checks. The existing JVM job exercises these compilers.
+
+With separate administrative approval, confirm the current language list and
+settings before retrying. Preserve any changes made since the last readback.
+The previous request was:
 
 ```sh
 gh api -X PATCH repos/daviduhden/ANONERO/code-scanning/default-setup --input - <<'JSON'
@@ -109,11 +113,11 @@ gh api repos/daviduhden/ANONERO/code-scanning/default-setup
 gh api 'repos/daviduhden/ANONERO/code-scanning/analyses?per_page=10'
 ```
 
-Because the Java/Kotlin default analysis fails without a supported build, do not add a
-second advanced CodeQL workflow while default setup remains configured. Make a separate
-decision between fixing the default setup and replacing it with an advanced workflow;
-an advanced workflow would need a manual-only-compatible design and a working Android
-build strategy, or an explicit change to the repository CI policy.
+Check that the setup run compiled both flavors, that `java-kotlin` remains in
+the language list, and that Code Scanning accepted a Java/Kotlin analysis for
+the expected commit with Kotlin sources extracted. If validation fails, inspect
+the Android SDK and compiler logs before retrying. Keep the existing default
+setup active and avoid a concurrent advanced workflow.
 
 ### 3.2 Secret scanning generic patterns and validity checks
 
