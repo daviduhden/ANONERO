@@ -145,8 +145,7 @@
     <string name="importing_unsigned_transaction">Импорт неподписанной транзакции</string>
     <string name="import_outputs_failed">Не удалось импортировать выходы</string>
     <string name="import_key_images_failed">Не удалось импортировать образы ключей</string>
-    <string name="import_unsigned_failed">Не удалось импортировать неподписанную транзакцию</string>
-    <string name="unsigned_tx_count_invalid">Недопустимый набор неподписанных транзакций: найдено %1$d; требуется ровно 1</string>
+    <string name="import_unsigned_failed">Не удалось импортировать неподписанную транзакцию. В наборе должна быть ровно одна транзакция.</string>
 
     <string name="language">Язык</string>
     <string name="language_system">Системный язык</string>
@@ -359,7 +358,6 @@
         <item quantity="other">осталось %1$s блока</item>
     </plurals>
     <string name="invalid_restore_height">Введите неотрицательную целую высоту восстановления.</string>
-    <string name="nero_backup_passphrase_prompt">Выберите парольную фразу для резервной копии длиной не менее 8 символов. Она понадобится для восстановления этого кошелька только для просмотра.</string>
     <string name="wallet_target_not_empty">Уже существуют данные или учётные данные кошелька. Сначала восстановите этот кошелёк. Чтобы заменить его, сохраните мнемоническую фразу или резервную копию и явно выполните удаление кошелька.</string>
 
     <string name="settings_network_nodes">Сеть и узлы</string>

@@ -145,8 +145,7 @@
     <string name="importing_unsigned_transaction">正在导入未签名交易</string>
     <string name="import_outputs_failed">无法导入输出</string>
     <string name="import_key_images_failed">无法导入密钥映像</string>
-    <string name="import_unsigned_failed">无法导入未签名交易</string>
-    <string name="unsigned_tx_count_invalid">无效的未签名交易集：找到 %1$d 笔；必须恰好为 1 笔</string>
+    <string name="import_unsigned_failed">无法导入未签名交易。交易集必须恰好包含一笔交易。</string>
 
     <string name="language">语言</string>
     <string name="language_system">系统语言</string>
@@ -353,7 +352,6 @@
         <item quantity="other">剩余 %1$s 个区块</item>
     </plurals>
     <string name="invalid_restore_height">请输入非负整数恢复高度。</string>
-    <string name="nero_backup_passphrase_prompt">请为备份设置至少 8 个字符的密码短语。恢复此仅查看钱包时需要使用它。</string>
     <string name="wallet_target_not_empty">检测到已有的钱包数据或凭据。请先恢复该钱包。若要替换钱包，请先妥善保存助记词或备份，再明确执行钱包清除操作。</string>
 
     <string name="settings_network_nodes">网络与节点</string>

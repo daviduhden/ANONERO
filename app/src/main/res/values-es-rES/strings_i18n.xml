@@ -227,7 +227,6 @@
         <item quantity="other">quedan %1$s bloques</item>
     </plurals>
     <string name="invalid_restore_height">Introduce una altura de restauración entera no negativa.</string>
-    <string name="nero_backup_passphrase_prompt">Elige una frase de contraseña de al menos 8 caracteres para la copia de seguridad. La necesitarás para restaurar esta cartera de solo lectura.</string>
     <string name="wallet_target_not_empty">Ya existen datos o credenciales de una cartera. Recupera esa cartera antes de continuar. Para sustituirla, conserva su semilla o una copia de seguridad y bórrala explícitamente primero.</string>
 
     <string name="settings_network_nodes">Red y nodos</string>

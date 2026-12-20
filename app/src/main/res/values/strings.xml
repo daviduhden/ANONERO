@@ -146,8 +146,7 @@
     <string name="importing_unsigned_transaction">Importing unsigned transaction</string>
     <string name="import_outputs_failed">Failed to import outputs</string>
     <string name="import_key_images_failed">Failed to import key images</string>
-    <string name="import_unsigned_failed">Failed to import unsigned transaction</string>
-    <string name="unsigned_tx_count_invalid">Invalid unsigned transaction set: found %1$d; exactly 1 is required</string>
+    <string name="import_unsigned_failed">Could not import the unsigned transaction. Only sets with exactly one transaction are supported.</string>
     <string name="signed_broadcast_unavailable">NERO cannot broadcast this transaction until it can verify that the signed file matches the reviewed payment.</string>
     <string name="original_seed_passphrase">Original seed passphrase</string>
     <string name="archive_password">Backup password</string>

@@ -225,7 +225,6 @@
         <item quantity="other">%1$s blocks left</item>
     </plurals>
     <string name="invalid_restore_height">Enter a non-negative whole restore height.</string>
-    <string name="nero_backup_passphrase_prompt">Choose a backup passphrase with at least 8 characters. You will need it to restore this view-only wallet.</string>
     <string name="wallet_target_not_empty">Wallet data or credentials already exist. Recover that wallet before continuing. To replace it, keep its seed or backup and explicitly wipe it first.</string>
 
     <string name="settings_network_nodes">Network &amp; Nodes</string>
