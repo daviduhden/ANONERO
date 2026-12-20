@@ -1,25 +1,4 @@
-From c6a4f51fd6d7e4903f0dd986420de246ff23a59e Mon Sep 17 00:00:00 2001
-From: tobtoht <tob@featherwallet.org>
-Date: Tue, 12 Mar 2024 11:07:57 +0100
-Subject: [PATCH 5/5] coin control
-
----
- src/simplewallet/simplewallet.cpp |   2 +-
- src/wallet/api/CMakeLists.txt     |   8 +-
- src/wallet/api/coins.cpp          | 186 ++++++++++++++++++++++++++++++
- src/wallet/api/coins.h            |  40 +++++++
- src/wallet/api/coins_info.cpp     | 122 ++++++++++++++++++++
- src/wallet/api/coins_info.h       |  71 ++++++++++++
- src/wallet/api/wallet.cpp         | 170 +++++++++++++++++++++------
- src/wallet/api/wallet.h           |  10 +-
- src/wallet/api/wallet2_api.h      |  52 ++++++++-
- src/wallet/wallet2.cpp            |  46 +++++++-
- src/wallet/wallet2.h              |  11 +-
- 11 files changed, 667 insertions(+), 51 deletions(-)
- create mode 100644 src/wallet/api/coins.cpp
- create mode 100644 src/wallet/api/coins.h
- create mode 100644 src/wallet/api/coins_info.cpp
- create mode 100644 src/wallet/api/coins_info.h
+# Let users inspect and select individual outputs when funding a transaction.
 
 diff --git a/src/simplewallet/simplewallet.cpp b/src/simplewallet/simplewallet.cpp
 index 1553a0d9..0fea639a 100644

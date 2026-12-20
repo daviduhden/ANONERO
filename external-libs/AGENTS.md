@@ -82,6 +82,10 @@ If restoring or changing the patch series:
 - Keep the Monero submodule at the official pinned commit. Use `git apply --index`
   as `apply.sh` does so `git describe` remains deterministic.
 - Add patches in application order with stable names.
+- Use one short `#` comment explaining why each patch is needed before
+  the first diff. Keep authorship, upstream references and license notices
+  in the accompanying documentation. For header-only edits, compare the
+  bytes from the first diff onward against the previous revision.
 - Update `apply.sh` only if the patch layout changes; it currently applies every
   `*.patch` in lexical order.
 - Keep the marker check (`struct CoinsInfo`) consistent with the first/last patch.

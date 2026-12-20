@@ -1,12 +1,4 @@
-From 245903d001216dd1521bad692b9d6c3911a427a2 Mon Sep 17 00:00:00 2001
-From: Czarek Nakamoto <cyjan@mrcyjanek.net>
-Date: Fri, 20 Feb 2026 08:03:01 +0100
-Subject: [PATCH 6/6] drop generate_translations_header.c requirement
-
----
- CMakeLists.txt              |  9 +----
- translations/CMakeLists.txt | 79 +++++++++++++------------------------
- 2 files changed, 30 insertions(+), 58 deletions(-)
+# Avoid running an Android translation generator on the build host.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index d9225f12..3cc28f7d 100644

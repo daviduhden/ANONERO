@@ -1,42 +1,4 @@
-From 30af93455b97fd7f1ad437bbde95605737f0785d Mon Sep 17 00:00:00 2001
-From: tobtoht <tob@featherwallet.org>
-Date: Tue, 12 Mar 2024 09:42:37 +0100
-Subject: [PATCH 4/5] polyseed
-
-Co-authored-by: Czarek Nakamoto <cyjan@mrcyjanek.net>
----
- .gitmodules                            |   6 +
- CMakeLists.txt                         |   4 +-
- contrib/epee/include/wipeable_string.h |   7 +
- contrib/epee/src/wipeable_string.cpp   |  10 ++
- external/CMakeLists.txt                |   2 +
- external/polyseed                      |   1 +
- external/utf8proc                      |   1 +
- src/CMakeLists.txt                     |   1 +
- src/cryptonote_basic/CMakeLists.txt    |   1 +
- src/cryptonote_basic/account.cpp       |  23 +++-
- src/cryptonote_basic/account.h         |   6 +
- src/cryptonote_config.h                |   2 +
- src/polyseed/CMakeLists.txt            |  25 ++++
- src/polyseed/pbkdf2.c                  |  85 ++++++++++++
- src/polyseed/pbkdf2.h                  |  46 +++++++
- src/polyseed/polyseed.cpp              | 182 +++++++++++++++++++++++++
- src/polyseed/polyseed.hpp              | 167 +++++++++++++++++++++++
- src/wallet/api/wallet.cpp              |  70 ++++++++++
- src/wallet/api/wallet.h                |  10 ++
- src/wallet/api/wallet2_api.h           |  25 ++++
- src/wallet/api/wallet_manager.cpp      |   9 ++
- src/wallet/api/wallet_manager.h        |  10 ++
- src/wallet/wallet2.cpp                 | 100 ++++++++++++--
- src/wallet/wallet2.h                   |  30 +++-
- 24 files changed, 805 insertions(+), 18 deletions(-)
- create mode 160000 external/polyseed
- create mode 160000 external/utf8proc
- create mode 100644 src/polyseed/CMakeLists.txt
- create mode 100644 src/polyseed/pbkdf2.c
- create mode 100644 src/polyseed/pbkdf2.h
- create mode 100644 src/polyseed/polyseed.cpp
- create mode 100644 src/polyseed/polyseed.hpp
+# Let the JNI adapter create and recover wallets from 16-word Polyseed phrases.
 
 diff --git a/.gitmodules b/.gitmodules
 index 6c784440..c51355e0 100644

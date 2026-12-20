@@ -1,12 +1,4 @@
-From abc34b5463b9e0b2269093f77d22b4fa6483eee0 Mon Sep 17 00:00:00 2001
-From: Czarek Nakamoto <cyjan@mrcyjanek.net>
-Date: Mon, 24 Jun 2024 10:49:12 +0200
-Subject: [PATCH 1/5] use proper error handling in get_seed
-
----
- src/wallet/api/wallet.cpp | 17 ++++++++++++-----
- src/wallet/wallet2.cpp    |  5 ++++-
- 2 files changed, 16 insertions(+), 6 deletions(-)
+# Let the wallet API report seed export failures to the mnemonic fallback.
 
 diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
 index dc457439..c2ba5e8b 100644

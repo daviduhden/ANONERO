@@ -1,41 +1,4 @@
-From dff5baee79f5e6785f5a7d0b168c2b9fc02bffda Mon Sep 17 00:00:00 2001
-From: tobtoht <tob@featherwallet.org>
-Date: Tue, 12 Mar 2024 10:09:50 +0100
-Subject: [PATCH 2/5] UR functions
-
-This commit adds UR functions for UR tasks,
-I believe that the right place to get
-UR strings is the wallet code itself,
-especially because it allows us to
-skip the part when we have to store
-things to file to encode them later.
-Now we are fully in memory
-
-Things broken in the commit
-- ledger support.
-  AUTO_LOCK_CMD macro causes compile time
-  issues with this patch. I don't know why
-  just yet, this is a issue that I'll fix
-  later. However (considering the purpose
-  of this patch) it is not a dealbreaker.
----
- .gitmodules                             |   4 +
- CMakeLists.txt                          |   4 +-
- external/CMakeLists.txt                 |   1 +
- external/bc-ur                          |   1 +
- src/device/device_ledger.cpp            |   5 +-
- src/wallet/CMakeLists.txt               |   1 +
- src/wallet/api/pending_transaction.cpp  |  33 +++
- src/wallet/api/pending_transaction.h    |   1 +
- src/wallet/api/unsigned_transaction.cpp |  42 ++++
- src/wallet/api/unsigned_transaction.h   |   1 +
- src/wallet/api/wallet.cpp               | 309 +++++++++++++++++++++++-
- src/wallet/api/wallet.h                 |   8 +
- src/wallet/api/wallet2_api.h            |  22 +-
- src/wallet/wallet2.cpp                  | 141 +++++++----
- src/wallet/wallet2.h                    |   3 +
- 15 files changed, 519 insertions(+), 57 deletions(-)
- create mode 160000 external/bc-ur
+# Keep UR transfers in memory so signing data never needs a temporary file.
 
 diff --git a/.gitmodules b/.gitmodules
 index 31c6921e..6c784440 100644

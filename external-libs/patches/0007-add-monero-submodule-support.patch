@@ -1,12 +1,4 @@
-From 45d10eb089ba60483a8d25bd22020f9673576995 Mon Sep 17 00:00:00 2001
-From: cyan <cyjan@mrcyjanek.net>
-Date: Thu, 7 Nov 2024 16:46:24 +0000
-Subject: [PATCH 7/7] add monero submodule support
-
----
- CMakeLists.txt                   | 10 +++++-----
- src/wallet/wallet_rpc_server.cpp |  2 +-
- 2 files changed, 6 insertions(+), 6 deletions(-)
+# Keep CMake probes inside Monero and adapt RPC calls to coin selection.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 3cc28f7d..3e9cb87a 100644

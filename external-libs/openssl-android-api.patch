@@ -1,3 +1,5 @@
+# Select the API 29 NDK wrapper without redefining __ANDROID_API__.
+
 --- a/Configurations/15-android.conf
 +++ b/Configurations/15-android.conf
 @@ -63,16 +63,19 @@

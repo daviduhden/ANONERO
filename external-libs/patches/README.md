@@ -14,13 +14,15 @@ adapter uses. `apply.sh` applies every `*.patch` here in lexical order with
 Seven patches are adapted from the Monero patches in
 `MrCyjaneK/monero_c` (`patches/monero/`, `develop`):
 
-- `0004-use-proper-error-handling-in-get_seed.patch`
-- `0005-UR-functions.patch`
-- `0006-add-dummy-device-for-ledger.patch`
-- `0007-polyseed.patch`
-- `0008-coin-control.patch`
-- `0017-drop-generate_translations_header.c-requirement.patch`
-- `0011-add-monero-submodule-support.patch`
+| Local patch | Original patch | Author credit | Commit ID from patch header |
+| --- | --- | --- | --- |
+| 0001 | `0004-use-proper-error-handling-in-get_seed.patch` | Czarek Nakamoto | `abc34b5463b9e0b2269093f77d22b4fa6483eee0` |
+| 0002 | `0005-UR-functions.patch` | tobtoht | `dff5baee79f5e6785f5a7d0b168c2b9fc02bffda` |
+| 0003 | `0006-add-dummy-device-for-ledger.patch` | Czarek Nakamoto | `1790eab7442a70d28362e84097410c1faa3c3370` |
+| 0004 | `0007-polyseed.patch` | tobtoht and Czarek Nakamoto | `30af93455b97fd7f1ad437bbde95605737f0785d` |
+| 0005 | `0008-coin-control.patch` | tobtoht | `c6a4f51fd6d7e4903f0dd986420de246ff23a59e` |
+| 0006 | `0017-drop-generate_translations_header.c-requirement.patch` | Czarek Nakamoto | `245903d001216dd1521bad692b9d6c3911a427a2` |
+| 0007 | `0011-add-monero-submodule-support.patch` | cyan | `45d10eb089ba60483a8d25bd22020f9673576995` |
 
 `monero_c` is licensed under LGPL-3.0; the licence text is in
 `LICENSE-LGPL-3.0`. The patches modify Monero, which remains under its own
@@ -29,6 +31,27 @@ Apache-2.0 application code.
 
 `0008-enforce-tls-for-https-daemon-address.patch` is project-original and is
 provided under Apache-2.0. It is not part of the `monero_c` series.
+
+### License notice for patch 0008
+
+```text
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+```
 
 ## Adaptations
 

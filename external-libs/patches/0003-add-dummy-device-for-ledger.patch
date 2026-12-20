@@ -1,24 +1,4 @@
-From 1790eab7442a70d28362e84097410c1faa3c3370 Mon Sep 17 00:00:00 2001
-From: Czarek Nakamoto <cyjan@mrcyjanek.net>
-Date: Thu, 8 May 2025 13:14:23 +0200
-Subject: [PATCH 3/5] add dummy device for ledger
-
----
- CMakeLists.txt                    |  19 ++--
- src/device/CMakeLists.txt         |   6 +-
- src/device/device.cpp             |  10 +-
- src/device/device.hpp             |  12 +--
- src/device/device_io_dummy.cpp    | 161 ++++++++++++++++++++++++++++++
- src/device/device_io_dummy.hpp    |  82 +++++++++++++++
- src/device/device_ledger.cpp      |   6 +-
- src/device/device_ledger.hpp      |   7 +-
- src/wallet/api/wallet.cpp         | 100 +++++++++++++++++++
- src/wallet/api/wallet.h           |  14 +++
- src/wallet/api/wallet2_api.h      |  13 +++
- src/wallet/api/wallet_manager.cpp |  12 ++-
- 12 files changed, 411 insertions(+), 31 deletions(-)
- create mode 100644 src/device/device_io_dummy.cpp
- create mode 100644 src/device/device_io_dummy.hpp
+# Keep the Ledger API available on Android builds that lack HIDAPI.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 4b7273bf..ea76de39 100644
