@@ -47,14 +47,8 @@ The application is Kotlin + Jetpack Compose. The only project-owned native layer
 C++ JNI adapter in `app/src/main/cpp/`. Monero itself is consumed as prebuilt static
 archives produced by `external-libs/`. There is no project-owned Java.
 
-### Verified repository state (2026-11-09)
+### Source layout
 
-This section records facts verified during the instruction audit. Re-verify before
-relying on it after a significant change.
-
-- The audit baseline was `ed8b097` (`docs: add Apache-2.0 license headers and normalize
-  comment style`). The current hardening cycle adds commits through `52d67d4`; the CI
-  compile-failure fixes, workflow gates, and `docs/ci/` inventory were committed afterwards.
 - `app/src/main/java` contains Kotlin only. There are no `.java` files.
 - The native boundary is the C++ JNI adapter in `app/src/main/cpp/`; there is no
   alternate project-owned native runtime or FFI layer.
@@ -63,16 +57,11 @@ relying on it after a significant change.
 - `external-libs/patches/` contains the eight wallet-API patches (seven from `monero_c`
   plus one project-original TLS-enforcement patch), `apply.sh`, and `README.md`. The
   series is adapted from the `monero_c` Monero patches and applies to
-  the pinned commit; see `external-libs/patches/README.md` for provenance and licence.
-  The local submodule is still unpopulated, so the native build requires CI or a manual
-  `git submodule update --init --recursive` followed by `make -C external-libs patches`.
-- `docs/` had no documentation before this audit. It now contains a documentation index
-  and the architecture, anonymity/privacy/security, features, development, build, state,
-  and dependency documents.
+  the pinned commit; see `external-libs/patches/README.md` for provenance and license.
 - The CI workflow `test.yml` has a `native-language-policy` job that enforces the
   Kotlin/C++ source layout; the release workflow repeats the same check.
 
-### Implemented in source (not runtime-verified by this audit)
+### Wallet capabilities
 
 - Wallet create/restore with Polyseed (16 words) and legacy mnemonics (25 words),
   plus seed passphrases.
@@ -95,7 +84,7 @@ relying on it after a significant change.
 ### Not present or not proven
 
 - No alternate native runtime, FFI layer, or project-owned Java.
-- Runtime, device, or cryptographic proof from this audit. Static inspection can find
+- Runtime, device, or cryptographic proof from static review. Static inspection can find
   defects; it cannot prove correctness or security.
 - Any claim that “it works” without CI, logs, or an explicitly cited artifact.
 
@@ -221,7 +210,7 @@ be reduced without harming fund safety? Record the answers for new/changed bound
 Persist only reviewed fixed diagnostic events. LWS configuration and consent are per
 profile: MAIN keeps legacy `lws*` keys; DECOY uses separate `decoyLws*` keys, disabled by
 default. Shared transport/RPC contexts and unauthenticated SOCKS do not provide circuit
-isolation. See `docs/architecture/anonymity-audit-2026-11.md` for implemented controls,
+isolation. See `docs/security-model.md` for implemented controls,
 threat models, regression requirements and remaining boundaries.
 
 ## 5. Build, test, and evidence policy
@@ -279,7 +268,7 @@ threat models, regression requirements and remaining boundaries.
   2. a repository-wide search for the same pattern and related variants;
   3. a fail-closed fix;
   4. a regression test or static check;
-  5. an entry in `docs/ci/` for historical or recurring failures.
+  5. a private incident record and reusable troubleshooting guidance in `docs/ci/README.md`.
   Compare the resolved toolchain and reports against the exact tested SHA. Record
   cancellation and unavailable or missing artifacts separately from test failures.
   A successful job does not clear a compiler warning or sanitizer finding.
@@ -452,16 +441,16 @@ Keep instructions close to the code they govern:
 
 | Change | Update |
 | --- | --- |
-| New/changed architecture or build policy | `AGENTS.md`, affected directory `AGENTS.md`, `docs/README.md`, `docs/architecture/overview.md`, `docs/architecture/repository-state.md` |
+| New/changed architecture or build policy | `AGENTS.md`, affected directory `AGENTS.md`, `docs/README.md`, `docs/architecture/overview.md` |
 | New/changed subsystem procedure | Matching `.agents/skills/<name>/SKILL.md` and `.agents/SKILLS.md` |
 | New/changed CI gate or release step | `.github/workflows/AGENTS.md`, `github-actions` skill |
 | New/changed GitHub security feature or administrative procedure | `docs/github-security.md`, `github-actions` skill, `.github/workflows/AGENTS.md` when workflows change |
 | New persisted/legacy format | `compatibility-migrations` skill, compatibility section here |
 | Dependency/toolchain pin change | `docs/architecture/dependencies.md`, `external-libs/AGENTS.md`, `github-actions` skill |
-| Work status or next priorities | `PROGRESS.md`, `TODO.md`, `ROADMAP.md` |
+| Work status or incident evidence | Track separately in issues or private reports. Keep reusable procedures in the guides. |
 | CI failure, warning, or recurring diagnostics | `docs/ci/`, `.github/workflows/AGENTS.md` |
 | New/changed transport mode or proxy policy | `docs/architecture/network-transport.md`, `tor-networking` skill, `docs/security-model.md` |
-| New anonymity, privacy, or security boundary/limitation | `AGENTS.md`, relevant skill, `docs/security-model.md`, `docs/architecture/repository-state.md` |
+| New anonymity, privacy, or security boundary/limitation | `AGENTS.md`, relevant skill, `docs/security-model.md` |
 
 Rules for documentation:
 
@@ -477,26 +466,14 @@ Rules for documentation:
 - Remove or correct instructions when the code changes; stale instructions are a
   security defect.
 
-## 12. Known limitations (current checkout)
+## 12. Known limitations
 
-- The Monero wallet-API patch series is checked in and applies cleanly to the pinned
-  commit. CI builds the native archives and both debug APKs. The API 35 smoke test passed
-  on `42874760135` and `43528256395` but is not stable on the KVM-less hosted runner;
-  broader runtime and device behavior remains unverified.
-- The Monero submodule is uninitialized locally; CI checks it out.
-- The native toolchain (CMake 4.4.5, NDK r30, Boost 1.92.0, zlib 1.4) and the Android
-  toolchain (AGP 9.5.3, Gradle 9.9.4, CMake 4.1.2, NDK 30) are the current pins; the
-  project-owned adapter uses `-Werror` and compiled without warnings in `43521054641`.
-  Dependabot PRs #1/#2 merged the AGP/Gradle/Kotlin/wrapper updates on 2026-12-19;
-  manual Tests run 50507978927 validated that revision with all nine jobs passing after
-  an authorized lint-only rerun for Maven Central HTTP 429 (CI-039).
 - Multi-transport support (embedded/external Tor, i2pd/InviZible/official I2P Java, system VPN, custom SOCKS5) is
   implemented and statically reviewed. Live provider availability, DNS behavior,
   wallet2 `socks5://`/HTTPS handling, and Android per-app VPN routing remain unverified.
   `TRANSPORT_VPN` proves a VPN network exists, not that ANONERO is included or leak-free.
 - No Gradle dependency lockfile or dependency verification metadata is checked in;
   generating them requires a resolution step that is not permitted locally.
-- No runtime or device verification was performed for these instructions.
 - The decoy wallet is separation of wallet files and secrets, **not** plausible
   deniability. Root/forensic access can discover the decoy file, alias, and PIN hash.
 - Stealth mode reduces casual exposure. It is not anonymity and does not defeat
@@ -515,7 +492,7 @@ Rules for documentation:
   wallet identity, and never retry a PIN after a v4 seed credential failure.
   Preserve v1–v3 restore and the ANONBAK2 envelope. Test both v4 copy types.
 
-### Continued-development contracts (2026-11-14)
+### Wallet lifecycle contracts
 
 The managed slot stays reserved through native close and profile deletion checks
 both managed and auxiliary ownership. Never treat the absence of a visible
@@ -527,14 +504,11 @@ DECOY before accessing MAIN scratch state. Native output/history conversion is a
 failed allocation/conversion must raise an error, never expose a partial successful list.
 Four JNI model constructor contracts are checked statically; full export signatures and
 native lifetime still require CI/device review. Legacy proxy onboarding uses the common
-transport editor. See `docs/architecture/anonymity-audit-2026-11.md` and the
-`docs/development-iteration-*.md` records for scope and limitations.
+transport editor.
 
 For outbound wallet activity, reject stale profile or transport snapshots after
 proxy acquisition. Refresh callbacks must keep an offline wallet offline and must
-have a current ready transport before reconnecting. See
-[Kotlin, JNI and transport hardening](docs/development-iteration-modernization.md)
-for the remaining lifecycle and device checks.
+have a current ready transport before reconnecting.
 
 ## Continuous Agent & Skills Maintenance
 

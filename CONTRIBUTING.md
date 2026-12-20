@@ -1,19 +1,19 @@
 # Contributing
 
-All contributions are welcome, including those created or assisted by artificial intelligence (AI).
+Start with the [development guide](docs/development.md). Keep each pull
+request focused on one problem and include the steps to reproduce it with
+synthetic data. Describe the expected behavior, the change, and the checks
+you ran. Identify any device or network behavior that still needs validation.
 
-**The use of AI is explicitly permitted**, without any requirement to disclose its use.
-
-All changes must be appropriately tested and verified before submission, regardless of whether they were produced manually or with AI assistance.
-
-Contributors are responsible for ensuring that their changes work as intended and do not introduce regressions.
+Test and verify changes before submission. AI assistance is welcome and
+requires no disclosure. Contributors remain responsible for correctness
+and regressions.
 
 ## Security reports
 
 Do not report security vulnerabilities in public issues, pull requests, discussions, or
 comments. Use GitHub Private Vulnerability Reporting at
-<https://github.com/daviduhden/ANONERO/security/advisories/new>. Private vulnerability
-reporting is enabled for this repository. See [`.github/SECURITY.md`](.github/SECURITY.md)
+<https://github.com/daviduhden/ANONERO/security/advisories/new>. See [`.github/SECURITY.md`](.github/SECURITY.md)
 for supported versions, scope, report contents, coordinated disclosure, and the
 dependency policy.
 

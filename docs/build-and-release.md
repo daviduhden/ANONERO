@@ -1,27 +1,14 @@
 # Build and release
 
-This document explains how the Android app and native libraries are built, how CI validates
-them, and how signed APKs are published. Version pins are current as of the dependency audit
-in [`architecture/dependencies.md`](architecture/dependencies.md).
+## 1. Find the build inputs
 
-## 1. Build inputs
+Read the files at the revision you intend to build. Use the
+[dependency guide](architecture/dependencies.md) when updating a pin.
 
-| Input | Current pin | Source |
-| --- | --- | --- |
-| Gradle | 9.9.4 | `gradle/wrapper/gradle-wrapper.properties` + wrapper JAR |
-| Android Gradle Plugin | 9.5.3 | `gradle/libs.versions.toml` |
-| Kotlin / Compose compiler | 2.5.0 | `gradle/libs.versions.toml` |
-| Java build JDK | 17 | workflows; AGP 9.5 minimum/default |
-| compileSdk / targetSdk | 37.2 / 37.0 | `app/build.gradle.kts` |
-| Build Tools | 37.0.0 | `app/build.gradle.kts` |
-| NDK (app and native) | 30.0.16248370 / r30 | `app/build.gradle.kts`, `external-libs/build.sh` |
-| CMake (app and native) | 4.1.2 / 4.4.5 | `app/build.gradle.kts`, `external-libs/build.sh` |
-| Monero | v0.18.5.4, commit `85f036ba…` | gitlink/README |
-| Min SDK | 29 | `app/build.gradle.kts` |
-
-The native build also pins Boost, zlib, OpenSSL, libsodium, Expat, Unbound, libzmq, libiconv,
-Polyseed, utf8proc, the Debian base image, and the Debian snapshot. See
-`external-libs/build.sh`, `external-libs/Makefile`, and `external-libs/Containerfile`.
+- [Gradle wrapper](../gradle/wrapper/gradle-wrapper.properties) and [version catalog](../gradle/libs.versions.toml) define the build tools and libraries.
+- [Android configuration](../app/build.gradle.kts) defines SDK levels, flavors, version codes, and splits.
+- [Native Makefile](../external-libs/Makefile) and [build script](../external-libs/build.sh) pin the container and native sources.
+- [Tests](../.github/workflows/test.yml) and [Release](../.github/workflows/release.yml) select the CI toolchain and verification steps.
 
 ## 2. Android build shape
 
@@ -69,11 +56,9 @@ dependency versions and hashes, CMake/NDK archives, `SOURCE_DATE_EPOCH`, `ZERO_A
 `TZ=UTC`, and static archives. Do not add an unpinned download or a host toolchain
 dependency.
 
-**Current state:** the eight wallet-API patches (seven from `monero_c`, one
-project-original TLS-enforcement patch) are checked in under `external-libs/patches/` and
-apply cleanly to the pinned commit, but the local Monero submodule is uninitialized
-locally; CI builds the native archives and assembles both debug APKs. The API 35 smoke
-test passed on `42874760135` but is not stable on the KVM-less hosted runner.
+Review [patch provenance and licensing](../external-libs/patches/README.md)
+before redistributing native code. Confirm that the complete patch series
+applies to the pinned submodule and that both architectures link.
 
 ## 4. GitHub Actions: test pipeline
 
@@ -102,22 +87,11 @@ and administrative procedures.
 | `native` | Verifies the Monero submodule/patch series, then builds the pinned archives |
 | `instrumented` | API 35 emulator tests after `native` |
 
-The instrumented job installs Android platform 37.2, Build Tools 37.0.0, NDK
-30.0.16248370, and CMake 4.1.2, assembles both flavors with ABI splits disabled for test
-installation, checks the API 29 floor and `libanonero.so`, then runs connected tests.
-
-The instrumented job uses `ubuntu-latest` and checks whether the runner
-exposes `/dev/kvm`. Without usable KVM, the x86_64 emulator uses software
-emulation. Past software-emulated runs took 10-16 minutes to boot. Run `43108046671` lost `system_server`
-during install, `43122308945` caught a SIGABRT while Gradle dexed the test APKs, and
-`43521054641` lost the `input`/`overlay` services immediately after a 630 s boot, before
-the test script. Run `43528256395` then passed both flavors after a 919 s boot. The
-instrumented job builds the app and test APKs before the emulator starts, limits connected
-Gradle to two workers, and `.github/scripts/run-instrumented.sh` gates on the
-`package`/`activity` services, writes crash/system/main diagnostics, and retries only
-attach/zero-test failures. The XML and exit-code checks are mandatory. A self-hosted KVM
-runner or a device farm is required for deterministic instrumented execution; do not
-relax the test gate to make the job green.
+The instrumented job builds both flavors before starting the emulator.
+It disables ABI splits for installation, checks the API floor and native
+library, and uses software emulation when KVM is unavailable. Require
+healthy guest services, successful exit codes, and nonempty test reports
+for both flavors. See [CI troubleshooting](ci/README.md) for retry criteria.
 
 Manual test run, from the GitHub Actions UI or CLI:
 
@@ -140,9 +114,10 @@ gh workflow run dependency-review.yml --ref main \
 
 ## 5. GitHub Actions: release pipeline
 
-`.github/workflows/release.yml` is manual-dispatch only. Dispatch from `main` with an existing
-`v*` tag that resolves to the dispatched commit. Publishing requires `publish=true`
-and approval of the publication environment.
+`.github/workflows/release.yml` is manual-dispatch only. Check the workflow's
+allowed branch and tag before dispatch. The protected tag, reviewed commit,
+and dispatched SHA must match. Publication requires `publish=true` and
+approval of the publication environment.
 
 | Stage | What it does |
 | --- | --- |
@@ -153,27 +128,20 @@ and approval of the publication environment.
 | `prepare` | Checks both identities, verifies the artifact inventory and consolidates the APKs and `SHA256SUMS` |
 | `publish` | Runs only when `publish == true`; re-checks the tag/commit, verifies checksums, and publishes without overwriting existing assets |
 
-Manual build without publishing:
+After authorization, use the reviewed branch and existing tag for a
+signing run. Set `branch` and `tag` to their exact names first.
 
 ```sh
-gh workflow run release.yml --ref main \
-  -f tag=v1.2.3 \
-  -f publish=false \
-  -f run_instrumented=true
+gh workflow run release.yml --ref "${branch:?}" \
+  -f tag="${tag:?}" -f publish=false -f run_instrumented=true
 ```
 
-Manual build and publish:
-
-```sh
-gh workflow run release.yml --ref main \
-  -f tag=v1.2.3 \
-  -f publish=true \
-  -f run_instrumented=true
-```
+For an approved publication, use `publish=true` instead. This starts a full
+build. Verify the signed assets from that run before approving publication.
 
 Release invariants:
 
-- The `tag` input is required; its core must match `versionName`, and it must point at the
+- The `tag` input is required; removing only the leading v must yield `versionName`, and it must point at the
   checked-out commit.
 - Six versioned APKs, with arm64-v8a, armeabi-v7a and universal builds per app.
   `anon-release.apk` and `nero-release.apk` are byte-identical copies of the universal APKs.
@@ -190,24 +158,26 @@ Release invariants:
 - Gradle caches are disabled in the publishing workflow to avoid cache poisoning before
   signing.
 
-The signing and publication environments allow only `main` and require owner approval.
-See [Android signing and registration](android-release-signing.md) for custody and recovery.
+Follow the [environment review procedure](github-security.md) for a
+dedicated release branch. Review the [release notes](../.github/release-notes.md)
+against the tagged source. The publish job checks all nine draft assets,
+including the checksum file, before making the pre-release public.
+See [Android signing](android-release-signing.md) for custody and recovery.
 
-## 6. Human build path
+## 6. Build from source as a contributor
 
-The README documents the source build:
+In a fresh checkout with recursive submodules, use a container engine
+configured for your account. From the repository root, for example with Podman, run
 
 ```sh
-git clone --recurse-submodules https://github.com/daviduhden/ANONERO.git
-cd ANONERO/external-libs
-sudo make android
+make -C external-libs patches
+make -C external-libs android CONTAINER=podman
 ```
 
-Then build the `anon` or `nero` flavor in Android Studio. This path assumes the Monero
-submodule and patch series are present. The `linux` target produces a desktop
-`libanonero.so`; it is not part of Android releases.
-
-Agent work must not execute these commands; use CI.
+Open the root project in Android Studio and choose the `anonDebug` or
+`neroDebug` variant. Use disposable wallet data. The `linux` target builds
+a desktop library and is separate from Android packaging. Automated agents
+must leave builds to authorized CI runs.
 
 ## 7. Reproducibility and supply chain
 
@@ -233,13 +203,7 @@ Agent work must not execute these commands; use CI.
 | Localization check fails | Missing locale key or hardcoded text | `python3 scripts/check-i18n.py` |
 | Workflow YAML invalid | Syntax/permissions/action pin error | Parse the YAML statically; do not run `act` |
 
-## 9. What is not validated by documentation
-
-Run `43521054641` validated the AGP/Gradle/NDK/CMake build, unit tests, lint 0/0, JNI
-parity, native archives, assemble/link, and `-Werror`. Instrumented execution, signing, and
-release publication remain unverified; treat those claims as pending CI.
-
-### Maintaining the embedded release suite
+## 9. Maintain the embedded release suite
 
 After editing shared Tests jobs, regenerate only the marked block with
 `python3 scripts/sync-release-test-jobs.py --write` and verify with `--check` plus actionlint.

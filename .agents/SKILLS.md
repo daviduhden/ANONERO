@@ -76,13 +76,8 @@ When changing architecture, update the affected skill and this index in the same
 change. Do not leave a skill describing a subsystem that no longer exists.
 
 
-The November anonymity hardening record is
-[`docs/architecture/anonymity-audit-2026-11.md`](../docs/architecture/anonymity-audit-2026-11.md).
-Relevant skills describe profile-scoped LWS consent, diagnostic policy and transport limits.
-
-
-[Continued-development iteration](../docs/development-iteration-2026-11.md) records retained
-auxiliary ownership, snapshot contracts, UI/payment correctness and dispatch-only CI rules.
+See the [security model](../docs/security-model.md) for privacy limits and
+the [architecture guide](../docs/architecture/overview.md) for wallet ownership.
 
 Knowledge synchronization is checked by `scripts/validate-agent-knowledge.py`. Every
 skill must retain its Maintenance & Continuous Learning section and current name and

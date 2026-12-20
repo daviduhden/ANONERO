@@ -23,7 +23,7 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 ## Read first
 
 - `AGENTS.md`
-- `docs/architecture/repository-state.md`
+- `docs/features.md`
 - `docs/architecture/dependencies.md`
 - `app/src/main/java/io/anonero/util/backup/EncryptUtil.kt`
 - `app/src/main/java/io/anonero/util/backup/BackupHelper.kt`

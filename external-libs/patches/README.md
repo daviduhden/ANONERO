@@ -9,7 +9,7 @@ adapter uses. `apply.sh` applies every `*.patch` here in lexical order with
 - Repository: `https://github.com/monero-project/monero.git`
 - Commit: `85f036ba7019cd36f08e8a38a27c37ea7b522618` (v0.18.5.4)
 
-## Origin and licence
+## Origin and license
 
 Seven patches are adapted from the Monero patches in
 `MrCyjaneK/monero_c` (`patches/monero/`, `develop`):
@@ -24,9 +24,9 @@ Seven patches are adapted from the Monero patches in
 | 0006 | `0017-drop-generate_translations_header.c-requirement.patch` | Czarek Nakamoto | `245903d001216dd1521bad692b9d6c3911a427a2` |
 | 0007 | `0011-add-monero-submodule-support.patch` | cyan | `45d10eb089ba60483a8d25bd22020f9673576995` |
 
-`monero_c` is licensed under LGPL-3.0; the licence text is in
+`monero_c` is licensed under LGPL-3.0; the license text is in
 `LICENSE-LGPL-3.0`. The patches modify Monero, which remains under its own
-BSD-3-Clause licence. Keep this directory's licensing separate from the
+BSD-3-Clause license. Keep this directory's licensing separate from the
 Apache-2.0 application code.
 
 `0008-enforce-tls-for-https-daemon-address.patch` is project-original and is
@@ -97,17 +97,9 @@ patches are applied:
 
 ## Validation
 
-- The original seven patches applied with `git apply --index --3way` on a clean checkout of
-  the pinned base in CI before `0008` was added.
-- `0008-enforce-tls-for-https-daemon-address.patch` has been checked with `git apply
-  --check` against the pinned `src/wallet/api/wallet.cpp` and applies cleanly with
-  `git apply --index --3way` after the earlier `wallet.cpp` hunks in a simulated sequence;
-  a full eight-patch native CI run is still required.
-- `git submodule update --init --recursive --depth 1` fetched all three new
-  submodules at the commits above.
-- `apply.sh` and the `Containerfile` use `struct CoinsInfo` and
-  `viewOnlyBalance` as markers; both are present after the series.
-- `apply.sh` also checks the TLS marker in `src/wallet/api/wallet.cpp`; an existing
-  seven-patch checkout gets `0008` applied instead of being treated as complete.
-- The native compile and link still require the manual `Tests` workflow. A
-  successful patch application is not proof that the native build works.
+Review the complete series on the pinned base in native CI. Verify the nested
+submodule revisions and check that both `apply.sh` and the Containerfile
+recognize `struct CoinsInfo` and `viewOnlyBalance`. Check the TLS marker in
+`src/wallet/api/wallet.cpp` even when earlier patches are present. Require
+the native compile and Android link checks before accepting a new base.
+Review each patch's license and attribution before redistribution.

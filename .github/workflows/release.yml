@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to build, for example v1.2.3
+        description: Existing release tag v2.0.0-beta
         required: true
         type: string
       publish:
@@ -63,7 +63,8 @@ jobs:
     # Manual dispatch is not owner-only by itself. This job is the executable gate:
     # every other job needs it, so a non-owner dispatch has no runnable jobs.
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/2.0.0-beta' &&
+      inputs.tag == 'v2.0.0-beta' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
@@ -818,10 +819,8 @@ jobs:
             echo "::error::Tag '$TAG' is not a valid release tag"
             exit 1
           fi
-          CORE="${TAG#v}"
-          CORE="${CORE%%[+-]*}"
-          if [[ "$CORE" != "$VERSION" ]]; then
-            echo "::error::Tag core version '$CORE' does not match app versionName '$VERSION'"
+          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.0.0-beta" || "$VERSION_CODE" != 4 ]]; then
+            echo "::error::Expected v2.0.0-beta, the complete matching versionName and versionCode 4"
             exit 1
           fi
           git show-ref --verify --quiet "refs/tags/${TAG}" || {
@@ -831,7 +830,7 @@ jobs:
           TAG_COMMIT="$(git rev-parse "refs/tags/${TAG}^{commit}")"
           HEAD_COMMIT="$(git rev-parse HEAD)"
           if [[ "$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA" ]]; then
-            echo "::error::Tag '$TAG' does not match the dispatched main commit"
+            echo "::error::Tag '$TAG' does not match the dispatched beta commit"
             exit 1
           fi
 
@@ -841,7 +840,7 @@ jobs:
             IS_PRERELEASE="true"
           fi
 
-          ARTIFACT_VERSION="$TAG"
+          ARTIFACT_VERSION="$VERSION"
           SOURCE_SHA="$(git rev-parse HEAD)"
           {
             echo "source_sha=$SOURCE_SHA"
@@ -877,6 +876,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          manifest=native-artifact/NATIVE-MANIFEST.txt
+          if [[ -d native-artifact/native-out ]]; then
+            manifest=native-artifact/native-out/NATIVE-MANIFEST.txt
+          fi
+          [[ "$(head -n 1 "$manifest")" == "source_sha=$GITHUB_SHA" ]] || {
+            echo "::error::Native archives do not match this workflow commit"
+            exit 1
+          }
           if [ -d native-artifact/native-out ]; then
             cp -a native-artifact/native-out/. external-libs/
           else
@@ -967,7 +974,7 @@ jobs:
           total=0
           for flavor in anon nero; do
             case "$flavor" in
-              anon) label="ANONERO"; expected_id="dev.uhden.anon" ;;
+              anon) label="ANON"; expected_id="dev.uhden.anon" ;;
               nero) label="NERO"; expected_id="dev.uhden.nero" ;;
               *) echo "::error::unknown flavor $flavor"; exit 1 ;;
             esac
@@ -1120,8 +1127,9 @@ jobs:
     environment: android-anon-release
     env:
       FLAVOR: anon
-      LABEL: ANONERO
-      TAG: ${{ needs.build.outputs.tag }}
+      LABEL: ANON
+      VERSION: ${{ needs.build.outputs.version }}
+      VERSION_CODE: ${{ needs.build.outputs.version_code }}
       CERT_SHA256: ${{ vars.ANON_CERT_SHA256 }}
     outputs:
       fingerprint: ${{ steps.verify.outputs.fingerprint }}
@@ -1164,7 +1172,7 @@ jobs:
           (( ${#apks[@]} == 3 ))
           mkdir validated
           for abi in arm64-v8a armeabi-v7a universal; do
-            apk="unsigned/$LABEL-$TAG-$abi.apk"
+            apk="unsigned/$LABEL-$VERSION-$abi.apk"
             [[ -s "$apk" && ! -L "$apk" ]]
             python3 - "$apk" <<'PYTHON'
           import re
@@ -1227,7 +1235,7 @@ jobs:
           signer="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
           mkdir dist
           for abi in arm64-v8a armeabi-v7a universal; do
-            name="$LABEL-$TAG-$abi.apk"
+            name="$LABEL-$VERSION-$abi.apk"
             "$signer" sign --ks "$ks" --ks-key-alias "$alias" \
               --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
               --min-sdk-version "$ANDROID_MIN_SDK" \
@@ -1235,7 +1243,7 @@ jobs:
               --v3-signing-enabled true --v4-signing-enabled false \
               --out "dist/$name" "validated/$name"
           done
-          cp "dist/$LABEL-$TAG-universal.apk" "dist/$FLAVOR-release.apk"
+          cp "dist/$LABEL-$VERSION-universal.apk" "dist/$FLAVOR-release.apk"
 
       - &verify_signed
         name: Verify signed package identities and checksums
@@ -1262,6 +1270,36 @@ jobs:
             public_key="$key_digest"
             [[ "$("$tools/aapt2" dump packagename "$apk")" == "dev.uhden.$FLAVOR" ]]
             "$tools/zipalign" -c -P 16 -v 4 "$apk" >/dev/null
+            badging="$("$tools/aapt2" dump badging "$apk")"
+            package="$(sed -n '/^package: /p' <<< "$badging")"
+            [[ "$package" == *"versionName='$VERSION'"* && "$package" == *"versionCode='$VERSION_CODE'"* ]]
+            python3 - "$apk" <<'PYTHON'
+          import sys
+          import zipfile
+
+          path = sys.argv[1]
+          supported = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40)}
+          expected = set(supported)
+          for abi in supported:
+              if path.endswith(f"-{abi}.apk"):
+                  expected = {abi}
+          found = set()
+          with zipfile.ZipFile(path) as archive:
+              for item in archive.infolist():
+                  if not item.filename.startswith("lib/") or not item.filename.endswith(".so"):
+                      continue
+                  _, abi, name = item.filename.split("/")
+                  with archive.open(item) as library:
+                      header = library.read(20)
+                  # Check ELF class, little-endian encoding and e_machine.
+                  if (abi not in expected or len(header) != 20 or header[:4] != b"\x7fELF"
+                          or header[5] != 1 or (header[4], int.from_bytes(header[18:20], "little")) != supported[abi]):
+                      sys.exit(f"Unexpected architecture in {item.filename}")
+                  if name == "libanonero.so":
+                      found.add(abi)
+          if found != expected:
+              sys.exit(f"Wrong native library set for {path}")
+          PYTHON
           done
           ( cd dist && sha256sum -- *.apk > SHA256SUMS && sha256sum --strict -c SHA256SUMS )
           {
@@ -1290,7 +1328,8 @@ jobs:
     env:
       FLAVOR: nero
       LABEL: NERO
-      TAG: ${{ needs.build.outputs.tag }}
+      VERSION: ${{ needs.build.outputs.version }}
+      VERSION_CODE: ${{ needs.build.outputs.version_code }}
       CERT_SHA256: ${{ vars.NERO_CERT_SHA256 }}
     outputs:
       fingerprint: ${{ steps.verify.outputs.fingerprint }}
@@ -1357,7 +1396,7 @@ jobs:
           NERO_CERT: ${{ needs.sign-nero.outputs.fingerprint }}
           ANON_KEY: ${{ needs.sign-anon.outputs.public_key }}
           NERO_KEY: ${{ needs.sign-nero.outputs.public_key }}
-          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
           [[ "$ANON_CERT" =~ ^[0-9a-f]{64}$ && "$NERO_CERT" =~ ^[0-9a-f]{64}$ ]]
@@ -1370,18 +1409,18 @@ jobs:
           shopt -s nullglob
           for flavor in anon nero; do
             label=NERO
-            if [[ "$flavor" == anon ]]; then label=ANONERO; fi
+            if [[ "$flavor" == anon ]]; then label=ANON; fi
             files=("$flavor"/*.apk)
             (( ${#files[@]} == 4 ))
             names=("$flavor-release.apk")
             for abi in arm64-v8a armeabi-v7a universal; do
-              names+=("$label-$TAG-$abi.apk")
+              names+=("$label-$VERSION-$abi.apk")
             done
             (
               cd "$flavor"
               sha256sum -- "${names[@]}" | sort > expected-sums
               sort SHA256SUMS | diff - expected-sums
-              cmp "$flavor-release.apk" "$label-$TAG-universal.apk"
+              cmp "$flavor-release.apk" "$label-$VERSION-universal.apk"
             )
             cp -- "${files[@]}" dist/
           done
@@ -1441,7 +1480,7 @@ jobs:
             exit 1
           }
           TAG_COMMIT="$(git rev-parse "refs/tags/${TAG}^{commit}")"
-          if [[ "$TAG_COMMIT" != "$SOURCE_SHA" ]]; then
+          if [[ "$TAG_COMMIT" != "$SOURCE_SHA" || "$SOURCE_SHA" != "$GITHUB_SHA" || "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]]; then
             echo "::error::Release tag moved after the build; refusing to publish"
             exit 1
           fi
@@ -1462,26 +1501,31 @@ jobs:
           fi
           ls -lh dist
 
-      - name: Create or extend the release without overwriting assets
+      - name: Stage and verify the beta before publishing
         shell: bash
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets.txt" 2>/dev/null; then
-            if [[ -s "$RUNNER_TEMP/assets.txt" ]]; then
-              echo "::error::Release $TAG already has assets; refusing to overwrite published files"
-              cat "$RUNNER_TEMP/assets.txt"
-              exit 1
-            fi
-            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS
-            if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == "true" ]]; then
-              gh release edit "$TAG" --draft=false
-            fi
-          else
-            args=(--verify-tag --draft --title "ANONERO $TAG" --generate-notes)
-            if [[ "$IS_PRERELEASE" == "true" ]]; then
-              args+=(--prerelease)
-            fi
-            gh release create "$TAG" "${args[@]}"
-            gh release upload "$TAG" dist/*.apk dist/SHA256SUMS
-            gh release edit "$TAG" --draft=false
+          [[ "$TAG" == v2.0.0-beta && "$IS_PRERELEASE" == true ]]
+          notes=.github/release-notes.md
+          test -s "$notes"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release or draft already exists. Review it before retrying."
+            exit 1
           fi
+          gh release create "$TAG" --verify-tag --draft --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "ANONERO 2.0.0-beta" --notes-file "$notes" \
+            dist/*.apk dist/SHA256SUMS
+          release_id="$(gh release view "$TAG" --json databaseId --jq '.databaseId')"
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/draft.json"
+          jq -e '.draft and .prerelease and .tag_name == "v2.0.0-beta" and
+            .name == "ANONERO 2.0.0-beta" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
+          ( cd dist && sha256sum -- *.apk SHA256SUMS ) | sort > "$RUNNER_TEMP/local-sums"
+          jq -r '.assets[] | select(.state == "uploaded") |
+            [(.digest | sub("^sha256:"; "")), .name] | join("  ")' "$RUNNER_TEMP/draft.json" |
+            sort > "$RUNNER_TEMP/remote-sums"
+          diff -u "$RUNNER_TEMP/local-sums" "$RUNNER_TEMP/remote-sums"
+          [[ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+            -F draft=false -F prerelease=true -f make_latest=false \
+            --jq .html_url

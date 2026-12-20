@@ -1,95 +1,122 @@
-# Firma Android y registro para distribución externa
+# Verify an Android release
 
-| Aplicación | Identificador de producción | Huella SHA-256 del nuevo certificado |
+## Check the signer before installing
+
+Compare the certificate against a copy of the fingerprint you trust independently.
+A checksum downloaded alongside an APK detects file changes but cannot establish
+who published it if the download account was compromised.
+
+| App | Production package | Signing certificate SHA-256 |
 | --- | --- | --- |
 | ANON | `dev.uhden.anon` | `fef0f95389f16772a0e51d6b0fd5be3d376c63a5add0d5034f8d05ee956d7877` |
 | NERO | `dev.uhden.nero` | `913287af46665e23a5e980e040b44a7b1621bfba1db9c604862e0eb2f9c0fa53` |
 
-Las versiones históricas de [ANON](https://appteka.store/app/74cr307271) y
-[NERO](https://appteka.store/app/18ar307272) usan los identificadores
-`io.anonero.anon` y `io.anonero.nero`. En los APK 1.0.1 de ese espejo se verificaron
-las firmas v2 y el certificado compartido
-`234063d78bcb125b864c7e7a61374c8e0731a5aebd9265e84b73b65fdaa1c044`.
-Los identificadores nuevos crean instalaciones independientes con su propio
-almacenamiento y Android Keystore. La instalación anterior conserva sus datos. Antes
-de retirar la aplicación anterior, verifica el acceso a la cartera desde la instalación nueva
-mediante los mecanismos de recuperación compatibles con tu cartera.
+Download the APK and `SHA256SUMS` from the same
+[release](https://github.com/daviduhden/ANONERO/releases). In the download
+directory, run these commands with Android SDK Build Tools on your path.
+Replace the example filename with the exact file you selected.
 
-## Modelo de amenazas y validación
-
-- Las claves protegen la identidad de cada APK y las actualizaciones que Android acepta.
-  Un colaborador, una dependencia comprometida o alguien que controle un runner o
-  la cuenta administradora podría intentar distribuir APK alterados.
-- El código y Gradle se ejecutan con permisos de lectura y sin secretos de firma. La
-  compilación entrega los APK sin firmar en artefactos separados. El despacho desde
-  `main` debe coincidir con el commit de la etiqueta. Los entornos requieren aprobación
-  y entregan cada clave a un job sin checkout ni ejecución de código del proyecto.
-- Se hacen públicos los identificadores y las huellas, que vinculan las versiones de
-  cada APK con su editor. No se incorpora ningún identificador de usuario ni de cartera.
-  Aprobar un despliegue implica confiar en el commit revisado, los binarios compilados,
-  los runners de GitHub y las herramientas fijadas del SDK.
-- Una clave incorrecta bloquearía actualizaciones, y una clave perdida impediría
-  publicar actualizaciones con la identidad original. Conserva copias cifradas
-  desconectadas y guarda las contraseñas por separado. Recupera la misma clave y
-  comprueba su huella antes de restaurar cualquier credencial de CI.
-- Verifica en CI ambos conjuntos de APK, las huellas, los hashes, las pruebas
-  instrumentadas y la instalación/actualización de ambos paquetes. La inspección
-  estática y la verificación ZIP no sustituyen una prueba en un dispositivo de 16 KiB.
-  Ante un fallo, interrumpe la publicación y restaura el workflow revisado sin cambiar
-  las identidades. Si ya se publicó una versión, corrige hacia adelante con un
-  `versionCode` superior.
-
-## Custodia y recuperación
-
-Desde una terminal Linux local, el propietario puede ejecutar
-`bash scripts/provision-android-signing.sh` para preparar los dos almacenes y registrar
-sus credenciales. Se solicitan contraseñas sin eco. El programa reutiliza almacenes
-existentes, verifica el certificado y la copia de seguridad, y se detiene si un entorno
-ya contiene secretos sin una huella que permita asociarlos a la clave local. Consulta
-GitHub por nombre de secreto. Los valores permanecen en el almacén local y en el entorno.
-
-En `~/.local/share/android-signing/anonero/` se guardan cada
-`<flavor>-release.p12`, certificado público `<flavor>-release.pem` y copia
-cifrada `<flavor>-release.p12.gpg`. Conserva copias desconectadas de ambos archivos
-`.gpg` y de las huellas públicas. Guarda las contraseñas independientes en un gestor
-seguro y comprueba periódicamente la recuperación.
-
-Para restaurar, crea un directorio privado de recuperación en Linux. Descifra cada copia
-hacia un archivo nuevo con `umask 077`, por ejemplo:
-
-```bash
-umask 077
-recovery="$(mktemp -d "$HOME/.local/share/android-signing/anonero/restore.XXXXXXXX")"
-gpg --output "$recovery/anon-release.p12" --decrypt /ruta/copia/anon-release.p12.gpg
-keytool -exportcert -keystore "$recovery/anon-release.p12" -alias anon | sha256sum
+```sh
+apk=anon-release.apk
+sha256sum "$apk"
+apksigner verify --verbose --print-certs "$apk"
+aapt2 dump badging "$apk"
 ```
 
-Comprueba por separado que GnuPG y `keytool` terminaron correctamente y que la
-huella coincide con la fijada. Repite con `nero`. Coloca el almacén recuperado en su
-ruta de custodia únicamente si falta el original, con modo `0600`. Conserva el
-alias y la contraseña PKCS#12 vigentes.
+1. Match the file digest to the line for that filename in `SHA256SUMS`.
+2. Require successful signature verification. Compare the **signer certificate
+   SHA-256 digest** with the correct row above. The APK digest is a different value.
+3. Check the package name, version name, version code, and native architectures
+   against the release. A universal APK contains both ARM architectures.
+
+If any check fails, stop. Keep the existing installation and its data.
+[Report a suspected tampered package privately](../.github/SECURITY.md).
+
+### Older installations
+
+The historical [ANON](https://appteka.store/app/74cr307271) and
+[NERO](https://appteka.store/app/18ar307272) listings identify packages
+`io.anonero.anon` and `io.anonero.nero`. Their mirrored 1.0.1 APKs used
+v2 signatures with the shared certificate
+`234063d78bcb125b864c7e7a61374c8e0731a5aebd9265e84b73b65fdaa1c044`.
+These references are for identification only. The new package names use
+separate storage and Android Keystore entries. [Verify wallet recovery](getting-started.md)
+before removing an old installation.
+
+## Release maintainers
+
+A contributor, compromised dependency, runner, or administrator could replace
+release inputs. Review the entire change and require the protected tag,
+checkout, workflow run, and approved commit to resolve to the same SHA.
+Follow the [environment review procedure](github-security.md) for branch access.
+
+Gradle runs with read-only repository access and no signing credentials.
+Each protected signing job receives only its own key and validates the unsigned
+input without checking out or running project code. This still requires trust
+in the owner account, runner, SDK, and reviewed binaries. Public fingerprints
+link releases to their publisher without identifying wallets or users.
+
+Require instrumentation, package and certificate checks, and verification of
+all six APKs and both universal aliases against the draft assets. Test installation
+and upgrades for both packages. ZIP alignment alone cannot establish behavior
+on a 16 KiB device. Stop on failure. Preserve the tag and keys, investigate the
+draft, and use a new tag and higher version code for a published correction.
+
+## Key custody
+
+Only the owner may authorize provisioning. On Linux,
+`bash scripts/provision-android-signing.sh` can create keystores and register
+credentials. It prompts without echo, reuses existing stores, checks certificates
+and backups, and stops if existing environment secrets lack a matching identity.
+Inspect secret names only. Never run provisioning as a substitute for recovery.
+
+Under `~/.local/share/android-signing/anonero/`, each flavor has a PKCS#12
+store (`<flavor>-release.p12`), a public certificate (`<flavor>-release.pem`),
+and an encrypted backup (`<flavor>-release.p12.gpg`). Keep both encrypted
+backups and trusted fingerprints offline. Store passwords separately and
+practice recovery periodically. Losing a key can prevent future updates.
+
+## Recover a signing key
+
+Use a private Linux session. Decrypt into a fresh directory, never over a
+working store. Run the following in Bash with the correct offline backup path.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  recovery="$(mktemp -d "$HOME/.local/share/android-signing/anonero/restore.XXXXXXXX")"
+  printf 'Recovery directory: %s\n' "$recovery"
+  gpg --output "$recovery/anon-release.p12" --decrypt /path/to/backup/anon-release.p12.gpg
+  keytool -exportcert -keystore "$recovery/anon-release.p12" -alias anon | sha256sum
+)
+```
+
+Require successful decryption and export, then compare the digest with the
+trusted record. Repeat with the NERO filename and alias `nero`. Restore only
+a missing store with permissions `0600`. Preserve the original alias and
+PKCS#12 password. Securely dispose of temporary plaintext copies. Verify
+the identity before restoring any CI credentials.
 
 ## Android Developer Console
 
-Crea o usa una cuenta de **distribución completa** en Android Developer Console y
-completa la verificación de identidad. En **Packages**, registra por separado
-`dev.uhden.anon` y `dev.uhden.nero` con las huellas verificadas de esta página.
-Comprueba que la consola muestra cada paquete como registrado. El registro vincula
-públicamente la aplicación con su editor. La distribución de APK sigue en GitHub y
-otros canales independientes. [Guía oficial](https://developer.android.com/developer-verification/guides/android-developer-console)
+For external distribution, follow the
+[official console guide](https://developer.android.com/developer-verification/guides/android-developer-console).
+Use a full distribution account, complete identity verification, and register
+each production package separately under **Packages** with its verified
+fingerprint. Confirm both registrations. Registration associates the publisher
+with the app. APK distribution remains independent.
 
-Si la consola exige demostrar la propiedad de un paquete:
+If the console requires proof of ownership, use a private directory outside
+the checkout.
 
-1. Descarga del job `build` el APK **universal sin firmar** del paquete, a un
-   directorio privado fuera del checkout. Copia el contenido exacto que te dé
-   la consola a `assets/adi-registration.properties` dentro de ese directorio.
-2. En una copia local del APK sin firma, añade el archivo mediante
-   `zip unsigned-proof.apk assets/adi-registration.properties`. En este ejemplo,
-   `unsigned-proof.apk` es la copia local que ya existe y el directorio actual
-   contiene `assets/`.
-3. Alinea y firma esa copia con las Android SDK Build Tools oficiales. Selecciona
-   `flavor=anon` o `flavor=nero` según el desafío. `apksigner` solicita la
-   contraseña en la terminal.
+1. Copy the unsigned universal APK from the matching build job to
+   `unsigned-proof.apk`. Save the exact challenge as
+   `assets/adi-registration.properties`.
+2. From the directory containing the copy and `assets/`, run
+   `zip unsigned-proof.apk assets/adi-registration.properties`.
+3. Align and sign the copy using the official SDK Build Tools. Select
+   `anon` or `nero` as appropriate and enter passwords at the prompt.
 
    ```bash
    flavor=anon
@@ -104,6 +131,6 @@ Si la consola exige demostrar la propiedad de un paquete:
    "$tools/aapt2" dump packagename "$flavor-verification.apk"
    ```
 
-4. Comprueba el paquete y la huella del firmante. Entrega a la consola únicamente el
-   APK de verificación y conserva el desafío fuera del repositorio y de Releases.
-   El workflow rechaza cualquier APK de distribución que contenga ese archivo.
+4. Check the package and signer fingerprint. Send only the verification APK
+   to the console. Keep both the challenge and proof out of source control
+   and Releases. Distribution APKs must never include the challenge file.
