@@ -124,3 +124,35 @@ and its build wiring together, and rebuild from the original pins.
 For workflow permissions and dependency review, see
 [GitHub security](../github-security.md). For the binary interface between
 the two builds, see [JNI contracts](jni-boundary.md).
+
+### Android UI and QR upgrade review
+
+The requested Core KTX and Activity Compose revisions retain a minimum
+Android API below 29. Sonner requires compile SDK 37.1 and requests Compose
+UI 1.13.0. The catalog BOM supplies 1.13.1. Review the resolved graph and
+merged permissions in CI. The Android artifacts and ZXing parent retain
+Apache 2.0 licensing. Compare the [Core](https://developer.android.com/jetpack/androidx/releases/core)
+and [Activity](https://developer.android.com/jetpack/androidx/releases/activity)
+changes with the [Sonner cancellation fixes](https://github.com/dokar3/compose-sonner/releases/tag/v0.6.0)
+and [ZXing changes](https://github.com/zxing/zxing/releases/tag/zxing-3.6.0).
+
+Keep wallet data in memory on the device. A malformed or oversized payload
+must never substitute a previous payment QR, crash the screen or expose
+contents in a diagnostic. Keep UTF-8 and the existing error correction level.
+Test synthetic matrix round trips, rejected oversize input, camera exchange,
+rotation and toast cancellation with lock overlays. A matrix round trip
+cannot verify display contrast or a camera. Revert the affected pin and
+repeat CI if interoperability or lifecycle checks fail.
+
+### Boost.Histogram install selection
+
+The pinned Boost distribution builds static Android libraries. B2 also
+evaluates shared install aliases for the header-only Histogram project.
+A local visibility requirement for examples makes every Android alternative
+ineligible. See [upstream fix 433](https://github.com/boostorg/histogram/pull/433).
+In the checksum-verified Android source copy, remove only that redundant
+project requirement. Keep the parent hidden visibility and all warning flags.
+Reject missing or ambiguous markers. No Monero, network or wallet code changes.
+Confirm the selected toolchain, static libraries, hidden visibility, absence
+of the selection diagnostic and JNI linkage for each ABI. Revert this local
+adjustment on regression and retire it when updating to a fixed release.

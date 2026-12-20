@@ -157,3 +157,8 @@ Keep camera permission recovery available before and after the first request.
 A missing rationale can also mean Android will refuse to show another prompt.
 Check dismissal without a decoded frame, denial, blocked settings access and
 permission grant on return. Avoid persisting the request state or camera data.
+
+Check unused resources in both flavors and all translations. Keep unsigned
+import errors explicit about the single-transaction limit. Never suggest
+backup export in NERO. For QR encoder changes require UTF-8 round trips and
+oversize rejection without rendering a previous matrix.

@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,8 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.anonero.R
+
+private val defaultEncoder = ZxingQrEncoder()
 
 /*
  * based on https://github.com/lightsparkdev/compose-qr-code
@@ -51,7 +56,7 @@ fun QrCodeView(
     modifier: Modifier = Modifier,
     colors: QrCodeColors = QrCodeColors.default(),
     dotShape: DotShape = DotShape.Square,
-    encoder: QrEncoder = ZxingQrEncoder(),
+    encoder: QrEncoder = defaultEncoder,
     overlayContent: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
@@ -80,12 +85,18 @@ fun QrCodeView(
     modifier: Modifier = Modifier,
     colors: QrCodeColors = QrCodeColors.default(),
     dotShape: DotShape = DotShape.Square,
-    encoder: QrEncoder = ZxingQrEncoder(),
+    encoder: QrEncoder = defaultEncoder,
 ) {
     val encodedData = remember(data, encoder) { encoder.encode(data) }
 
+    if (encodedData == null) {
+        Box(modifier.background(colors.background), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.invalid_qr_code), color = colors.foreground)
+        }
+        return
+    }
     Canvas(modifier = modifier.background(colors.background)) {
-        encodedData?.let { matrix ->
+        encodedData.let { matrix ->
             val cellSize = size.width / matrix.width
             for (x in 0 until matrix.width) {
                 for (y in 0 until matrix.height) {

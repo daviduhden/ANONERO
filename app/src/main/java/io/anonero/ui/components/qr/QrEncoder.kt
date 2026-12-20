@@ -19,6 +19,7 @@
 package io.anonero.ui.components.qr
 
 import com.google.zxing.EncodeHintType
+import com.google.zxing.WriterException
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.ByteMatrix
 import com.google.zxing.qrcode.encoder.Encoder
@@ -36,14 +37,14 @@ interface QrEncoder {
  */
 class ZxingQrEncoder : QrEncoder {
     override fun encode(qrData: String): ByteMatrix? =
-        Encoder
-            .encode(
-                qrData,
-                ErrorCorrectionLevel.M,
-                mapOf(
-                    EncodeHintType.CHARACTER_SET to "UTF-8",
-                    EncodeHintType.MARGIN to 16,
-                    EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H,
-                ),
-            ).matrix
+        try {
+            Encoder
+                .encode(
+                    qrData,
+                    ErrorCorrectionLevel.M,
+                    mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"),
+                ).matrix
+        } catch (_: WriterException) {
+            null
+        }
 }
