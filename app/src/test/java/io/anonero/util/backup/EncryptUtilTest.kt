@@ -52,7 +52,7 @@ class EncryptUtilTest {
         val dec = tmp.newFile("dec")
         EncryptUtil.encryptFile("passphrase", input, enc)
         assertTrue(enc.readBytes().decodeToString().startsWith("ANONBAK2"))
-        EncryptUtil.decryptFile("passphrase", enc, dec)
+        assertTrue(EncryptUtil.decryptFile("passphrase", enc, dec))
         assertArrayEquals(payload, dec.readBytes())
     }
 
@@ -97,7 +97,7 @@ class EncryptUtilTest {
         )
         val legacy = file("legacy", "Salted__".toByteArray() + salt + cipher.doFinal(payload))
         val dec = tmp.newFile("dec")
-        EncryptUtil.decryptFile("passphrase", legacy, dec)
+        assertTrue(!EncryptUtil.decryptFile("passphrase", legacy, dec))
         assertArrayEquals(payload, dec.readBytes())
         val encoded = Base64.getEncoder()
         val bytes = legacy.readBytes()

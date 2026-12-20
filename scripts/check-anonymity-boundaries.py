@@ -88,6 +88,25 @@ if (
         "Backup export must reject view-only/decoy contexts before auxiliary wallet access"
     )
 
+# Reject dynamic profile lookups between validation and copying, even if a
+# decoy check remains at the entry point. Keep staged output private until
+# the captured owner is checked again after encryption.
+export = " ".join(backup[start : backup.index("fun testBackUp(", start)].split())
+if (
+    "WalletProfileStore.active" in export
+    or "val profile = WalletProfile.MAIN" not in export
+    or "manager.managedWalletAt(walletFile) === wallet" not in export
+    or "checkOwner() it.copyTo(" not in export
+    or "EncryptUtil.encryptFile(archivePassword, backupFile, staged) "
+    "checkOwner() check(staged.renameTo(" not in export
+):
+    failures.append("Backup export must keep its MAIN owner through publication")
+
+export_ui = (JAVA / "ui/home/settings/ExportBackUp.kt").read_text(encoding="utf-8")
+submit = export_ui[export_ui.index("fun createBackUp(") : export_ui.index("viewModelScope.launch")]
+if "submitting.value == true" not in submit or "submitting.value = true" not in submit:
+    failures.append("Claim a single backup submission before launching background work")
+
 # A non-OK restore handle must close before the next credential attempt.
 start = backup.index("private fun bindRestoredWallet(")
 retry = backup.index("opened = openRestoredWallet(manager, walletFile, pin)", start)

@@ -104,8 +104,8 @@ signer or that the message is truthful. It contributes authenticity, not anonymi
 ## 7. Backups
 
 - Export packs the MAIN wallet copy and `anon.json` in the `ANONBAK2` AEAD envelope.
-  A copy of a Keystore-bound wallet uses the seed passphrase (v3). A legacy copy
-  retains its PIN (v2). Restore also reads the v1 `Salted__` CBC envelope.
+  Version 4 requires an independent password. The enclosed wallet uses its seed
+  passphrase or retains its legacy PIN. Restore also reads versions 1 through 3.
 - The archive reader checks the flat layout, rejects duplicate names and traversal,
   and writes regular files in fresh staging without restoring entry attributes.
   On extraction failure it attempts to remove the staging tree.
@@ -115,7 +115,7 @@ signer or that the message is truthful. It contributes authenticity, not anonymi
   only after the bind succeeds.
 
 Backups protect wallet data at rest. They do not change on-chain privacy or network
-anonymity, and a weak seed passphrase weakens the backup encryption.
+anonymity, and a weak archive password weakens protection of the file.
 
 ## 8. Network: transports, anonymity, daemon, and LWS
 

@@ -278,9 +278,10 @@ and error mapping.
   mode suppresses persistence.
 - **Clipboard:** `SecureClipboard` marks text sensitive on API 33+ and clears it after 60
   seconds if it is still the primary clip.
-- **Backups:** export uses one authenticated envelope. The payload metadata indicates
-  whether the MAIN wallet files use the seed passphrase (v3) or a legacy PIN (v2).
-  Restore also reads the legacy v1 envelope.
+- **Backups:** the version 4 payload identifies a seed-keyed or PIN-keyed MAIN
+  copy. An independent password protects the authenticated envelope. Restore
+  also accepts v1–v3. Export checks the selected profile, unlocked state and
+  managed wallet identity before and after the slow steps.
 - **Failure policy:** proxy, Tor, LWS login, Keystore load, wallet init, transport/node
   validation, and transaction review fail closed. A failed daemon update pauses refresh,
   marks the wallet offline/disconnected, and clears the active daemon info. A static review

@@ -175,3 +175,5 @@ closest AGENTS.md and the skills index for stale guidance. Run the read-only
 AK004 warnings for relevance and run regression tests only in authorized CI.
 
 During backup compatibility review, verify both the complete four-file flat layout and rejection before materializing an oversized ZIP directory. Decompressed byte limits alone do not bound entry allocation.
+
+For v4 validate pinKeyedCopy after authenticated extraction. Preserve v1–v3 credential selection for payloads without that field. Never downgrade a v4 file for older readers.

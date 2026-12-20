@@ -86,8 +86,8 @@ relying on it after a significant change.
 - Embedded Tor (`io.matthewnelson.kmp-tor`) with a mandatory SOCKS proxy path.
 - Optional Monero Light Wallet Server (LWS) over the selected transport.
 - Android Keystore-bound wallet secret, PBKDF2 PIN gate, legacy PIN migration.
-- Encrypted backups: AEAD writer with v3 passphrase-keyed or v2 legacy PIN-keyed wallet files,
-  and a reader for both versions and the legacy v1 envelope.
+- Encrypted backups: v4 AEAD writer with an independent password and explicit
+  wallet credential type. Preserve the v1–v3 readers.
 - Stealth mode, decoy wallet, duress PIN, secure wipe, sensitive clipboard handling.
 - English, Spanish (Spain), Russian, and Simplified Chinese resources.
 - GitHub Actions test and release pipelines with APK signing and artifact verification.
@@ -200,7 +200,7 @@ then security; when they conflict, do not silently trade one for another: stop a
 7. **Profile isolation.** Main and decoy wallets have separate files, Keystore secrets,
    PIN hashes, passphrase hashes, and restore heights. Never read, copy, back up, or
    wipe the other profile implicitly.
-8. **Encryption stays authenticated.** New backups use the v2/v3 AEAD format. Do not
+8. **Encryption stays authenticated.** V4 backups retain the ANONBAK2 AEAD format. Do not
    write new data with the legacy unauthenticated CBC format. Do not lower KDF
    iteration counts or key sizes. A plaintext backup archive may exist only in the
    transient `tmp_backup` directory and must be purged at startup.
@@ -322,7 +322,7 @@ Treat a failed credential rollback as an uncertain wallet state. Preserve recove
   remain separate installs. Keep Kotlin and JNI in the `io.anonero` namespace.
   See [Android release signing](docs/android-release-signing.md).
 - Preserve persisted formats unless a migration is explicitly designed:
-  - backup prefix `ANONBAK2` for v2/v3; legacy `Salted__` v1 must still restore;
+  - backup prefix `ANONBAK2` for v2/v3/v4; legacy `Salted__` v1 must still restore;
   - backup versions 2 (PIN-keyed) and 3 (passphrase-keyed) semantics;
   - legacy PIN values (reversible CrazyPass encoding) verify and are replaced on the
     next successful unlock;
@@ -511,9 +511,9 @@ Rules for documentation:
   validated object. Include substituted and multi-transaction fixtures in CI. The Kotlin
   native declaration stays private and the static boundary check rejects application
   call sites.
-- Encrypted backup strength is tied to the seed passphrase used to re-key the copy. A
-  short or empty seed passphrase yields a weakly keyed backup; a separate backup
-  passphrase policy is still pending.
+- V4 archives require an independent password. Keep the seed passphrase for
+  wallet identity, and never retry a PIN after a v4 seed credential failure.
+  Preserve v1–v3 restore and the ANONBAK2 envelope. Test both v4 copy types.
 
 ### Continued-development contracts (2026-11-14)
 

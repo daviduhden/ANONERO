@@ -21,8 +21,8 @@ the rationale to `ROADMAP.md`.
       currently exposes no parser for the signed file, so a compromised external signer can
       return a different destination/amount. Requires a patched native signed-file getter
       (txids/outputs) and a regression fixture before claiming fund safety.
-- [ ] Decide and enforce a backup-passphrase policy independent of the seed passphrase;
-      short/empty seed passphrases currently produce weakly keyed backups.
+- [ ] Verify v4 backup export and restore on a separate disposable device for both
+      Keystore and legacy PIN copies. Check wrong credentials and v1–v3 recovery.
 - [ ] Validate the restored wallet-API patch series in the manual `native` CI job once the
       Debian snapshot backend recovers; the series applies to `85f036ba` but the native
       archives build in CI.

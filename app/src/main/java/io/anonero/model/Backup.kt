@@ -60,14 +60,31 @@ object VersionAsIntSerializer : KSerializer<Int> {
 /**
  * JSON metadata inside the decrypted backup archive. Version 2 uses PIN-keyed wallet
  * files and version 3 uses passphrase-keyed files. The file header independently
- * selects the decryption scheme before this metadata is read.
+ * selects the decryption scheme before this metadata is read. Version 4 separates
+ * the archive password from the wallet credential. Its mandatory, non-default
+ * copy type also ensures older strict JSON readers reject the new contract.
  */
 @Serializable
 data class BackupPayload(
     val backup: Backup,
     @Serializable(with = VersionAsIntSerializer::class)
     val version: Int,
-)
+    val pinKeyedCopy: Boolean? = null,
+    val legacySeedVerifier: String? = null,
+) {
+    val needsOriginalPin: Boolean get() = pinKeyedCopy ?: (version < 3)
+
+    fun validateCredentials(authenticated: Boolean) {
+        when (version) {
+            in 0..3 -> require(pinKeyedCopy == null && legacySeedVerifier == null)
+            4 -> {
+                require(authenticated && pinKeyedCopy != null)
+                require(if (pinKeyedCopy) !legacySeedVerifier.isNullOrEmpty() else legacySeedVerifier == null)
+            }
+            else -> throw SerializationException("Unsupported backup version")
+        }
+    }
+}
 
 @Serializable
 data class NodeBackup(

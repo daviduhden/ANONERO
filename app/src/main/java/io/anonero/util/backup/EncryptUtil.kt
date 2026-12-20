@@ -150,19 +150,23 @@ object EncryptUtil {
     /**
      * Decrypts the envelope selected by its magic. Keep [outputFile] in private staging
      * and discard it on failure: the destination may be created before the cipher has
-     * finished checking the GCM tag. The legacy CBC format has no authentication tag.
+     * finished checking the GCM tag. Returns true only for the authenticated format.
      */
     fun decryptFile(
         key: String,
         inputFile: File,
         outputFile: File,
-    ) {
+    ): Boolean {
         val magic = ByteArray(V2_MAGIC.length)
         FileInputStream(inputFile).use { input ->
             if (!readFully(input, magic)) throw IllegalArgumentException("Backup header is truncated")
         }
-        if (magic.decodeToString() == V2_MAGIC) return decryptFileV2(key, inputFile, outputFile)
+        if (magic.decodeToString() == V2_MAGIC) {
+            decryptFileV2(key, inputFile, outputFile)
+            return true
+        }
         decryptFileV1(key, inputFile, outputFile)
+        return false
     }
 
     private fun readFully(

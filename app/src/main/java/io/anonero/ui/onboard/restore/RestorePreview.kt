@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -112,6 +113,7 @@ fun RestorePreview(
     navigateTo: (route: Any) -> Unit = {},
 ) {
     val passPhraseState = remember { TextFieldState() }
+    val seedState = remember { TextFieldState() }
     var loadingMessage by remember { mutableStateOf<Int?>(R.string.loading) }
     var errorMessage by remember { mutableStateOf<Int?>(null) }
     var backupPayload by remember { mutableStateOf<BackupPayload?>(null) }
@@ -142,12 +144,24 @@ fun RestorePreview(
     }
 
     fun restoreFromBackup() {
+        if (backupPayload?.version == 4) {
+            passphraseDialog = false
+            showPinSetup = true
+            return
+        }
         scope.launch(Dispatchers.IO) {
             try {
                 loading = true
                 passphraseDialog = false
                 loadingMessage = R.string.extracting_backup
-                backupPayload = BackupHelper.extractBackUp(previewOwner, backUpPath, passPhraseState.text.toString())
+                val payload = BackupHelper.extractBackUp(previewOwner, backUpPath, passPhraseState.text.toString())
+                withContext(Dispatchers.Main) {
+                    if (payload.version == 4) {
+                        passPhraseState.clearText()
+                        passPhraseState.undoState.clearHistory()
+                    }
+                    backupPayload = payload
+                }
                 loading = false
             } catch (e: CancellationException) {
                 throw e
@@ -198,7 +212,10 @@ fun RestorePreview(
                 ),
             title = {
                 Text(
-                    text = stringResource(R.string.enter_seed_phrase),
+                    text =
+                        stringResource(
+                            if (backupPayload?.version == 4) R.string.original_seed_passphrase else R.string.restore_archive_password,
+                        ),
                     style =
                         MaterialTheme.typography.titleSmall.copy(
                             fontSize = 18.sp,
@@ -207,7 +224,7 @@ fun RestorePreview(
             },
             text = {
                 OutlinedSecureTextField(
-                    state = passPhraseState,
+                    state = if (backupPayload?.version == 4) seedState else passPhraseState,
                     shape = MaterialTheme.shapes.small,
                     colors =
                         OutlinedTextFieldDefaults.colors(
@@ -555,9 +572,11 @@ fun RestorePreview(
                         AnonOutlineButton(
                             enabled = !loading,
                             onClick = {
-                                // restore needs a PIN: it opens a pre-v3 backup and gates
-                                // the device secret the restored wallet is bound to
-                                showPinSetup = true
+                                if (backupPayload?.version == 4) {
+                                    passphraseDialog = true
+                                } else {
+                                    showPinSetup = true
+                                }
                             },
                         ) {
                             Text(stringResource(R.string.restore_wallet))
@@ -614,24 +633,27 @@ fun RestorePreview(
     }
 
     if (showPinSetup) {
-        // A backup older than version 3 is keyed to the PIN of the phone that made it;
-        // that PIN opens it and becomes this phone's PIN too.
+        val payload = checkNotNull(backupPayload)
         io.anonero.ui.onboard.PinSetup(
-            legacyBackupPin = (backupPayload?.version ?: 0) < 3,
+            legacyBackupPin = payload.needsOriginalPin,
             changePin = false,
             enterLabel =
-                if ((backupPayload?.version ?: 0) < 3) {
+                if (payload.needsOriginalPin) {
                     stringResource(R.string.entering_backup_pin)
                 } else {
                     null
                 },
             onNext = { pin ->
                 showPinSetup = false
+                val credential = if (payload.version == 4) seedState else passPhraseState
+                val seedPassphrase = credential.text.toString()
+                credential.clearText()
+                credential.undoState.clearHistory()
                 scope.launch(Dispatchers.IO) {
                     try {
                         loading = true
                         loadingMessage = R.string.restoring_wallet
-                        val success = BackupHelper.restoreBackUp(backupPayload!!, passPhraseState.text.toString(), pin)
+                        val success = BackupHelper.restoreBackUp(payload, seedPassphrase, pin)
                         if (success) {
                             try {
                                 BackupHelper.discardRestorePreview(previewOwner)

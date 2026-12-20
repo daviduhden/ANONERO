@@ -178,3 +178,5 @@ Backups/decoys report success only after confirmed auxiliary close. Account/outp
 reject locked sessions; freeze/thaw verifies the refreshed flag rather than trusting a void
 JNI call. Payment address checks must be bound to the exact immutable input snapshot and
 revalidated at submission. Background/IO failures must surface through localized UI state.
+
+V4 export must check the independent archive password in both Compose and BackupHelper. Keep both credential inputs out of saved state.

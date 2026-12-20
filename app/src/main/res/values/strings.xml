@@ -149,4 +149,8 @@
     <string name="import_unsigned_failed">Failed to import unsigned transaction</string>
     <string name="unsigned_tx_count_invalid">Invalid unsigned transaction set: found %1$d; exactly 1 is required</string>
     <string name="signed_broadcast_unavailable">NERO cannot broadcast this transaction until it can verify that the signed file matches the reviewed payment.</string>
+    <string name="original_seed_passphrase">Original seed passphrase</string>
+    <string name="archive_password">Backup password</string>
+    <string name="restore_archive_password">Backup password (seed passphrase for older backups)</string>
+    <string name="backup_password_policy">Choose a different password of at least 12 characters. Keep both credentials safe. Restoring requires both and an app that supports version 4.</string>
 </resources>

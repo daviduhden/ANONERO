@@ -84,7 +84,10 @@ or installing outside the official release page.
   destination network and TLS required for non-loopback clearnet.
 - Passphrase encryption on seeds.
 - No intentional subaddress reuse.
-- Encrypted backups with v3 AEAD and v1/v2 restore compatibility.
+- Encrypted v4 backups with a separate password and v1–v3 restore compatibility.
+  Use a unique password of at least 12 characters. Store it separately from your seed
+  passphrase. You need both to restore, plus the original PIN for a PIN-keyed copy.
+  Older apps cannot restore v4. Keep your previous backup until recovery is verified.
 - UTXO management: freeze/thaw and coin control.
 - Airgapped unsigned/signed transaction and key-image/output exchange over QR/UR.
 - Multiple Monero accounts and subaddresses.

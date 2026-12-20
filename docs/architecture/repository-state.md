@@ -38,7 +38,7 @@ instruction files, and `.agents/skills/`. It is not a substitute for those files
 | Optional LWS over the selected transport | `PrivacySettings.kt` `LwsConfig`, `AnonWalletHandler.startService`/`reapplyLightWallet` |
 | Keystore-bound wallet secret | `KeyStoreHelper.kt`, `WalletKey.kt` |
 | PBKDF2 PIN gate and throttle | `PinHash.kt`, `PinThrottle.kt` |
-| Backup v1/v2/v3 compatibility | `EncryptUtil.kt`, `BackupHelper.kt`, tests |
+| Backup v1–v4 compatibility | `EncryptUtil.kt`, `BackupHelper.kt`, tests |
 | Stealth, decoy, duress, wipe | `PrivacySettings.kt`, `WalletProfiles.kt`, `DecoySettings.kt`, `SecureWipe.kt` |
 | FLAG_SECURE and no OS backup | `MainActivity.kt`, `AndroidManifest.xml`, XML exclusion rules |
 | CI release uses separate signing jobs, pins both certificates and verifies checksums | `.github/workflows/release.yml` |
@@ -58,7 +58,7 @@ instruction files, and `.agents/skills/`. It is not a substitute for those files
 - Optional LWS with view-key exposure and untrusted-server policy; it uses the selected
   transport and requires TLS for non-loopback clearnet.
 - Keystore-wrapped wallet secret, PIN hash/throttle, legacy PIN migration.
-- Encrypted backups with one AEAD envelope for v2/v3 metadata and a legacy v1 reader.
+- Encrypted backups with one AEAD envelope for v2–v4 metadata and a legacy v1 reader.
 - Stealth mode, decoy/duress, secure wipe, sensitive clipboard.
 - English, Spanish (Spain), Russian, Simplified Chinese resources.
 - CI test/release workflows, native archive artifact, signing, checksums.
@@ -251,3 +251,5 @@ Both Debug flavors linked for the ARM targets, and both JVM suites passed.
 The lint and instrumented jobs stopped during dependency resolution. The
 [CI inventory](../ci/README.md) distinguishes this revision from subsequent
 source changes to authentication, snapshot recovery and network session checks.
+
+Backup payload v4 separates the archive password from the seed passphrase without changing the ANONBAK2 envelope. Recovery on a second device still requires validation.

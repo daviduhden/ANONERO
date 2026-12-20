@@ -78,8 +78,8 @@ class NetworkMismatchException : Exception()
  *
  * Export writes the wallet files and `anon.json` inside an `ANONBAK2` envelope. The payload
  * version describes the credential needed to reopen the copied wallet files. A copy of a
- * Keystore-bound wallet is re-keyed to the seed passphrase (v3). A copy of a legacy
- * PIN-keyed wallet keeps its original PIN (v2). Restore also accepts the older
+ * Keystore-bound wallet is re-keyed to the seed passphrase. A copy of a legacy
+ * PIN-keyed wallet keeps its original PIN. Restore also accepts the older
  * `Salted__` CBC envelope.
  *
  * The decoy profile is intentionally excluded from export: a backup restores into MAIN, and
@@ -91,11 +91,7 @@ object BackupHelper {
     // The preview keeps the payload alive. The process-wide helper needs only its identity.
     private var activePreview: Pair<Job, WeakReference<BackupPayload>>? = null
 
-    // 3: wallet files inside the zip are keyed to the seed passphrase (portable).
-    // 2 and below: keyed to the PIN of the phone that made the backup -- which is also
-    // what a wallet that has not migrated to the Keystore still exports.
-    private const val BACKUP_VERSION = 3
-    private const val BACKUP_VERSION_PIN_KEYED = 2
+    private const val BACKUP_VERSION = 4
     const val BUFFER = 2048
     private const val TAG = "BackUpHelper"
     val walletPrefs: SharedPreferences by inject(
@@ -110,18 +106,26 @@ object BackupHelper {
      *
      * Pauses refresh and stores the wallet before copying profile files. A Keystore-bound
      * copy is re-keyed to [seedPassphrase] and must close successfully before the archive
-     * is published. [seedPassphrase] also encrypts the archive. The returned path is in
+     * is published. Only [archivePassword] encrypts the archive. The returned path is in
      * `cache/backup/`.
      */
     suspend fun createBackUp(
         seedPassphrase: String,
+        archivePassword: String,
         context: Context,
-    ): String = backupMutex.withLock { createBackupLocked(seedPassphrase, context) }
+        wallet: Wallet,
+    ): String =
+        WalletProfileStore.provisioning.withLock {
+            backupMutex.withLock { createBackupLocked(seedPassphrase, archivePassword, context, wallet) }
+        }
 
     private suspend fun createBackupLocked(
         seedPassphrase: String,
+        archivePassword: String,
         context: Context,
+        wallet: Wallet,
     ): String {
+        require(BackupPassword.accepts(seedPassphrase, archivePassword))
         check(!AnonConfig.viewOnly) { "Encrypted backup export is unavailable in the view-only build" }
         if (WalletSession.isDecoy) {
             // A backup restores into the MAIN wallet path; exporting the decoy here
@@ -130,11 +134,28 @@ object BackupHelper {
             throw Exception("Encrypted backup is not available for the decoy wallet; use its seed")
         }
         val manager = checkNotNull(WalletManager.instance) { "Wallet manager unavailable" }
+        val profile = WalletProfile.MAIN
+        val walletFile = WalletProfileStore.walletFile(context, profile)
+        val walletName = profile.walletName
+        val operation = currentCoroutineContext()
+
+        // Bind every decision to the same managed object and MAIN backing path.
+        // Session selection can change while hashing, storing, or encrypting.
+        fun checkOwner() {
+            operation.ensureActive()
+            check(WalletSession.profile == profile && !walletState.backgroundSync && !walletState.backgroundSyncRunning)
+            check(manager.wallet === wallet && manager.managedWalletAt(walletFile) === wallet)
+        }
+
+        checkOwner()
+        val expected = walletPrefs.getString(WalletProfileStore.passphraseHashKey(profile), null)
+        require(!expected.isNullOrEmpty() && expected == KeyStoreHelper.getCrazyPass(context, seedPassphrase))
+        checkOwner()
         val scratch = File(context.cacheDir, "tmp_backup")
         check(manager.retryUnmanagedClose(File(scratch, WalletProfile.MAIN.walletName).path)) {
             "Previous backup wallet could not be closed"
         }
-        val wallet = WalletManager.instance?.wallet ?: throw Exception("Wallet not found")
+        checkOwner()
         val prefs = provideWalletSharedPrefs(context)
 
         val walletPayload =
@@ -172,19 +193,19 @@ object BackupHelper {
                 nodes = nodeRepository.getAll(),
             )
 
-        // The version tells restore which key opens the wallet files. A keystore-bound
-        // wallet's copy is re-keyed to the passphrase below (v3); a wallet that never
-        // migrated is still PIN-keyed and must say so (v2), or restore asks for a new PIN
-        // instead of the one the files are locked with. If the device secret exists but
-        // cannot be loaded, fail the export rather than write a backup nothing can open.
-        val walletName = WalletProfileStore.activeWalletName(context)
+        // A PIN-keyed copy cannot validate the original seed phrase by opening
+        // the wallet. Only that case needs a salted verifier inside the archive.
+        checkOwner()
         val w = if (WalletKey.exists(context, walletName)) WalletKey.load(context, walletName) else null
         val backUpPayload =
             BackupPayload(
-                version = if (w != null) BACKUP_VERSION else BACKUP_VERSION_PIN_KEYED,
+                version = BACKUP_VERSION,
+                pinKeyedCopy = w == null,
+                legacySeedVerifier = if (w == null) PinHash.hash(seedPassphrase) else null,
                 backup = backup,
             )
         val json = Json.encodeToString(backUpPayload)
+        checkOwner()
 
         // Clear only transient backup/airgapped artifacts. Deleting the whole cache would
         // also remove the live Tor cache and the cache log file while Tor may be running.
@@ -212,6 +233,7 @@ object BackupHelper {
             val walletDir = File(context.filesDir, "wallets")
             // Pause refresh before storing the latest sync state to disk. Keep refresh
             // paused while the copy is made and any auxiliary wallet holds it open.
+            checkOwner()
             wallet.pauseRefresh()
             try {
                 if (!wallet.store()) throw java.io.IOException("Could not store the wallet")
@@ -228,10 +250,14 @@ object BackupHelper {
                                 it.name == "$walletName.keys" ||
                                 it.name == "$walletName.address.txt"
                         )
-                    }.forEach { it.copyTo(File(tmpBackupDir, it.name), overwrite = true) }
+                    }.forEach {
+                        checkOwner()
+                        it.copyTo(File(tmpBackupDir, it.name), overwrite = true)
+                    }
+                checkOwner()
                 // The live wallet is keyed to the device secret W, which exists only in this
                 // phone's Keystore, so a raw copy opens nowhere else. Re-key the COPY to the seed
-                // passphrase -- the same one that decrypts the zip -- so the backup restores on
+                // passphrase, independent of the archive password, so the backup restores on
                 // any device, with its full cache (history, sync state). The live wallet is never
                 // touched: nothing here can leave it in a state the Keystore cannot open. A legacy
                 // wallet that never migrated has no W and is still PIN-keyed; it is left as is.
@@ -262,8 +288,9 @@ object BackupHelper {
                     }
                 }
             } finally {
-                if (manager.wallet === wallet && WalletSession.profile == WalletProfile.MAIN &&
-                    !walletState.offline && !walletState.backgroundSync &&
+                if (manager.wallet === wallet && manager.managedWalletAt(walletFile) === wallet &&
+                    WalletSession.profile == profile && !walletState.offline &&
+                    !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
                     walletState.isTransportApplied(wallet) && wallet.isInitialized
                 ) {
                     wallet.startRefresh()
@@ -283,7 +310,11 @@ object BackupHelper {
                 File(backupCacheDir, "${R.string.app_name}_backup_$timeStamp.anon")
 
             zip(files, backupFile.absolutePath)
-            EncryptUtil.encryptFile(seedPassphrase, backupFile, backupFileEncrypted)
+            checkOwner()
+            val staged = File(tmpBackupDir, "encrypted.anon")
+            EncryptUtil.encryptFile(archivePassword, backupFile, staged)
+            checkOwner()
+            check(staged.renameTo(backupFileEncrypted)) { "Could not publish backup" }
             return backupFileEncrypted.absolutePath
         } finally {
             // wallet2 may still write this copy after a failed close. Preserve its
@@ -322,10 +353,8 @@ object BackupHelper {
     }
 
     /*
-     * Binds freshly-restored wallet files to this device. A version-3 backup's files are
-     * keyed to the seed passphrase; an older backup's files are keyed to the PIN of the
-     * phone that made it, which the caller has prompted for. Open with whichever works,
-     * re-encrypt to a fresh device secret, wrap it in the Keystore, and set the PIN gate.
+     * V4 selects exactly one wallet credential. A wrong seed passphrase must never
+     * trigger a PIN retry or be persisted as the restored profile credential.
      * The full snapshot (tx history, sync state) is preserved -- no re-scan.
      */
     private fun bindRestoredWallet(
@@ -333,6 +362,7 @@ object BackupHelper {
         passPhrase: String,
         pin: String,
         restoreHeight: Long,
+        pinKeyedCopy: Boolean?,
     ): Wallet? {
         val context = AnonConfig.context!!
         val walletFile = AnonConfig.getDefaultWalletFile(context)
@@ -356,10 +386,11 @@ object BackupHelper {
         }
         // An unrecognized credential may leave a non-OK wallet under management.
         // Confirm its close before trying a legacy PIN.
-        var openedWithPin = false
-        var opened = openRestoredWallet(manager, walletFile, passPhrase)
+        var openedWithPin = pinKeyedCopy == true
+        var opened = openRestoredWallet(manager, walletFile, if (openedWithPin) pin else passPhrase)
         if (opened?.status?.isOk != true) {
             if (opened != null && !closeRestoredWallet(manager, opened)) return null
+            if (pinKeyedCopy != null) return null
             openedWithPin = true
             opened = openRestoredWallet(manager, walletFile, pin)
         }
@@ -450,7 +481,7 @@ object BackupHelper {
             try {
                 // A retry must not combine files from different backups.
                 BackupArchive.removeExtractionDirectory(extractDestination)
-                BackupArchive.withTemporaryRestoreArchive(context.cacheDir) { scratch ->
+                val authenticated = BackupArchive.withTemporaryRestoreArchive(context.cacheDir) { scratch ->
                     val destFile = File(scratch, "backup.anon")
                     val decryptedDestFile = File(scratch, "backup.zip")
                     val input =
@@ -459,11 +490,13 @@ object BackupHelper {
                     input.use { source ->
                         destFile.outputStream().use { source.copyTo(it) }
                     }
-                    EncryptUtil.decryptFile(passPhrase, destFile, decryptedDestFile)
+                    val authenticatedEnvelope = EncryptUtil.decryptFile(passPhrase, destFile, decryptedDestFile)
                     unZip(decryptedDestFile, extractDestination)
+                    authenticatedEnvelope
                 }
                 val json = File(extractDestination, "anon.json").readText()
                 val backup = Json.decodeFromString<BackupPayload>(json)
+                backup.validateCredentials(authenticated)
                 require(backup.backup.wallet.balanceAll >= 0L) { "Invalid backup wallet balance" }
                 if (backup.backup.meta.network != AnonConfig.getNetworkType().toStringForBackUp()) {
                     throw NetworkMismatchException()
@@ -510,6 +543,10 @@ object BackupHelper {
                 // A newer preview can replace the staged files between preview and restore.
                 val preview = activePreview ?: return false
                 if (preview.second.get() !== backupPayload) return false
+                preview.first.ensureActive()
+                backupPayload.legacySeedVerifier?.let {
+                    if (PinHash.isLegacy(it) || !PinHash.matches(passPhrase, it)) return false
+                }
                 preview.first.ensureActive()
                 restoreBackupLocked(backupPayload, passPhrase, pin)
             }
@@ -571,7 +608,7 @@ object BackupHelper {
             if (!installed) return false
             val restored =
                 try {
-                    bindRestoredWallet(manager, passPhrase, pin, restoreHeight)
+                    bindRestoredWallet(manager, passPhrase, pin, restoreHeight, backupPayload.pinKeyedCopy)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {

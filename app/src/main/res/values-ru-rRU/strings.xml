@@ -422,4 +422,8 @@
     <string name="network_lws_status">LWS: %1$s</string>
     <string name="network_lws_restart_required">LWS всё ещё активен в этом сеансе. Перезапустите кошелёк, чтобы применить новый транспорт.</string>
     <string name="signed_broadcast_unavailable">NERO не может отправить эту транзакцию, пока не проверит, что подписанный файл соответствует проверенному платежу.</string>
+    <string name="original_seed_passphrase">Исходная парольная фраза мнемоники</string>
+    <string name="archive_password">Пароль резервной копии</string>
+    <string name="restore_archive_password">Пароль копии (для старых копий — парольная фраза мнемоники)</string>
+    <string name="backup_password_policy">Выберите другой пароль длиной не менее 12 символов. Сохраните оба пароля. Для восстановления потребуются оба пароля и приложение с поддержкой версии 4.</string>
 </resources>

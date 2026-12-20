@@ -20,7 +20,6 @@ package io.anonero.ui.home.settings
 
 import AnonNeroTheme
 import AnonOutlineButton
-import android.content.SharedPreferences
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,10 +36,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -61,10 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -91,23 +90,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.icons.AnonIcons
+import io.anonero.model.WalletManager
 import io.anonero.util.Formats
-import io.anonero.util.KeyStoreHelper
-import io.anonero.util.PREFS_PASSPHRASE_HASH
 import io.anonero.util.ShakeConfig
-import io.anonero.util.WALLET_PREFERENCES
-import io.anonero.util.WalletProfileStore
 import io.anonero.util.backup.BackupHelper
+import io.anonero.util.backup.BackupPassword
 import io.anonero.util.rememberShakeController
 import io.anonero.util.shake
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.compose.koinInject
-import org.koin.core.qualifier.named
 import timber.log.Timber
 import java.io.File
 
@@ -125,31 +119,46 @@ class ExportBackUpViewModel : ViewModel() {
     val backupFileLive: LiveData<File?> = backupFile
     val backupErrorLive: LiveData<Boolean> = backupError
 
-    fun createBackUp(passPhrase: String): Job =
-        viewModelScope.launch(Dispatchers.IO) {
+    private val submitting = MutableLiveData(false)
+    val submittingLive: LiveData<Boolean> = submitting
+
+    // Button and IME callbacks run on Main. Claim the request before dispatching
+    // any slow work, even if a second callback arrives before recomposition.
+    fun createBackUp(
+        passPhrase: String,
+        archivePassword: String,
+    ) {
+        if (submitting.value == true || backupFile.value != null) return
+        submitting.value = true
+        backupError.value = false
+        val owner = WalletManager.instance?.wallet
+        viewModelScope.launch {
             try {
-                val path = BackupHelper.createBackUp(passPhrase, AnonConfig.context!!)
+                val path =
+                    withContext(Dispatchers.IO) {
+                        BackupHelper.createBackUp(passPhrase, archivePassword, AnonConfig.context!!, checkNotNull(owner))
+                    }
                 Timber.tag(TAG).i("Backup created")
-                backupFile.postValue(File(path))
+                backupFile.value = File(path)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                // never let a backup failure crash the app; surface it and let the
-                // user retry
+            } catch (_: Exception) {
                 Timber.tag(TAG).e("Backup export failed")
-                backupError.postValue(true)
+                backupError.value = true
+            } finally {
+                submitting.value = false
             }
         }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportBackUp(onBackPress: () -> Unit = {}) {
-    val prefs = koinInject<SharedPreferences>(named(WALLET_PREFERENCES))
     val exportViewModel = viewModel<ExportBackUpViewModel>()
     val focusRequester = remember { FocusRequester() }
-    var passPhraseDialog by remember { mutableStateOf(true) }
     val passPhraseState = remember { TextFieldState() }
+    val passwordState = remember { TextFieldState() }
     val confirmPassPhraseState = remember { TextFieldState() }
     val errorShake = rememberShakeController()
     val scope = rememberCoroutineScope()
@@ -158,9 +167,13 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
     val resources = LocalResources.current
     val backupFile by exportViewModel.backupFileLive.observeAsState()
     val backupError by exportViewModel.backupErrorLive.observeAsState()
+    val submitting by exportViewModel.submittingLive.observeAsState(false)
+    val passPhraseDialog = !submitting && backupFile == null
     val backupFailedMessage = stringResource(R.string.backup_failed_generic)
     LaunchedEffect(backupError) {
         if (backupError == true) {
+            errorShake.shake(ShakeConfig(6, translateX = 5f))
+            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
             android.widget.Toast
                 .makeText(context, backupFailedMessage, android.widget.Toast.LENGTH_LONG)
                 .show()
@@ -172,45 +185,20 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         label = "blur-radius",
     )
 
+    val ready =
+        passPhraseDialog && !AnonConfig.viewOnly &&
+            BackupPassword.accepts(passPhraseState.text, passwordState.text) &&
+            passwordState.text.contentEquals(confirmPassPhraseState.text)
+
     fun createBackUp() {
-        if (AnonConfig.viewOnly &&
-            (passPhraseState.text.length < 8 || !passPhraseState.text.contentEquals(confirmPassPhraseState.text))
-        ) {
-            return
-        }
+        if (!ready) return
         val candidate = passPhraseState.text.toString()
-        scope.launch {
-            val accepted =
-                try {
-                    if (AnonConfig.viewOnly) {
-                        true
-                    } else {
-                        withContext(Dispatchers.IO) {
-                            val hash = prefs.getString(WalletProfileStore.activePassphraseHashKey(), "")
-                            hash == KeyStoreHelper.getCrazyPass(context, candidate)
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    Timber.tag(TAG).e("Backup passphrase verification failed")
-                    Toast.makeText(context, backupFailedMessage, Toast.LENGTH_LONG).show()
-                    return@launch
-                }
-            if (accepted) {
-                passPhraseDialog = false
-                passPhraseState.clearText()
-                passPhraseState.undoState.clearHistory()
-                confirmPassPhraseState.clearText()
-                confirmPassPhraseState.undoState.clearHistory()
-                exportViewModel.createBackUp(candidate)
-            } else {
-                errorShake.shake(ShakeConfig(6, translateX = 5f))
-                repeat(6) {
-                    delay(50)
-                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                }
-            }
+        val password = passwordState.text.toString()
+        if (!BackupPassword.accepts(candidate, password) || !password.contentEquals(confirmPassPhraseState.text)) return
+        exportViewModel.createBackUp(candidate, password)
+        for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
+            field.clearText()
+            field.undoState.clearHistory()
         }
     }
 
@@ -280,14 +268,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                 ),
             title = {
                 Text(
-                    text =
-                        stringResource(
-                            if (AnonConfig.viewOnly) {
-                                R.string.encrypted_backup
-                            } else {
-                                R.string.enter_seed_phrase
-                            },
-                        ),
+                    text = stringResource(R.string.encrypted_backup),
                     style =
                         MaterialTheme.typography.titleSmall.copy(
                             fontSize = 18.sp,
@@ -295,12 +276,14 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (AnonConfig.viewOnly) {
-                        Text(stringResource(R.string.nero_backup_passphrase_prompt))
-                    }
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(R.string.backup_password_policy))
                     OutlinedSecureTextField(
                         state = passPhraseState,
+                        label = { Text(stringResource(R.string.original_seed_passphrase)) },
                         shape = MaterialTheme.shapes.small,
                         colors =
                             OutlinedTextFieldDefaults.colors(
@@ -317,47 +300,46 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                                 ),
                         keyboardOptions =
                             KeyboardOptions(
-                                imeAction = if (AnonConfig.viewOnly) ImeAction.Next else ImeAction.Done,
+                                imeAction = ImeAction.Next,
                                 keyboardType = KeyboardType.Password,
                                 autoCorrectEnabled = false,
                             ),
-                        onKeyboardAction = { performDefaultAction ->
-                            if (AnonConfig.viewOnly) performDefaultAction() else createBackUp()
-                        },
                     )
-
-                    if (AnonConfig.viewOnly) {
-                        OutlinedSecureTextField(
-                            state = confirmPassPhraseState,
-                            label = { Text(stringResource(R.string.confirm_passphrase)) },
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            isError =
-                                confirmPassPhraseState.text.isNotEmpty() &&
-                                    !passPhraseState.text.contentEquals(
-                                        confirmPassPhraseState.text,
-                                    ),
-                            supportingText = {
-                                if (confirmPassPhraseState.text.isNotEmpty() &&
-                                    !passPhraseState.text.contentEquals(confirmPassPhraseState.text)
-                                ) {
-                                    Text(stringResource(R.string.passphrases_do_not_match))
-                                }
-                            },
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Done,
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                ),
-                            onKeyboardAction = { createBackUp() },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    OutlinedSecureTextField(
+                        state = passwordState,
+                        label = { Text(stringResource(R.string.archive_password)) },
+                        textObfuscationMode = TextObfuscationMode.Hidden,
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Next,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val mismatch =
+                        confirmPassPhraseState.text.isNotEmpty() &&
+                            !passwordState.text.contentEquals(confirmPassPhraseState.text)
+                    OutlinedSecureTextField(
+                        state = confirmPassPhraseState,
+                        label = { Text(stringResource(R.string.confirm_passphrase)) },
+                        textObfuscationMode = TextObfuscationMode.Hidden,
+                        isError = mismatch,
+                        supportingText = {
+                            if (mismatch) Text(stringResource(R.string.passphrases_do_not_match))
+                        },
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Done,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
+                        onKeyboardAction = { createBackUp() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             },
-            onDismissRequest = {
-                passPhraseDialog = false
-            },
+            onDismissRequest = onBackPress,
             confirmButton = {
                 Button(
                     shape = MaterialTheme.shapes.small,
@@ -370,9 +352,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                         ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.onBackground,
                         ),
-                    enabled =
-                        !AnonConfig.viewOnly ||
-                            (passPhraseState.text.length >= 8 && passPhraseState.text.contentEquals(confirmPassPhraseState.text)),
+                    enabled = ready,
                     onClick = {
                         createBackUp()
                     },
@@ -381,7 +361,6 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
             dismissButton = {
                 Button(
                     onClick = {
-                        passPhraseDialog = false
                         onBackPress.invoke()
                     },
                     shape = MaterialTheme.shapes.small,

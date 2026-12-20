@@ -205,6 +205,20 @@ path.
   a 12-byte IV and a 128-bit tag. The payload version identifies the copied wallet's
   credential. Version 3 re-keys the copy to the seed passphrase. Version 2 preserves
   the legacy PIN. The live wallet keeps its existing secret.
+- V4 uses the same authenticated envelope with an independent password (minimum
+  12 Unicode code points after trimming, distinct from the trimmed seed passphrase).
+  The password protects archive contents and activity metadata against someone who
+  obtains a file and knows a weak seed passphrase. It does not prevent correlation
+  after decryption or compensate for a weak archive password.
+- A required v4 JSON field selects a seed-keyed or legacy PIN-keyed copy. Only a
+  PIN-keyed copy needs a salted seed verifier inside the encrypted archive because
+  opening that wallet checks only its PIN. A seed-keyed v4 copy never retries the
+  PIN. Rebuild the profile verifier from the original seed passphrase only.
+  Older strict JSON readers reject the additional field. New readers accept v1–v3.
+- Losing the archive password prevents file recovery. Keep independent offline
+  recovery material. On regression, suspend new exports while retaining v4 reads.
+  CI must check mismatched credentials, tampering and both flavors. Verify both
+  copy types, cancellation, close failure and reopen with disposable wallets.
 - The reader also accepts v1 (`Salted__`, 11,000 iterations, AES-CBC). That envelope
   has no authentication tag.
 - `BackupArchive` accepts flat `anon.json`, `<wallet>` and `<wallet>.*` entries.

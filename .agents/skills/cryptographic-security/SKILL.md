@@ -154,3 +154,5 @@ Cross-check legacy string and file readers for the same envelope marker, salt
 layout and complete provider padding validation. CBC padding can detect some
 malformed data but cannot authenticate a backup. For GCM, verify the input is
 consumed through cipher finalization before handing staged plaintext to a parser.
+
+For v4, check the archive password never replaces the seed verifier. The copy credential is explicit, and the PIN-only case also requires its encrypted seed verifier.
