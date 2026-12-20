@@ -38,7 +38,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Invariants
 
 - All workflows use only `workflow_dispatch`; callable and automatic triggers are
-  forbidden. Release embeds the required Tests jobs at the immutable dispatched main SHA and
+  forbidden. Release embeds the required Tests jobs at the immutable dispatched beta SHA and
   disabled Gradle caches, then aggregates all results and its same-run native artifact.
 - Every repository workflow has an owner `authorize` job. Every other job needs it,
   including `dependency-review.yml`. Never add `pull_request`, `push`, `schedule`, or an
@@ -47,10 +47,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   needs-output commit redirect into cache-capable jobs; that source caused the CodeQL
   actions cache-poisoning alerts. Cache writes remain limited to the default branch
   testing its dispatched commit via `cache-read-only`.
-- The active CodeQL mechanism is GitHub-managed default setup for `actions`, `c-cpp`,
-  and `python`. Before retrying Java/Kotlin, compare the hosted extractor's
-  supported range with the Kotlin compiler pin. See section 3.1 of
-  `docs/github-security.md` for the failed validation and retry criteria.
+- Verify CodeQL default setup and its active languages using
+  `docs/github-security.md`. Before retrying Java/Kotlin, compare the
+  hosted extractor's supported range with the Kotlin compiler pin.
   Do not add `.github/workflows/codeql.yml` while default setup is configured
   or claim Java/Kotlin coverage without a successful analysis and readback.
 - When changing Android variants, keep the root `testClasses` lifecycle task
@@ -75,7 +74,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   runnable jobs. A repository transfer to an organization changes the owner value; revisit
   the gate before transferring, because it fails closed.
 - Default `permissions: contents: read`. Only `publish` gets `contents: write`.
-- The owner dispatches from `main`. The tag must resolve to the dispatched SHA.
+- The owner dispatches from `2.0.0-beta` for this beta. The tag must resolve to the dispatched SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.
 - Sign ANON in `android-anon-release` and NERO in `android-nero-release`. Each job
@@ -138,12 +137,15 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 2. Create a `v<versionName>` tag that points at the release commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `main` when its SHA matches the release tag. Leave `publish=false`
+4. Dispatch from `2.0.0-beta` at the exact `v2.0.0-beta` commit. Leave `publish=false`
    for verification and set `publish=true` only when authorizing a release.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
    of the separate `release` environment and successful instrumentation.
-6. Confirm all eight APK files and `SHA256SUMS` are present.
+6. Confirm all eight APK files and `SHA256SUMS` are present. Verify that
+   each draft asset digest matches the local inventory on the publishing
+   runner. A missing digest or an existing draft requires manual review.
+   Remove temporary branch permissions after completion or failure.
 7. Confirm signatures with the workflow logs; do not manually re-sign or upload.
 8. If a release fails, fix forward with a new commit/tag. Do not mutate an existing
    release’s assets.
@@ -300,20 +302,8 @@ language process-oriented rather than promising unverified service levels or rew
 The shared test-suite synchronizer requires every shared checkout to use
 `${{ github.sha }}`; release differs only by disabled Gradle caches and the aggregate
 job, not by checkout refs.
-The post-merge and administrative verification at `39877dd` on 2026-12-19 confirmed
-Private Vulnerability Reporting, Dependabot alerts and security updates, dependency
-graph/automatic submission, secret scanning, push protection, and CodeQL default setup
-(`actions`, `c-cpp`, `python`) enabled; `.github/SECURITY.md` is recognized; CodeQL
-actions cache-poisoning alerts cleared from 13 to 0 without dismissal; Dependabot PRs
-#1/#2 merged (setup-gradle v6.5.0, AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4) and open
-Dependabot alerts dropped from 8 to 0; Actions permissions are restricted to the exact
-pinned-action allowlist with SHA pinning required; and active rulesets protect `main`
-and `v*` tags. Java/Kotlin CodeQL default-setup validation failed and was not retained,
-and secret-scanning generic/validity settings remained disabled after the API update.
-Owner-authorized manual workflows at `6bc0920` validated the integration: Agent Knowledge
-Validation 50507973602 and Dependency Review 50507976575 (`937020a` to `39877dd`) passed,
-and Tests 50507978927 passed all nine jobs after a lint-only rerun for Maven Central HTTP
-429 (CI-039). Preserve the initial lint failure evidence before a permitted failed-job
+Verify remote settings using `docs/github-security.md` before reporting coverage.
+Preserve the initial lint failure evidence before a permitted failed-job
 rerun; do not retry through `run-gradle-ci.sh` after Gradle tasks start or relax lint.
 Do not claim remote activation of future files or administrative changes before
 merge/owner action. Do not run `gh api` mutating commands or workflow dispatches without
