@@ -71,6 +71,9 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - v2: `ANONBAK2`, PBKDF2 600,000, AES-GCM, PIN-keyed wallet files (backup version 2).
 - v3: same AEAD envelope, wallet files re-keyed to the seed passphrase (backup version
   3).
+- Keep version syntax separate from the supported-version check. Verify complete
+  JSON strings and numbers in `BackupVersionTest`, including zero-only decimal
+  suffixes and integer overflow, before changing credential selection.
 - `BackupArchive` accepts only flat entries (`anon.json`, `<walletName>`, and
   `<walletName>.*`), rejects symlinks, duplicate names, traversal, and non-fresh
   destinations.

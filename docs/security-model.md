@@ -205,6 +205,9 @@ path.
   a 12-byte IV and a 128-bit tag. The payload version identifies the copied wallet's
   credential. Version 3 re-keys the copy to the seed passphrase. Version 2 preserves
   the legacy PIN. The live wallet keeps its existing secret.
+- Parse the whole payload version before selecting credentials. Integer versions
+  and historical decimal spellings such as `"3.0"` are accepted. A nonzero
+  fraction or trailing text must never select a supported version by prefix.
 - V4 uses the same authenticated envelope with an independent password (minimum
   12 Unicode code points after trimming, distinct from the trimmed seed passphrase).
   The password protects archive contents and activity metadata against someone who

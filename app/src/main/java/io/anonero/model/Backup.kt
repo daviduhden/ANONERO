@@ -31,6 +31,8 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonPrimitive
 
 object VersionAsIntSerializer : KSerializer<Int> {
+    private val versionPattern = Regex("([0-9]+)(?:[.]0+)?")
+
     override val descriptor: SerialDescriptor =
         PrimitiveSerialDescriptor("Version", PrimitiveKind.INT)
 
@@ -43,10 +45,11 @@ object VersionAsIntSerializer : KSerializer<Int> {
         // Older writers may encode the version as "3.0". An unrecognised encoding must
         // fail the restore instead of silently becoming version 0 and selecting the
         // legacy PIN key for a passphrase-keyed backup.
-        val version =
-            (element as? JsonPrimitive)?.content?.substringBefore(".")?.toIntOrNull()
-                ?: throw SerializationException("Unsupported backup version encoding")
-        return version
+        val text =
+            (element as? JsonPrimitive)?.content
+                ?: throw SerializationException("Expected a backup version")
+        return versionPattern.matchEntire(text)?.groupValues?.get(1)?.toIntOrNull()
+            ?: throw SerializationException("Unsupported backup version encoding")
     }
 
     override fun serialize(

@@ -85,6 +85,20 @@ class BackupVersionTest {
     }
 
     @Test
+    fun `accepts only zero fractional digits in legacy decimal versions`() {
+        assertEquals(2, Json.decodeFromString(VersionAsIntSerializer, "2.00"))
+        assertEquals(4, Json.decodeFromString(VersionAsIntSerializer, "\"4.000\""))
+        for (invalid in listOf("3.1", "3.", "3.bad", "4.0.0", "4.0x", "2147483648", "-1")) {
+            assertThrows(SerializationException::class.java) {
+                Json.decodeFromString(VersionAsIntSerializer, Json.encodeToString(invalid))
+            }
+        }
+        assertThrows(SerializationException::class.java) {
+            Json.decodeFromString(VersionAsIntSerializer, "4.01")
+        }
+    }
+
+    @Test
     fun `rejects unknown version encodings`() {
         assertThrows(SerializationException::class.java) {
             Json.decodeFromString(VersionAsIntSerializer, "\"three\"")
