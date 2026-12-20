@@ -53,13 +53,16 @@ Changing the target SDK calls for a separate review of Android behavior.
 ## Native libraries
 
 The Git entry for `external-libs/monero` pins the upstream tree. The
-[patch script](../../external-libs/patches/apply.sh) applies the series in
-filename order. Review the pin and patches together with the calls in
+[patch script](../../external-libs/patches/apply.sh) applies the wallet API
+patches in filename order. The [Containerfile](../../external-libs/Containerfile)
+applies the two dependency patches to its source copy. Review the pin and
+patches together with the calls in
 [the JNI adapter](../../app/src/main/cpp/anonero.cpp). Preserve upstream
 attribution and the license for each patch.
 
-- Match the Polyseed, utf8proc and bc-ur revisions in the build script to the
-  nested dependencies introduced by the patches. A newer standalone release
+- Match the Polyseed and utf8proc revisions in the build script to the
+  nested dependencies introduced by the patches. Check bc-ur against its
+  nested gitlink in patch 0002. A newer standalone release
   may have a different API or serialization behavior.
 - Review Boost, zlib, OpenSSL, libsodium, Expat, Unbound, libzmq and libiconv
   in the context of their native consumers. In particular, check HTTPS
@@ -72,6 +75,31 @@ attribution and the license for each patch.
   and CMake configuration. They have separate entry points. Confirm that
   both `armeabi-v7a` and `arm64-v8a` archives link and that each packaged
   native library loads on its target.
+
+## Native dependency patch review
+
+A malformed or unexpected build input could change the bytes exchanged
+between wallets or cause a logging failure. The two dependency patches act
+on the container's copy after nested checkout. Verify both whole headers
+against the pinned inputs and expected results. Keep earlier dependency
+layers independent of this step. No data leaves the wallet through these
+changes and no additional logging or identifiers are introduced.
+
+- In bc-ur, the 32-bit unsigned specialization of `encodeTagAndValue`
+  compiles shifts by 32–56 bits even though `length` can only select zero,
+  one, two or four bytes for this type. Widen only the four high-byte
+  operands. Preserve low bytes, ordering, fallthrough and CBOR length.
+- In easylogging++, omitting the prefix would construct a string from
+  a null pointer. Use an empty string, which the implementation treats
+  as no prefix. Explicit prefix arguments and log filtering stay unchanged.
+
+Require a fresh native build on both Android ABIs and verify the compiler,
+target, patch hashes, diagnostics and app linkage. Compare CBOR bytes on
+both sides of 24, 256, 65536 and 2³², then exercise UR exchange in both
+directions. Check filename formatting with omitted and explicit prefixes.
+These changes do not authenticate UR data or establish log confidentiality.
+If either behavior regresses, hold the release, revert the affected patch
+and its build wiring together, and rebuild from the original pins.
 
 ## Review a proposed update
 

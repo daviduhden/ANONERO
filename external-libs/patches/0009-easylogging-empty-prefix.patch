@@ -1,0 +1,27 @@
+#
+# Copyright (c) 2026, David Uhden Collado
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Use an empty filename prefix instead of constructing a string from NULL.
+
+diff --git a/external/easylogging++/easylogging++.h b/external/easylogging++/easylogging++.h
+--- a/external/easylogging++/easylogging++.h
++++ b/external/easylogging++/easylogging++.h
+@@ -1094,5 +1094,5 @@
+       const char* seperator = base::consts::kFilePathSeperator);
+   /// @brief builds stripped filename and puts it in buff
+-  static void buildStrippedFilename(const char* filename, char buff[], const std::string &commonPrefix = NULL,
++  static void buildStrippedFilename(const char* filename, char buff[], const std::string &commonPrefix = std::string{},
+                                     std::size_t limit = base::consts::kSourceFilenameMaxLength);
+   /// @brief builds base filename and puts it in buff

@@ -86,6 +86,20 @@ COPY monero/ /src/
 RUN grep -q "struct CoinsInfo" /src/src/wallet/api/wallet2_api.h \
  && grep -q "viewOnlyBalance" /src/src/wallet/api/wallet2_api.h \
  || { echo "Monero API patches are missing; run 'make patches' first" >&2; exit 1; }
+# Apply once per fresh source copy, after the nested bc-ur checkout. Check
+# complete headers to reject context drift and partial dependency updates.
+COPY patches/0009-easylogging-empty-prefix.patch patches/0010-bc-ur-wide-shifts.patch /external-libs/
+RUN cd /src \
+ && printf '%s\n' \
+    '01e3bfdabba06ad5821b94707d6f9850453519f6481daf3e5fc2280b9a83f781  external/easylogging++/easylogging++.h' \
+    '896dec208c574224420b1415131e0b3916e833941e078873486fff570c5b09d8  external/bc-ur/src/cbor-lite.hpp' \
+    | sha256sum --strict --check - \
+ && git -C / apply --directory=src --whitespace=error \
+    /external-libs/0009-easylogging-empty-prefix.patch /external-libs/0010-bc-ur-wide-shifts.patch \
+ && printf '%s\n' \
+    'e70a52f83251c4bb2b458cf171353bf3ab82a6cebf1dea93ca20e662378a2478  external/easylogging++/easylogging++.h' \
+    '30ff58071769f403ce259186538aebd615b265e8bf82da98e6f07c9af0af883a  external/bc-ur/src/cbor-lite.hpp' \
+    | sha256sum --strict --check -
 RUN ./build.sh monero
 RUN ./build.sh collect
 

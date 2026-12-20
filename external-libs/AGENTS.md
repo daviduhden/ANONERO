@@ -30,17 +30,19 @@ The build is intended to be reproducible. Treat every pin as a security input.
   `SOURCE_DATE_EPOCH`.
 - `build.sh` pins the CMake archive, NDK revision, dependency versions, and their
   hashes.
-- The ANONERO patch series under `patches/` is part of the Monero input. Patches must
-  be applied to the official submodule; do not commit a locally modified Monero tree.
+- The ANONERO patch series under `patches/` is part of the Monero input. Apply
+  wallet API patches to the official submodule and dependency patches to its
+  container copy. Never commit a locally modified Monero tree.
 
-**Current checkout state:** the eight wallet-API patches, `apply.sh`, `README.md`, and
-`LICENSE-LGPL-3.0` are checked in under `patches/`. They apply cleanly to the pinned
-`85f036ba` commit. `external-libs/monero` is uninitialized locally and the native archives
-build in CI; the local submodule is still uninitialized, so local native work needs the submodule checkout.
+The eight wallet API patches are applied before recursive submodule
+initialization. Two dependency header patches, 0009 and 0010, apply only in the
+container. Keep the toolchain and dependency fetch layers independent of those
+patches. Verify both whole-header SHA-256 pairs against the pinned sources
+and review the [patch provenance](patches/README.md) on any change.
 
 Seven patches are adapted from `monero_c` and are LGPL-3.0; keep the licence file with
 them and do not relicense them as Apache-2.0. `0008-enforce-tls-for-https-daemon-address.patch`
-is project-original and Apache-2.0.
+and the two dependency fixes are project-original and Apache-2.0.
 
 ## 3. Hard rules
 
@@ -86,8 +88,9 @@ If restoring or changing the patch series:
   the first diff. Keep authorship, upstream references and license notices
   in the accompanying documentation. For header-only edits, compare the
   bytes from the first diff onward against the previous revision.
-- Update `apply.sh` only if the patch layout changes; it currently applies every
-  `*.patch` in lexical order.
+- Keep the explicit container-only exclusions in `apply.sh` synchronized
+  with the Containerfile. It must apply both dependency patches after
+  checkout, before compiling Monero. Preserve the native manifest glob.
 - Keep the marker check (`struct CoinsInfo`) consistent with the first/last patch.
   `apply.sh` also checks the TLS marker in `src/wallet/api/wallet.cpp` so an existing
   seven-patch checkout receives `0008` instead of skipping it.

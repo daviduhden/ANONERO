@@ -1,8 +1,9 @@
 # ANONERO Monero wallet-API patch series
 
 These patches extend the official Monero wallet API with the calls ANONERO's JNI
-adapter uses. `apply.sh` applies every `*.patch` here in lexical order with
-`git apply --index --3way`.
+adapter uses. `apply.sh` applies 0001–0008 in lexical order with
+`git apply --index --3way`. The [Containerfile](../Containerfile) applies
+0009 and 0010 only to its source copy after nested submodule checkout.
 
 ## Base
 
@@ -94,6 +95,26 @@ patches are applied:
 | `external/bc-ur` | `d82e7c753e710b8000706dc3383b498438795208` | `MrCyjaneK/bc-ur` |
 | `external/polyseed` | `bd79f5014c331273357277ed8a3d756fb61b9fa1` | `tevador/polyseed` |
 | `external/utf8proc` | `3de4596fbe28956855df2ecb3c11c0bbc3535838` | `JuliaStrings/utf8proc` |
+
+## Dependency patches
+
+The project-authored changes in 0009 and 0010 carry the Apache-2.0 notice
+in each patch. Retain the original MIT notices for the affected headers.
+
+- [0009](0009-easylogging-empty-prefix.patch) gives the filename formatter an
+  empty default prefix. The [easylogging++ header](https://github.com/monero-project/monero/blob/85f036ba7019cd36f08e8a38a27c37ea7b522618/external/easylogging%2B%2B/easylogging%2B%2B.h)
+  credits Zuhd Web Services and @abumusamq (2012–2018).
+- [0010](0010-bc-ur-wide-shifts.patch) widens the operands for high-byte
+  shifts. The [CBOR-lite header](https://github.com/MrCyjaneK/bc-ur/blob/d82e7c753e710b8000706dc3383b498438795208/src/cbor-lite.hpp)
+  credits Isode Limited and others.
+
+Both files remain in the native manifest's patch glob. The container copies
+these patches after the toolchain and standalone dependencies. Changing one
+invalidates the Monero build layer. A fresh copy of the pinned tree receives
+each patch once, including on repeated builds from a previously prepared
+wallet API checkout. Header SHA-256 checks before and after application
+reject modified inputs and incomplete results. Keep the two filenames in
+sync with the exclusions in `apply.sh`.
 
 ## Validation
 

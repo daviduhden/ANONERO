@@ -37,9 +37,11 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
 - No alternate native runtime or FFI layer. No new C++ file unless the JNI boundary
   truly requires it.
 - Kotlin `external` name and `Java_io_anonero_<package>_<Class>_<method>` export must
-  match exactly. The static script checks external symbols and four reviewed model
-  constructors/order and four listener callback descriptors. Remaining export
-  signatures, bytecode and linkage require CI.
+  match exactly. The static script checks external symbols, source-level JNI
+  types, four model constructor contracts and four listener callbacks. Review
+  the receiver, return type and each parameter. Use `jobject` for instance
+  methods including Kotlin object members and `jclass` for static methods.
+  Generated signatures, bytecode and linkage require CI.
 - JNI class names and constructor signatures are binary contracts. Update Kotlin and
   C++ together:
   - `io/anonero/model/TransactionInfo`
@@ -74,7 +76,8 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
 5. **Handle failure.** Return `null`, `0`, `false`, or a status string that Kotlin
    already treats as failure. Do not return a plausible success on error.
 6. **Document lifetime.** State who owns the returned handle and how it is released.
-7. **Update the parity script only for intentional orphans.** Add a comment explaining
+7. **Review the parity script.** Extend `JNI_TYPES` and mutation coverage for
+   new types. Verify erased objects separately. Add a comment explaining
    why the export/declaration is unmatched.
 8. **Do not build locally.** Require CI `jni-contract` and `native`; device behavior
    requires instrumented CI.
@@ -169,3 +172,16 @@ Keep missing inputs, unavailable handles and native exceptions distinguishable
 from a successful empty wallet2 value. Note writes must report failure before
 their caller stores the wallet. Keep note text, transaction IDs and keys out of
 diagnostics.
+
+Never run `setupBackgroundSync` in wallet acquisition exports. The pinned
+wallet2 precondition clears the acquisition status and rejects watch-only
+wallets. Preserve the handle for Kotlin ownership, validate status and flavor
+in the managed initialization path, and fail closed on setup rejection.
+Auxiliary copies do not start sync. Verify NERO import, wrong credentials and
+setup rejection followed by failed native close before releasing.
+
+When classifying native diagnostics, separate Clang's template instantiations
+by ABI. Confirm which CBOR length the specialization can select before
+attributing a runtime shift. For easylogging++, inspect default arguments
+as well as explicit calls. Verify the container's two header hash pairs,
+both archive builds and the native manifest before closing either diagnostic.
