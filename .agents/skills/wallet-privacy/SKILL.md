@@ -217,3 +217,9 @@ stealth decision before granting access. On clear, invalidate pending exports,
 delete session files and keep diagnostics inaccessible after cleanup failure.
 Check DiagnosticIsolationTest and device URI access before and after a switch.
 Exclude hardware and Android API identifiers from the exported text.
+
+Clipboard failure must never interrupt a lock or wipe. Use application context
+for expiry, one fresh marker per copy and no clipboard payload in the timer.
+Never infer ownership from identical text. Recheck replacement, denied access
+and successful copy feedback on API 29 and 33+. Preserve explicit clearing
+at security boundaries even when the process lost its expiry job.

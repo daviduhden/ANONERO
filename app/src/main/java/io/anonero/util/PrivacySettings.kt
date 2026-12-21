@@ -24,17 +24,22 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.PersistableBundle
 import androidx.core.content.edit
 import io.anonero.network.NodeNetwork
 import io.anonero.network.ProxyEndpoint
 import io.anonero.network.TransportConfig
 import io.anonero.network.TransportMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * Reduces casual visual and notification exposure. It is not an anonymity guarantee:
@@ -84,43 +89,81 @@ object StealthMode {
     ): String = context.getString(if (stealth) io.anonero.R.string.private_activity_body else io.anonero.R.string.transaction_received)
 }
 
-/**
- * Copies to the system clipboard and removes the entry again after a short delay, unless
- * the user has copied something else in the meantime. A clipboard manager (including the
- * OS on newer versions) may still retain history; this reduces, not eliminates, exposure.
- */
+/** Timed expiry never keeps a copy of the user's text or reads a replacement clip. */
 object SecureClipboard {
-    /** Removes the current clipboard entry, if this app can. */
+    private const val EXPIRY_MARKER = "expiry"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var expiry: Job? = null
+
+    // Security transitions clear unconditionally, even after a process restart.
+    @Synchronized
     fun clear(context: Context) {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.clearPrimaryClip()
+        if (access(context) { it.clearPrimaryClip() }) {
+            expiry?.cancel()
+            expiry = null
+        }
     }
 
+    @Synchronized
     fun copy(
         context: Context,
         text: String,
         clearAfterMs: Long = 60_000L,
-    ) {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("address", text)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            clip.description.setExtras(
-                android.os.PersistableBundle().apply {
-                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-                },
-            )
-        }
-        manager.setPrimaryClip(clip)
-        CoroutineScope(Dispatchers.Main).launch {
-            delay(clearAfterMs)
-            val current = manager.primaryClip
-            if (current != null && current.itemCount > 0 &&
-                current.getItemAt(0).text?.toString() == text
-            ) {
-                manager.clearPrimaryClip()
+    ): Boolean {
+        if (text.isEmpty() || clearAfterMs <= 0) return false
+        val app = context.applicationContext
+        val marker = UUID.randomUUID().toString()
+        val clip = ClipData.newPlainText("", text)
+        clip.description.extras =
+            PersistableBundle().apply {
+                val sensitiveKey =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ClipDescription.EXTRA_IS_SENSITIVE
+                    } else {
+                        "android.content.extra.IS_SENSITIVE"
+                    }
+                putBoolean(sensitiveKey, true)
+                putString(EXPIRY_MARKER, marker)
             }
+        if (!access(app) { it.setPrimaryClip(clip) }) return false
+        expiry?.cancel()
+        expiry =
+            scope.launch {
+                delay(clearAfterMs)
+                expire(app, marker)
+            }
+        return true
+    }
+
+    @Synchronized
+    private fun expire(
+        app: Context,
+        marker: String,
+    ) {
+        access(app) { manager ->
+            val current = manager.primaryClipDescription?.extras?.getString(EXPIRY_MARKER)
+            if (current == marker) manager.clearPrimaryClip()
         }
     }
+
+    private inline fun access(
+        context: Context,
+        action: (ClipboardManager) -> Unit,
+    ): Boolean =
+        try {
+            val manager = context.getSystemService(ClipboardManager::class.java)
+            if (manager == null) {
+                false
+            } else {
+                action(manager)
+                true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // Access may be denied or the clipboard service unavailable. Never log the clip.
+            false
+        }
 }
 
 /**

@@ -291,7 +291,7 @@ devices, or exported backups.
   system crash records remain outside Kotlin log suppression.
 - Both wallet notifications request secret lock-screen visibility. Device
   policy can affect whether a notification is visible.
-- `SecureClipboard` marks copied text as sensitive on API 33+ and clears it after 60 seconds
+- `SecureClipboard` marks copied text as sensitive and attempts to clear it after 60 seconds
   only if it is still the primary clip. Clipboard managers and the OS may retain history.
 - The `FileProvider` exposes only `cache/logs`, `cache/backup`, and `cache/exports`. Never add
   wallet files, keys, or Keystore material to its paths.
@@ -443,3 +443,18 @@ Keep application IDs, signing identities and the shared JNI namespace intact.
 Check both flavors in each locale and with stealth enabled in device CI.
 If labels cross flavors, withhold release and revert the resource mapping
 and label consumers together.
+
+## Clipboard cleanup
+
+A copied address, transaction identifier or signature can link activity across
+profiles. A clipboard provider may deny reads or writes, replace a clip, or
+retain history. An exception while locking must never prevent background
+lock or interrupt wipe. Keep the existing explicit clear on lock, profile
+handoff and wipe. For timed cleanup, use a random single-copy marker in
+description extras, never a wallet value, profile name or reusable device
+identifier. The marker is visible to clipboard readers. It authorizes no
+wallet operation. Read only the description for expiry. Android offers no
+atomic conditional clear, and focus loss, process death, stripped metadata
+or clipboard history may leave data behind. Verify denied access, recopy,
+replacement, expiry and lock on API 29 and 33+. No persisted format changes.
+On regression disable affected copy actions until cleanup is safe.

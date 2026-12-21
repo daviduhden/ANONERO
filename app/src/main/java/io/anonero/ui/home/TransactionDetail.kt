@@ -20,6 +20,7 @@ package io.anonero.ui.home
 
 import AnonNeroTheme
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -411,8 +412,11 @@ fun DetailItem(
                 .then(
                     if (copyable && subtitle.isNotEmpty() && subtitle != "____") {
                         Modifier.clickable {
-                            SecureClipboard.copy(context, subtitle)
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            if (SecureClipboard.copy(context, subtitle)) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            } else {
+                                Toast.makeText(context, R.string.clipboard_copy_failed, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     } else {
                         Modifier

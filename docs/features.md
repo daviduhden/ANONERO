@@ -190,8 +190,9 @@ ways; they are not interchangeable and none is an anonymity guarantee.
   active wallet, removes only that profile's files/secret/hashes, clears nodes/logs/cache,
   and resets the PIN throttle. A failed close aborts profile deletion. Wiping
   cannot guarantee that flash storage has erased every copy.
-- **Secure clipboard** marks text sensitive on API 33+ and clears it after 60 seconds if it
-  is still the primary clip and Android allows access.
+- **Secure clipboard** marks copied values sensitive and requests expiry after 60 seconds.
+  The timer checks a one-time marker without reading the next clipboard value.
+  Android access restrictions, clipboard history or a stopped process may prevent removal.
 
 ## Settings and language
 

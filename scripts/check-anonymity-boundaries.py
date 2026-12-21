@@ -24,6 +24,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 JAVA = ROOT / "app/src/main/java/io/anonero"
 failures = []
+clipboard = (
+    (JAVA / "util/PrivacySettings.kt")
+    .read_text()
+    .split("object SecureClipboard {", 1)[1]
+    .split("\n}", 1)[0]
+)
+if re.search(r"\.primaryClip\b|\.getPrimaryClip\(", clipboard):
+    failures.append("Clipboard expiry must not read the user's next clipboard payload")
+if (
+    "if (current == marker) manager.clearPrimaryClip()" not in clipboard
+    or "ClipDescription.EXTRA_IS_SENSITIVE" not in clipboard
+):
+    failures.append("Clipboard expiry needs a matching marker and sensitive content hint")
+
 application = (JAVA / "AnonApplication.kt").read_text(encoding="utf-8")
 logs = (JAVA / "ui/home/settings/Logs.kt").read_text(encoding="utf-8")
 repository = (JAVA / "store/LogsDataStore.kt").read_text(encoding="utf-8")

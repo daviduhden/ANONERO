@@ -31,6 +31,7 @@
     <string name="proxy">代理</string>
     <string name="initializing_tor">正在初始化 TOR …</string>
     <string name="copied_to_clipboard">已复制到剪贴板</string>
+    <string name="clipboard_copy_failed">无法复制到剪贴板。</string>
     <string name="transactions">交易</string>
     <string name="receive">接收</string>
     <string name="send">发送</string>
