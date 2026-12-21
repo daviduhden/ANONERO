@@ -61,15 +61,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import io.anonero.AnonConfig
 import io.anonero.R
-import io.anonero.model.Wallet
-import io.anonero.model.WalletManager
+import io.anonero.services.WalletAccount
 import io.anonero.services.WalletState
 import io.anonero.ui.home.LockScreen
 import io.anonero.ui.home.LockScreenMode
 import io.anonero.util.SecureClipboard
 import io.anonero.util.WalletPinSession
-import io.anonero.util.WalletProfile
-import io.anonero.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -84,12 +81,12 @@ fun SignVerifyScreen(
 ) {
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val profile by walletState.profile.collectAsState(WalletSession.profile)
+    val owner by walletState.accountOwner.collectAsState()
     // Leaving the composition also removes the PIN window and cancels outstanding work.
     if (locked || walletState.backgroundSync) return
     BackHandler { onBackPress() }
-    val wallet = WalletManager.instance?.wallet
-    if (wallet == null) {
+    val captured = owner
+    if (captured == null) {
         Text(
             text = stringResource(R.string.wallet_not_open),
             modifier = modifier.padding(16.dp),
@@ -97,9 +94,8 @@ fun SignVerifyScreen(
         )
         return
     }
-    val account by walletState.activeAccount.collectAsState(wallet.getAccountIndex())
-    key(wallet, profile, account) {
-        MessageForm(modifier, onBackPress, walletState, wallet, profile, account)
+    key(captured) {
+        MessageForm(modifier, onBackPress, walletState, captured)
     }
 }
 
@@ -109,13 +105,11 @@ private fun MessageForm(
     modifier: Modifier,
     onBackPress: () -> Unit,
     walletState: WalletState,
-    wallet: Wallet,
-    profile: WalletProfile,
-    account: Int,
+    captured: WalletAccount,
 ) {
-    fun current() =
-        WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
-            wallet.getAccountIndex() == account && !walletState.backgroundSync && !walletState.backgroundSyncRunning
+    val (wallet, account, profile) = captured
+
+    fun current() = walletState.isCurrentAccount(captured)
 
     val canSign = !AnonConfig.viewOnly
     var message by remember { mutableStateOf("") }

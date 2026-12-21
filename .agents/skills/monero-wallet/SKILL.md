@@ -180,3 +180,8 @@ load notes before publishing history, and refresh only once on account selection
 Freeze/thaw must retain the displayed owner and match one unspent row across
 all accounts by public key, transaction and internal index before and after.
 Exercise a concurrent sync and account switch during mutation on both ABIs.
+
+Use WalletState.accountOwner for account actions. Capture the wallet, major
+index and profile before launching work. Check isCurrentAccount before and
+after native operations. For Pay to Many, pass that same index to construction
+and verify the exact pending wrapper on both sides of unsigned export.

@@ -404,6 +404,7 @@ class Wallet {
      */
     @Throws(Exception::class)
     fun createTransactionMultDest(
+        account: Int,
         destinations: List<String>,
         amounts: List<Long>,
         priority: PendingTransaction.Priority = PendingTransaction.Priority.Priority_Default,
@@ -416,7 +417,7 @@ class Wallet {
         require(amountsSnapshot.all { it > 0 }) { "amounts must be positive" }
         val total = amountsSnapshot.fold(0L) { acc, value -> Math.addExact(acc, value) }
         require(total > 0L)
-        val account = accountIndex
+        check(account == accountIndex) { "Payment account changed" }
         val preferredInputs = selectedUtxos.map { it.key }.toCollection(ArrayList())
         checkExplicitSelection(preferredInputs, account, total)
         disposePendingTransaction()

@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -55,9 +56,10 @@ data class SyncProgress(
     val left: Long,
 )
 
-internal data class ReceiveAccount(
+internal data class WalletAccount(
     val wallet: Wallet,
     val index: Int,
+    val profile: WalletProfile,
 )
 
 private const val TAG = "WalletState"
@@ -99,7 +101,7 @@ class WalletState {
     private val _balanceInfo = MutableStateFlow<Long?>(null)
     private val _unLockedBalance = MutableStateFlow<Long?>(null)
     private val _walletStatus = MutableStateFlow<Wallet.Status?>(null)
-    private val _receiveAccount = MutableStateFlow<ReceiveAccount?>(null)
+    private val _accountOwner = MutableStateFlow<WalletAccount?>(null)
     private val _coins = MutableStateFlow<List<CoinsInfo>>(arrayListOf())
     private val _accounts = MutableStateFlow<List<AccountInfo>>(emptyList())
     private val _activeAccount = MutableStateFlow(0)
@@ -127,7 +129,7 @@ class WalletState {
     val walletStatus: Flow<Wallet.Status?> = _walletStatus
     val syncProgress: Flow<SyncProgress?> = _syncProgress
 
-    internal val receiveAccount: Flow<ReceiveAccount?> = _receiveAccount
+    internal val accountOwner = _accountOwner.asStateFlow()
     val coins: Flow<List<CoinsInfo>> = _coins
     val subAddresses: Flow<List<Subaddress>> = _subAddresses
     val accounts: Flow<List<AccountInfo>> = _accounts
@@ -193,7 +195,7 @@ class WalletState {
             }
             if (!backgroundSync) {
                 val account = wallet.getAccountIndex()
-                _receiveAccount.value = if (wallet.history?.accountIndex == account) ReceiveAccount(wallet, account) else null
+                _accountOwner.value = if (wallet.history?.accountIndex == account) WalletAccount(wallet, account, _profile.value) else null
                 refreshSubaddresses(wallet)
                 _activeAccount.update { account }
                 _coins.update {
@@ -246,7 +248,7 @@ class WalletState {
         _coins.value = emptyList()
         _accounts.value = emptyList()
         _activeAccount.value = 0
-        _receiveAccount.value = null
+        _accountOwner.value = null
         _balanceInfo.value = null
         _unLockedBalance.value = null
         _walletStatus.value = null
@@ -285,7 +287,7 @@ class WalletState {
             _transactions.value = emptyList()
             _subAddresses.value = emptyList()
             _coins.value = emptyList()
-            _receiveAccount.value = null
+            _accountOwner.value = null
             _balanceInfo.value = null
             _unLockedBalance.value = null
             wallet.setAccountIndex(index)
@@ -340,29 +342,30 @@ class WalletState {
         }
     }
 
+    internal fun isCurrentAccount(owner: WalletAccount): Boolean =
+        !backgroundSync && !backgroundSyncRunning && _accountOwner.value == owner &&
+            getWallet === owner.wallet && WalletSession.profile == owner.profile &&
+            owner.wallet.getAccountIndex() == owner.index
+
     /** Verifies an active-account output through [io.anonero.model.Coins] before storing. */
     @Synchronized
     internal fun setOutputFrozen(
-        owner: ReceiveAccount,
+        owner: WalletAccount,
         output: CoinsInfo,
     ): Boolean =
         WalletProfileStore.tryProfileMutation(onBusy = { false }) {
             val wallet = owner.wallet
 
-            fun current() =
-                !backgroundSync && !backgroundSyncRunning && getWallet === wallet &&
-                    _receiveAccount.value == owner && wallet.getAccountIndex() == owner.index
-
-            if (!current() || output !in _coins.value) return false
+            if (!isCurrentAccount(owner) || output !in _coins.value) return false
             try {
                 val coins = wallet.coins ?: return false
                 coins.changeFrozen(output, owner.index)
-                if (!current()) {
+                if (!isCurrentAccount(owner)) {
                     _coins.value = emptyList()
                     return false
                 }
                 _coins.value = coins.all.fastFilter { !it.spent && it.subaddrAccount == owner.index }
-                wallet.store() && current()
+                wallet.store() && isCurrentAccount(owner)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -548,13 +551,9 @@ class WalletState {
     }
 
     @Synchronized
-    internal fun issueReceiveAddress(owner: ReceiveAccount): Subaddress? =
+    internal fun issueReceiveAddress(owner: WalletAccount): Subaddress? =
         WalletProfileStore.tryProfileMutation(onBusy = { null }) {
-            if (backgroundSync || backgroundSyncRunning || getWallet !== owner.wallet ||
-                owner.wallet.getAccountIndex() != owner.index || _receiveAccount.value != owner
-            ) {
-                return null
-            }
+            if (!isCurrentAccount(owner)) return null
             val address =
                 try {
                     owner.wallet.issueSubaddress(owner.index)
@@ -565,7 +564,7 @@ class WalletState {
                 } catch (_: ArithmeticException) {
                     null
                 } ?: return null
-            if (backgroundSync || getWallet !== owner.wallet || owner.wallet.getAccountIndex() != owner.index) return null
+            if (!isCurrentAccount(owner)) return null
             refreshSubaddresses(owner.wallet)
             address
         }

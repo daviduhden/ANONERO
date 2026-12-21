@@ -45,9 +45,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -69,8 +69,8 @@ import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.model.PendingTransaction
 import io.anonero.model.Wallet
-import io.anonero.model.WalletManager
 import io.anonero.services.AnonWalletHandler
+import io.anonero.services.WalletAccount
 import io.anonero.services.WalletState
 import io.anonero.ui.home.graph.routes.ReviewTransactionRoute
 import io.anonero.ui.home.spend.prepareUnsignedExport
@@ -78,7 +78,6 @@ import io.anonero.util.AddressValidationSnapshot
 import io.anonero.util.Formats
 import io.anonero.util.MoneroAmount
 import io.anonero.util.MultiPaymentPolicy
-import io.anonero.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,12 +125,15 @@ class PayToManyViewModel : ViewModel() {
     private val _preparing = MutableStateFlow(false)
     val preparing: StateFlow<Boolean> = _preparing
 
-    suspend fun prepare(recipients: List<Pair<String, Long>>): PendingTransaction? =
+    internal suspend fun prepare(
+        owner: WalletAccount,
+        recipients: List<Pair<String, Long>>,
+    ): PendingTransaction? =
         withContext(Dispatchers.IO) {
             if (!_preparing.compareAndSet(false, true)) return@withContext null
-            val request = recipients.toList()
             _error.value = null
             try {
+                val request = recipients.toList()
                 if (AnonConfig.viewOnly) {
                     _error.value = PayToManyError.VIEW_ONLY
                     return@withContext null
@@ -140,55 +142,52 @@ class PayToManyViewModel : ViewModel() {
                     _error.value = PayToManyError.CONSTRUCTION_FAILED
                     return@withContext null
                 }
-                val profile = WalletSession.profile
-                val wallet =
-                    WalletManager.instance?.wallet
-                        ?: run {
-                            _error.value = PayToManyError.WALLET_NOT_OPEN
-                            return@withContext null
-                        }
-
-                fun isCurrentSession() =
-                    WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
-                        !walletState.backgroundSync && !walletState.backgroundSyncRunning
+                val wallet = owner.wallet
+                if (!walletState.isCurrentAccount(owner)) {
+                    _error.value = PayToManyError.WALLET_NOT_OPEN
+                    return@withContext null
+                }
                 if (!hasAppliedTransport(wallet) ||
                     wallet.fullStatus.connectionStatus != Wallet.ConnectionStatus.ConnectionStatus_Connected
                 ) {
                     _error.value = PayToManyError.NOT_CONNECTED
                     return@withContext null
                 }
-                if (!isCurrentSession() ||
+                if (!walletState.isCurrentAccount(owner) ||
                     request.any { !wallet.validateAddress(it.first) }
                 ) {
                     _error.value = PayToManyError.CONSTRUCTION_FAILED
                     return@withContext null
                 }
-                if (!isCurrentSession() || !hasAppliedTransport(wallet)) {
+                if (!walletState.isCurrentAccount(owner) || !hasAppliedTransport(wallet)) {
                     _error.value = PayToManyError.NOT_CONNECTED
                     return@withContext null
                 }
                 val pending =
                     wallet.createTransactionMultDest(
+                        account = owner.index,
                         destinations = request.map { it.first },
                         amounts = request.map { it.second },
                     )
-                check(pending.getErrorString().isNullOrEmpty()) { "Multi-destination construction failed" }
-                if (!isCurrentSession()) {
-                    _error.value = PayToManyError.WALLET_NOT_OPEN
+
+                fun ownsDraft() = walletState.isCurrentAccount(owner) && wallet.getPendingTx() === pending
+                check(ownsDraft() && pending.getErrorString().isNullOrEmpty()) { "Multi-destination construction failed" }
+                if (!ownsDraft() || !hasAppliedTransport(wallet)) {
+                    _error.value = PayToManyError.NOT_CONNECTED
                     return@withContext null
                 }
                 val cacheDir = AnonConfig.context?.cacheDir
                 val exported =
                     cacheDir != null &&
                         prepareUnsignedExport(cacheDir) {
-                            pending.commit(it.path, true) && isCurrentSession()
+                            ownsDraft() && pending.commit(it.path, true) && ownsDraft()
                         }
                 if (!exported) {
                     Timber.tag(TAG).e("Unsigned export failed")
                     _error.value = PayToManyError.EXPORT_FAILED
                     return@withContext null
                 }
-                if (!isCurrentSession()) {
+                if (!ownsDraft()) {
                     _error.value = PayToManyError.WALLET_NOT_OPEN
                     return@withContext null
                 }
@@ -221,6 +220,21 @@ fun PayToManyScreen(
     navigateToReview: (ReviewTransactionRoute) -> Unit = {},
 ) {
     val walletState = koinInject<WalletState>()
+    val owner by walletState.accountOwner.collectAsState()
+    key(owner) {
+        PaymentForm(modifier, onBackPress, navigateToReview, walletState, owner)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaymentForm(
+    modifier: Modifier,
+    onBackPress: () -> Unit,
+    navigateToReview: (ReviewTransactionRoute) -> Unit,
+    walletState: WalletState,
+    owner: WalletAccount?,
+) {
     val viewModel = viewModel<PayToManyViewModel>()
     val scope = rememberCoroutineScope()
     val error by viewModel.error.collectAsState()
@@ -241,7 +255,7 @@ fun PayToManyScreen(
     val validation by produceState<AddressValidationSnapshot?>(initialValue = null, addresses) {
         val checked =
             withContext(Dispatchers.IO) {
-                val wallet = WalletManager.instance?.wallet
+                val wallet = owner?.wallet
                 addresses.map { address -> address.isNotBlank() && wallet?.validateAddress(address) == true }
             }
         value = AddressValidationSnapshot(addresses, checked)
@@ -249,7 +263,7 @@ fun PayToManyScreen(
     val amountsValid = parsed.all { it != null }
     val request = inputSnapshot.mapIndexed { index, recipient -> recipient.address to (parsed[index] ?: 0L) }
     val total = MultiPaymentPolicy.totalOrNull(request)
-    val valid = validation?.allValidFor(addresses) == true && amountsValid && total != null && total <= unlockedBalance
+    val valid = owner != null && validation?.allValidFor(addresses) == true && amountsValid && total != null && total <= unlockedBalance
 
     Scaffold(
         modifier = modifier,
@@ -403,7 +417,7 @@ fun PayToManyScreen(
                         enabled = valid && !preparing && !submitted && !AnonConfig.viewOnly,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            if (!valid) return@AnonOutlineButton
+                            if (!valid || owner == null || !walletState.isCurrentAccount(owner)) return@AnonOutlineButton
                             val clickInputs = recipients.toList()
                             val clickAddresses = clickInputs.map { it.address }
                             if (validation?.allValidFor(clickAddresses) != true) return@AnonOutlineButton
@@ -417,11 +431,11 @@ fun PayToManyScreen(
                             scope.launch {
                                 val pending =
                                     try {
-                                        viewModel.prepare(destinations)
+                                        viewModel.prepare(owner, destinations)
                                     } finally {
                                         submitted = false
                                     }
-                                if (pending != null) {
+                                if (pending != null && walletState.isCurrentAccount(owner) && owner.wallet.getPendingTx() === pending) {
                                     navigateToReview(
                                         ReviewTransactionRoute(
                                             toAddress = "",

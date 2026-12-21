@@ -320,6 +320,18 @@ if "it.ur.type" in ur_scanner:
     failures.append("The scanner must handle a terminal UR decode failure without a payload")
 
 wallet_model = (JAVA / "model/Wallet.kt").read_text(encoding="utf-8")
+payment = (JAVA / "ui/home/PayToMany.kt").read_text(encoding="utf-8")
+if (
+    "viewModel.prepare(owner, destinations)" not in payment
+    or "account = owner.index" not in payment
+    or "check(account == accountIndex)"
+    not in wallet_model.split("fun createTransactionMultDest(", 1)[1].split(
+        "disposePendingTransaction()", 1
+    )[0]
+    or "ownsDraft() && pending.commit(it.path, true) && ownsDraft()" not in payment
+):
+    failures.append("Bind multi-recipient construction and export to the displayed owner and draft")
+
 if (
     "loaded.txCount != 1L" not in wallet_model
     or "importMutex.tryLock()" not in ur_scanner

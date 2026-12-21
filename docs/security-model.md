@@ -485,3 +485,14 @@ every native caller respects close or that a failed store rolled back the flag.
 Use disposable wallets on both ABIs in CI to race refresh, switch, close, lock and
 freeze, including duplicate keys and storage failure. On a mismatch stop distribution,
 reopen the test wallet to inspect persistence and revert the wrapper change as a unit.
+
+### Multi-recipient preparation
+
+A delayed click can cross a profile or account transition and associate recipients
+with the wrong wallet. Capture the displayed owner before dispatch, pass its
+major index explicitly to wallet2 and withhold navigation on stale ownership or
+draft replacement. This adds no saved identifiers or transaction format changes.
+Identity checks alone cannot serialize all pending native handle users. Race
+lock, close, transport replacement and account changes during construction and
+export in CI. Check the reviewed amounts and order on a private test network.
+If ownership differs, stop distribution and discard the draft before retrying.

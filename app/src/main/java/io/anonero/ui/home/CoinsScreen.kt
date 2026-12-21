@@ -95,7 +95,7 @@ fun CoinsScreen(
 ) {
     val walletState: WalletState by inject(WalletState::class.java)
     val scope = rememberCoroutineScope()
-    val owner by walletState.receiveAccount.collectAsState(null)
+    val owner by walletState.accountOwner.collectAsState(null)
     val coins by walletState.coins.collectAsState(arrayListOf())
     var selectedCoins by remember {
         mutableStateOf<Set<String>>(selected)

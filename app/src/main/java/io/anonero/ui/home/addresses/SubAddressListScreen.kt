@@ -59,7 +59,7 @@ import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.anonero.R
 import io.anonero.model.Subaddress
-import io.anonero.services.ReceiveAccount
+import io.anonero.services.WalletAccount
 import io.anonero.services.WalletState
 import io.anonero.util.Formats
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +74,9 @@ class SubAddressListViewModel : ViewModel() {
     val hideAmounts = walletState.hideAmountsFlow.asLiveData()
     val offline = walletState.offlineFlow.asLiveData()
 
-    internal val receiveAccount = walletState.receiveAccount.asLiveData()
+    internal val accountOwner = walletState.accountOwner.asLiveData()
 
-    internal suspend fun getNextAddress(owner: ReceiveAccount): Boolean =
+    internal suspend fun getNextAddress(owner: WalletAccount): Boolean =
         withContext(Dispatchers.IO) {
             walletState.issueReceiveAddress(owner) !=
                 null
@@ -98,7 +98,7 @@ fun SubAddressesScreen(
     val vm = viewModel<SubAddressListViewModel>()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val owner by vm.receiveAccount.observeAsState()
+    val owner by vm.accountOwner.observeAsState()
     val addresses by vm.subAddresses.observeAsState(listOf())
     val hideAmounts by vm.hideAmounts.observeAsState(false)
     val offline by vm.offline.observeAsState(false)

@@ -77,7 +77,7 @@ fun ReceiveScreen(
     navigateToSubAddresses: () -> Unit = {},
 ) {
     val walletState: WalletState by inject(WalletState::class.java)
-    val account by walletState.receiveAccount.collectAsState(null)
+    val account by walletState.accountOwner.collectAsState(null)
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
     val owner = account.takeUnless { locked }
     var address by remember(owner) { mutableStateOf<Subaddress?>(null) }
