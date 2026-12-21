@@ -172,3 +172,22 @@ Check both registration failure and capability lookup failure, then replace
 a connected VPN without a gap. The old handle must stay invalid. A SOCKS
 destination on loopback belongs to the proxy, so require TLS for every
 custom-clearnet LWS destination.
+
+## Restored transport settings and literal parsing
+
+Treat partially restored preferences as untrusted. A stale legacy SOCKS endpoint
+or a previous RPC hostname could route traffic to a different operator, linking
+sessions and exposing wallet metadata. Migrate only when the modern transport
+keys are absent. Unknown enums, wrong preference types and incomplete custom
+routes must fail validation before provider acquisition. An empty custom
+endpoint is the blocked editor state. Reading preferences must not rewrite them.
+Keep the legacy keys and current on-disk format unchanged. This check cannot
+detect replacement of a complete, internally consistent configuration.
+
+Check the same raw proxy literal at validation and acquisition. Bound the text
+before splitting it, allowing 47 characters for bracketed IPv6 with a dotted
+tail. Android and Compose may already have allocated the source string.
+Exercise valid IPv6, nested brackets, an old proxy alongside a partial modern
+record and explicit recovery in both flavors. Device checks still need to
+confirm no DNS or connection attempt before recovery. Roll back the reader
+change without migrating data and keep malformed records offline.

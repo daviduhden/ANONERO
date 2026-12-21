@@ -53,7 +53,12 @@ coordinates the wallet and the selected provider.
 1. **Load the policy.** `TransportConfig` reads `anonPref`. For legacy settings,
    Tor disabled with a nonempty proxy host and a valid port selects custom
    proxy mode. Otherwise migration selects embedded Tor. The migrated endpoint
-   must still pass validation.
+   must still pass validation. Only migrate when all modern transport
+   keys are absent. Malformed enums, wrong types or a missing custom
+   endpoint block acquisition. Reapply a complete route in the network
+   editor. The loader never repairs a partial record from legacy keys.
+   Numeric proxy literals are limited to 47 characters including brackets
+   and are checked without a DNS lookup.
 2. **Check the destination.** `NodeSelectionPolicy` checks the complete RPC
    host and port, the allowed destination network and the wallet's Monero
    network when known. A host field cannot carry a path, user information or

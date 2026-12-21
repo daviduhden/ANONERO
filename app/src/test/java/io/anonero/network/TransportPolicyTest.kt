@@ -139,6 +139,23 @@ class TransportPolicyTest {
     }
 
     @Test
+    fun `proxy validation and endpoint acquisition accept the same literals`() {
+        val external = TransportConfig(mode = TransportMode.ORBOT, proxyHost = "[::1]", proxyPort = 9050)
+        assertNull(external.validationError())
+        assertEquals(ProxyEndpoint("::1", 9050), external.proxyEndpoint)
+        val invalid = listOf("[[::1]]", "[ ::1 ]", "[localhost]", "[127.0.0.1]", ":".repeat(8192))
+        invalid.forEach { raw ->
+            val config = external.copy(proxyHost = raw)
+            assertEquals(TransportConfigError.INVALID_PROXY_HOST, config.validationError())
+            assertNull(config.proxyEndpoint)
+        }
+        assertNull(external.copy(proxyHost = "192.0.2.1").proxyEndpoint)
+        assertNull(external.copy(mode = TransportMode.EMBEDDED_TOR).proxyEndpoint)
+        assertNull(external.copy(mode = TransportMode.SYSTEM_VPN).proxyEndpoint)
+        assertTrue(ProxyEndpoint.isNumericOrLoopback("[ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255]"))
+    }
+
+    @Test
     fun `proxy URIs force SOCKS5 and bracket IPv6`() {
         assertEquals("socks5://127.0.0.1:9050", ProxyEndpoint("127.0.0.1", 9050).formatted)
         assertEquals("socks5://[::1]:9050", ProxyEndpoint("::1", 9050).formatted)

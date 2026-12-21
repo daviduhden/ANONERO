@@ -104,12 +104,17 @@ data class ProxyEndpoint(
         }
 
     companion object {
+        // Six hexadecimal groups, an embedded dotted IPv4 tail and optional brackets.
+        private const val MAX_LITERAL_LENGTH = 47
+
         fun normalizeHost(host: String): String {
-            val clean = host.trim().removeSurrounding("[", "]")
+            val trimmed = host.trim()
+            val clean = if (':' in trimmed) trimmed.removeSurrounding("[", "]") else trimmed
             return if (clean.equals("localhost", ignoreCase = true)) "127.0.0.1" else clean
         }
 
         fun isNumericOrLoopback(host: String): Boolean {
+            if (host.length > MAX_LITERAL_LENGTH) return false
             val clean = normalizeHost(host)
             return isIpv4(clean) || ipv6Groups(clean) != null
         }
@@ -160,6 +165,7 @@ data class ProxyEndpoint(
         }
 
         fun isLoopback(host: String): Boolean {
+            if (host.length > MAX_LITERAL_LENGTH) return false
             val clean = normalizeHost(host)
             if (isIpv4(clean)) return clean.substringBefore('.') == "127"
             val groups = ipv6Groups(clean) ?: return false
@@ -220,7 +226,7 @@ data class TransportConfig(
 
     val proxyEndpoint: ProxyEndpoint?
         get() =
-            if (mode.requiresProxy && ProxyEndpoint.isNumericOrLoopback(proxyHost) && proxyPort in 1..65535) {
+            if (mode.requiresProxy && !mode.usesEmbeddedTor && validationError() == null) {
                 ProxyEndpoint(ProxyEndpoint.normalizeHost(proxyHost), proxyPort)
             } else {
                 null
@@ -228,13 +234,12 @@ data class TransportConfig(
 
     fun validationError(): TransportConfigError? {
         if (mode.usesEmbeddedTor || !mode.requiresProxy) return null
-        val host = ProxyEndpoint.normalizeHost(proxyHost)
-        if (host.isBlank()) return TransportConfigError.EXTERNAL_PROXY_REQUIRED
-        if (!ProxyEndpoint.isNumericOrLoopback(host)) {
+        if (proxyHost.isBlank()) return TransportConfigError.EXTERNAL_PROXY_REQUIRED
+        if (!ProxyEndpoint.isNumericOrLoopback(proxyHost)) {
             return TransportConfigError.INVALID_PROXY_HOST
         }
         if (proxyPort !in 1..65535) return TransportConfigError.INVALID_PROXY_PORT
-        if (mode != TransportMode.CUSTOM_PROXY && !ProxyEndpoint.isLoopback(host)) {
+        if (mode != TransportMode.CUSTOM_PROXY && !ProxyEndpoint.isLoopback(proxyHost)) {
             // Orbot, InviZible and i2pd are local proxies. A remote endpoint would
             // require a direct connection to it and is not treated as a Tor/I2P path.
             return TransportConfigError.EXTERNAL_PROXY_NOT_LOOPBACK
@@ -263,38 +268,62 @@ data class TransportConfig(
 
             // Keep the legacy keys coherent for older readers and downgrade safety.
             putBoolean(WALLET_USE_TOR, mode.usesEmbeddedTor)
-            when {
-                mode.usesEmbeddedTor || mode == TransportMode.SYSTEM_VPN -> {
-                    remove(WALLET_PROXY)
-                    remove(WALLET_PROXY_PORT)
-                }
-
-                else -> {
-                    proxyEndpoint?.let {
-                        putString(WALLET_PROXY, it.host)
-                        putInt(WALLET_PROXY_PORT, it.port)
-                    }
-                }
+            val endpoint = proxyEndpoint
+            if (endpoint == null) {
+                remove(WALLET_PROXY)
+                remove(WALLET_PROXY_PORT)
+            } else {
+                putString(WALLET_PROXY, endpoint.host)
+                putInt(WALLET_PROXY_PORT, endpoint.port)
             }
         }
 
     companion object {
-        fun load(prefs: SharedPreferences): TransportConfig {
+        // An empty custom endpoint fails validation before provider acquisition.
+        // Leave the stored values untouched until the user applies a valid route.
+        private fun blockedRoute() = TransportConfig(mode = TransportMode.CUSTOM_PROXY)
+
+        fun load(prefs: SharedPreferences): TransportConfig =
+            try {
+                readConfig(prefs)
+            } catch (_: ClassCastException) {
+                // A preference restored with a different type cannot authorize a route.
+                blockedRoute()
+            }
+
+        private fun readConfig(prefs: SharedPreferences): TransportConfig {
+            val storedMode = prefs.getString(PREFS_TRANSPORT_MODE, null)
+            val legacy = storedMode == null
+            if (legacy &&
+                (
+                    prefs.contains(PREFS_TRANSPORT_HOST) ||
+                        prefs.contains(PREFS_TRANSPORT_PORT) ||
+                        prefs.contains(PREFS_TRANSPORT_NETWORK) ||
+                        prefs.contains(PREFS_NODE_AUTO_SELECT) ||
+                        prefs.contains(PREFS_NODE_PREFER_TRUSTED)
+                )
+            ) {
+                return blockedRoute()
+            }
             val mode =
-                prefs
-                    .getString(PREFS_TRANSPORT_MODE, null)
-                    ?.let { runCatching { TransportMode.valueOf(it) }.getOrNull() }
-                    ?: migrateMode(prefs)
-            val migrated = migrateCustomNetwork(prefs, mode)
+                if (legacy) {
+                    migrateMode(prefs)
+                } else {
+                    TransportMode.entries.firstOrNull { it.name == storedMode } ?: return blockedRoute()
+                }
+            val legacyProxy = legacy && mode == TransportMode.CUSTOM_PROXY
+            val network =
+                if (legacy) {
+                    NodeNetwork.fromHost(prefs.getString(NodeFields.RPC_HOST.value, ""))
+                } else {
+                    val storedNetwork = prefs.getString(PREFS_TRANSPORT_NETWORK, null)
+                    NodeNetwork.entries.firstOrNull { it.name == storedNetwork } ?: return blockedRoute()
+                }
             return TransportConfig(
                 mode = mode,
-                proxyHost = prefs.getString(PREFS_TRANSPORT_HOST, migrated.first).orEmpty(),
-                proxyPort = prefs.getInt(PREFS_TRANSPORT_PORT, migrated.second),
-                customNodeNetwork =
-                    prefs
-                        .getString(PREFS_TRANSPORT_NETWORK, null)
-                        ?.let { runCatching { NodeNetwork.valueOf(it) }.getOrNull() }
-                        ?: NodeNetwork.fromHost(prefs.getString(NodeFields.RPC_HOST.value, "")),
+                proxyHost = prefs.getString(if (legacyProxy) WALLET_PROXY else PREFS_TRANSPORT_HOST, "").orEmpty(),
+                proxyPort = prefs.getInt(if (legacyProxy) WALLET_PROXY_PORT else PREFS_TRANSPORT_PORT, 0),
+                customNodeNetwork = network,
                 autoSelectNode = prefs.getBoolean(PREFS_NODE_AUTO_SELECT, true),
                 preferTrustedNode = prefs.getBoolean(PREFS_NODE_PREFER_TRUSTED, true),
             )
@@ -311,17 +340,6 @@ data class TransportConfig(
                 // failed closed; embed Tor instead of guessing a direct path.
                 TransportMode.EMBEDDED_TOR
             }
-        }
-
-        private fun migrateCustomNetwork(
-            prefs: SharedPreferences,
-            mode: TransportMode,
-        ): Pair<String, Int> {
-            if (mode != TransportMode.CUSTOM_PROXY) return "" to 0
-            val host = prefs.getString(PREFS_TRANSPORT_HOST, null)
-            val port = prefs.getInt(PREFS_TRANSPORT_PORT, 0)
-            if (!host.isNullOrBlank() && port in 1..65535) return host to port
-            return prefs.getString(WALLET_PROXY, "").orEmpty() to prefs.getInt(WALLET_PROXY_PORT, 0)
         }
     }
 }
