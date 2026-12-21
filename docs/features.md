@@ -104,9 +104,11 @@ data, the eventual broadcast path, or a compromised signer/recipient.
 
 `SignVerifyScreen` uses wallet2's `signMessage`/`verifySignedMessage`. The message is encoded
 as UTF-8 in Kotlin before crossing JNI so non-BMP text is signed exactly as displayed. A
-valid signature proves possession of the signing key; it does not prove the identity of the
-signer or that the message is truthful. Changing the message or wallet session
-invalidates a pending result.
+successful check can cover a view or spend key. It cannot establish personal identity,
+spending authority or the truth of a message. ANON displays the active account's
+index-zero address before PIN approval and verifies the result against that address
+before offering a copy. Changes to the message, account or wallet invalidate the request.
+NERO only verifies messages.
 
 ## Backups
 

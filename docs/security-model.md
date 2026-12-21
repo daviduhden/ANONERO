@@ -458,3 +458,16 @@ atomic conditional clear, and focus loss, process death, stripped metadata
 or clipboard history may leave data behind. Verify denied access, recopy,
 replacement, expiry and lock on API 29 and 33+. No persisted format changes.
 On regression disable affected copy actions until cleanup is safe.
+
+## Account-specific message signing
+
+A message requester could link the primary wallet to another account if the
+signer silently selects account zero. Bind the exact UTF-8 message and the
+displayed account address to PIN approval. Pass both through the private
+JNI call to wallet2, reject missing addresses and watch-only signing, and
+verify the result for that address before display. A valid signature alone
+does not identify the person or prove spending authority. Check account 0
+and a nonzero account, a changed message, profile switch and lock during
+approval on both ABIs. This changes a private method descriptor, so ship
+the Kotlin and native code together. If interoperability fails, withhold
+signing rather than retrying with an implicit address.

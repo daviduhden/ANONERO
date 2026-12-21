@@ -167,7 +167,7 @@
     <string name="accounts_settings_title">账户</string>
     <string name="accounts_settings_supporting">创建、选择和标记钱包账户</string>
     <string name="sign_verify_settings_title">签名 / 验证消息</string>
-    <string name="sign_verify_settings_supporting">证明对某个地址的控制权，而无需转移资金</string>
+    <string name="sign_verify_settings_supporting">验证消息签名，无需转移资金</string>
     <string name="decoy_settings_title">诱饵钱包与胁迫 PIN</string>
     <string name="decoy_settings_supporting">用备用 PIN 打开的独立钱包</string>
     <string name="pin_changed_success">PIN 更改成功</string>
@@ -184,7 +184,8 @@
     <string name="no_accounts">暂无账户。请连接到节点或 LWS 并同步。</string>
 
     <string name="sign_verify_title">签名 / 验证</string>
-    <string name="sign_verify_explanation">使用当前账户的花费密钥进行签名。有效签名可证明拥有该地址的花费密钥；但不能证明此人的身份。</string>
+    <string name="message_signing_address">签名地址</string>
+    <string name="sign_verify_explanation">签名前请核对地址和消息原文。分享签名可能会将此地址与您的身份关联起来。有效的签名本身不能证明签名者的身份。</string>
     <string name="message_to_sign">要签名的消息</string>
     <string name="signature">签名</string>
     <string name="copy_signature">复制签名</string>

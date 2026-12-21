@@ -38,7 +38,7 @@
     <string name="accounts_settings_title">Cuentas</string>
     <string name="accounts_settings_supporting">Crea, selecciona y etiqueta cuentas del monedero</string>
     <string name="sign_verify_settings_title">Firmar / Verificar mensajes</string>
-    <string name="sign_verify_settings_supporting">Demuestra el control de una dirección sin mover fondos</string>
+    <string name="sign_verify_settings_supporting">Verifica la firma de un mensaje sin mover fondos</string>
     <string name="decoy_settings_title">Monedero señuelo y PIN de coacción</string>
     <string name="decoy_settings_supporting">Monedero independiente abierto con un PIN alternativo</string>
     <string name="pin_changed_success">PIN cambiado correctamente</string>
@@ -55,7 +55,8 @@
     <string name="no_accounts">Aún no hay cuentas disponibles. Conéctese a un nodo o LWS y sincronice.</string>
 
     <string name="sign_verify_title">Firmar / Verificar</string>
-    <string name="sign_verify_explanation">Firme con la clave de gasto de la cuenta activa. Una firma válida demuestra la posesión de la clave de gasto de esa dirección; no demuestra quién es la persona.</string>
+    <string name="message_signing_address">Dirección de firma</string>
+    <string name="sign_verify_explanation">Comprueba la dirección y el mensaje exacto antes de firmar. Compartir la firma puede vincular esta dirección con tu identidad. Una firma válida por sí sola no demuestra quién firmó.</string>
     <string name="message_to_sign">Mensaje que firmar</string>
     <string name="signature">Firma</string>
     <string name="copy_signature">Copiar firma</string>

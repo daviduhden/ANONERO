@@ -338,6 +338,16 @@ for name in (
     if name == "addAccount" and "wallet->numSubaddressAccounts() != before + 1" not in body:
         failures.append("Wallet.addAccount: verify native account creation before storing")
 
+sign_start = code.index("Java_io_anonero_model_Wallet_signMessageJ(")
+sign_body = code[sign_start : code.index("\n}\n", sign_start)]
+if (
+    "wallet->watchOnly()" not in sign_body
+    or "addressBytes.empty()" not in sign_body
+    or "wallet->signMessage(messageBytes, addressBytes)" not in sign_body
+    or sign_body.count("wallet->signMessage(") != 1
+):
+    failures.append("Wallet.signMessageJ: require the reviewed account without a default fallback")
+
 # Notes and transaction keys are nullable on failure in the Kotlin API.
 for reader in ("getUserNote", "getTxKey"):
     start = code.index(f"Java_io_anonero_model_Wallet_{reader}(")

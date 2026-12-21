@@ -20,6 +20,7 @@ package io.anonero.ui.home.sign
 
 import AnonNeroTheme
 import AnonOutlineButton
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,20 +59,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import io.anonero.AnonConfig
 import io.anonero.R
+import io.anonero.model.Wallet
 import io.anonero.model.WalletManager
 import io.anonero.services.WalletState
 import io.anonero.ui.home.LockScreen
 import io.anonero.ui.home.LockScreenMode
 import io.anonero.util.SecureClipboard
 import io.anonero.util.WalletPinSession
+import io.anonero.util.WalletProfile
+import io.anonero.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignVerifyScreen(
     modifier: Modifier = Modifier,
@@ -79,6 +84,40 @@ fun SignVerifyScreen(
 ) {
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val profile by walletState.profile.collectAsState(WalletSession.profile)
+    // Leaving the composition also removes the PIN window and cancels outstanding work.
+    if (locked || walletState.backgroundSync) return
+    BackHandler { onBackPress() }
+    val wallet = WalletManager.instance?.wallet
+    if (wallet == null) {
+        Text(
+            text = stringResource(R.string.wallet_not_open),
+            modifier = modifier.padding(16.dp),
+            color = MaterialTheme.colorScheme.error,
+        )
+        return
+    }
+    val account by walletState.activeAccount.collectAsState(wallet.getAccountIndex())
+    key(wallet, profile, account) {
+        MessageForm(modifier, onBackPress, walletState, wallet, profile, account)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MessageForm(
+    modifier: Modifier,
+    onBackPress: () -> Unit,
+    walletState: WalletState,
+    wallet: Wallet,
+    profile: WalletProfile,
+    account: Int,
+) {
+    fun current() =
+        WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
+            wallet.getAccountIndex() == account && !walletState.backgroundSync && !walletState.backgroundSyncRunning
+
+    val canSign = !AnonConfig.viewOnly
     var message by remember { mutableStateOf("") }
     var signature by remember { mutableStateOf("") }
     var verifyAddress by remember { mutableStateOf("") }
@@ -88,63 +127,62 @@ fun SignVerifyScreen(
     var verifyResult by remember { mutableStateOf<Boolean?>(null) }
     var signing by remember { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
-    var errorRes by remember { mutableStateOf<Int?>(null) }
-    var confirmSign by remember { mutableStateOf(false) }
+    var signError by remember { mutableStateOf(false) }
+    var verifyError by remember { mutableStateOf(false) }
+    var addressError by remember { mutableStateOf(false) }
+    var addressEdited by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<MessageRequest?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
-        // wallet2 address access is a native call; never run it during composition.
-        val address =
-            withContext(Dispatchers.IO) {
-                WalletManager.instance?.wallet?.address ?: ""
+        try {
+            val address =
+                withContext(Dispatchers.IO) {
+                    check(current())
+                    wallet.messageAddress(account)
+                }
+            if (current()) {
+                primaryAddress = address
+                if (!addressEdited) verifyAddress = address
             }
-        primaryAddress = address
-        if (verifyAddress.isEmpty()) verifyAddress = address
-    }
-
-    BackHandler { onBackPress() }
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            confirmSign = false
-            signature = ""
-            verifyResult = null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            addressError = true
         }
     }
 
-    // The form can change while wallet2 is working. Publish a signature only if
-    // the same message and wallet are still active and the session is unlocked.
-    fun doSign(owner: WalletPinSession) {
-        if (message.isEmpty() || signing || locked || walletState.backgroundSyncRunning) return
-        val requestedMessage = message
+    fun doSign(
+        owner: WalletPinSession,
+        request: MessageRequest,
+    ) {
+        fun authorized() = current() && owner.wallet === wallet && owner.profile == profile && owner.current()
+        if (!canSign || signing || verifying || !request.matches(message, primaryAddress) || !current()) return
         signing = true
-        errorRes = null
+        signError = false
+        signature = ""
         scope.launch {
             try {
-                val wallet = owner.wallet
                 val result =
                     withContext(Dispatchers.IO) {
-                        if (!owner.current() || walletState.backgroundSync || walletState.backgroundSyncRunning) {
-                            null
-                        } else {
-                            wallet.signMessage(requestedMessage)
-                        }
+                        request.sign(
+                            viewOnly = AnonConfig.viewOnly,
+                            current = {
+                                ensureActive()
+                                authorized()
+                            },
+                            sign = owner.wallet::signMessage,
+                            verify = owner.wallet::verifySignedMessage,
+                        )
                     }
-                if (message != requestedMessage || !owner.current() ||
-                    walletState.backgroundSync || walletState.backgroundSyncRunning
-                ) {
-                    return@launch
-                }
-                if (result.isNullOrEmpty()) {
-                    errorRes = R.string.signing_failed
-                } else {
-                    signature = result
+                if (request.matches(message, primaryAddress) && current()) {
+                    if (result == null || !authorized()) signError = true else signature = result
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                errorRes = R.string.signing_failed
+            } catch (_: Exception) {
+                if (current() && request.matches(message, primaryAddress)) signError = true
             } finally {
                 signing = false
             }
@@ -152,37 +190,37 @@ fun SignVerifyScreen(
     }
 
     fun doVerify() {
-        if (verifying || locked || verifyMessage.isEmpty() || verifyAddress.isEmpty() || verifySignature.isEmpty()) return
-        val requestedMessage = verifyMessage
-        val requestedAddress = verifyAddress
+        if (signing || verifying || pending != null || !current()) return
+        val request = MessageRequest(verifyMessage, verifyAddress)
         val requestedSignature = verifySignature
+
+        fun unchanged() = request.matches(verifyMessage, verifyAddress) && requestedSignature == verifySignature && current()
         verifying = true
         verifyResult = null
-        errorRes = null
+        verifyError = false
         scope.launch {
             try {
-                val wallet = withContext(Dispatchers.IO) { WalletManager.instance?.wallet }
                 val result =
                     withContext(Dispatchers.IO) {
-                        wallet?.verifySignedMessage(requestedMessage, requestedAddress, requestedSignature) ?: false
+                        check(current())
+                        request.verify(requestedSignature) { text, address, proof ->
+                            ensureActive()
+                            check(current())
+                            wallet.verifySignedMessage(text, address, proof)
+                        }
                     }
-                if (verifyMessage == requestedMessage && verifyAddress == requestedAddress &&
-                    verifySignature == requestedSignature && WalletManager.instance?.wallet === wallet &&
-                    !walletState.backgroundSync && !walletState.backgroundSyncRunning
-                ) {
-                    verifyResult = result
-                }
+                if (unchanged()) verifyResult = result
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (e: Exception) {
-                errorRes = R.string.signing_failed
+            } catch (_: Exception) {
+                if (unchanged()) verifyError = true
             } finally {
                 verifying = false
             }
         }
     }
 
-    if (confirmSign) {
+    pending?.let { request ->
         Dialog(
             properties =
                 DialogProperties(
@@ -192,14 +230,16 @@ fun SignVerifyScreen(
                     decorFitsSystemWindows = false,
                     securePolicy = SecureFlagPolicy.SecureOn,
                 ),
-            onDismissRequest = { confirmSign = false },
+            onDismissRequest = { pending = null },
         ) {
             LockScreen(
                 mode = LockScreenMode.VERYFY_PIN,
                 modifier = Modifier.fillMaxSize(),
                 onVerified = { owner, _, _ ->
-                    confirmSign = false
-                    doSign(owner)
+                    if (pending === request) {
+                        pending = null
+                        doSign(owner, request)
+                    }
                 },
             )
         }
@@ -223,56 +263,69 @@ fun SignVerifyScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                Text(
-                    stringResource(R.string.sign_verify_explanation),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            if (addressError) {
+                item { Text(stringResource(R.string.wallet_operation_failed), color = MaterialTheme.colorScheme.error) }
             }
-            item {
-                Text(
-                    stringResource(
-                        R.string.label_value,
-                        stringResource(R.string.primary_address),
-                        primaryAddress.ifEmpty { "-" },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                )
-            }
-            item {
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = {
-                        message = it
-                        signature = ""
-                    },
-                    enabled = !signing,
-                    label = { Text(stringResource(R.string.message_to_sign)) },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item {
-                AnonOutlineButton(
-                    enabled = message.isNotEmpty() && !signing && !locked,
-                    onClick = { confirmSign = true },
-                ) {
-                    if (signing) CircularProgressIndicator() else Text(stringResource(R.string.sign))
-                }
-            }
-            if (signature.isNotEmpty()) {
+            if (canSign) {
                 item {
-                    Text(stringResource(R.string.signature), style = MaterialTheme.typography.titleSmall)
-                    SelectionContainer {
-                        Text(signature, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.sign_verify_explanation), style = MaterialTheme.typography.bodySmall)
+                }
+                item {
+                    Text(
+                        stringResource(
+                            R.string.label_value,
+                            stringResource(R.string.message_signing_address),
+                            primaryAddress.ifEmpty { "-" },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = message,
+                        onValueChange = {
+                            message = it
+                            signature = ""
+                            signError = false
+                            pending = null
+                        },
+                        enabled = !signing && pending == null,
+                        label = { Text(stringResource(R.string.message_to_sign)) },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    AnonOutlineButton(
+                        enabled = message.isNotEmpty() && primaryAddress.isNotBlank() && !signing && !verifying && pending == null,
+                        onClick = {
+                            if (pending == null && current()) {
+                                signature = ""
+                                signError = false
+                                pending = MessageRequest(message, primaryAddress)
+                            }
+                        },
+                    ) {
+                        if (signing) CircularProgressIndicator() else Text(stringResource(R.string.sign))
                     }
                 }
-                item {
-                    IconButton(onClick = {
-                        SecureClipboard.copy(context, signature)
-                    }) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy_signature))
+                if (signError) {
+                    item { Text(stringResource(R.string.signing_failed), color = MaterialTheme.colorScheme.error) }
+                }
+                if (signature.isNotEmpty()) {
+                    item {
+                        Text(stringResource(R.string.signature), style = MaterialTheme.typography.titleSmall)
+                        Text(signature, fontFamily = FontFamily.Monospace)
+                    }
+                    item {
+                        IconButton(onClick = {
+                            if (current() && signature.isNotEmpty() && !SecureClipboard.copy(context, signature)) {
+                                Toast.makeText(context, R.string.clipboard_copy_failed, Toast.LENGTH_LONG).show()
+                            }
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy_signature))
+                        }
                     }
                 }
             }
@@ -287,7 +340,9 @@ fun SignVerifyScreen(
                 OutlinedTextField(
                     value = verifyAddress,
                     onValueChange = {
+                        addressEdited = true
                         verifyAddress = it.trim()
+                        verifyError = false
                         verifyResult = null
                     },
                     enabled = !verifying,
@@ -301,6 +356,7 @@ fun SignVerifyScreen(
                     value = verifyMessage,
                     onValueChange = {
                         verifyMessage = it
+                        verifyError = false
                         verifyResult = null
                     },
                     enabled = !verifying,
@@ -314,6 +370,7 @@ fun SignVerifyScreen(
                     value = verifySignature,
                     onValueChange = {
                         verifySignature = it.trim()
+                        verifyError = false
                         verifyResult = null
                     },
                     enabled = !verifying,
@@ -325,7 +382,7 @@ fun SignVerifyScreen(
             item {
                 AnonOutlineButton(
                     enabled =
-                        !verifying && verifyMessage.isNotEmpty() &&
+                        !signing && !verifying && pending == null && verifyMessage.isNotEmpty() &&
                             verifyAddress.isNotEmpty() && verifySignature.isNotEmpty(),
                     onClick = { doVerify() },
                 ) {
@@ -351,10 +408,10 @@ fun SignVerifyScreen(
                     )
                 }
             }
-            errorRes?.let { messageRes ->
+            if (verifyError) {
                 item {
                     Text(
-                        stringResource(messageRes),
+                        stringResource(R.string.wallet_operation_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth(),

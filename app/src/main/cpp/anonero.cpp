@@ -2494,15 +2494,20 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_addSubaddress(JNIEnv *env, j
 }
 
 JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_signMessageJ(JNIEnv *env, jobject instance,
-                                                                    jbyteArray message) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet == nullptr)
-        return env->NewStringUTF("");
+                                                                    jbyteArray message,
+                                                                    jbyteArray address) {
+    auto *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (env->ExceptionCheck())
+        return nullptr;
     try {
-        std::string bytes;
-        if (!java2cpp_bytes(env, message, bytes))
+        std::string addressBytes;
+        std::string messageBytes;
+        // wallet2 treats an empty address as an instruction to use account zero.
+        if (wallet == nullptr || wallet->watchOnly() ||
+            !java2cpp_bytes(env, address, addressBytes) || addressBytes.empty() ||
+            !java2cpp_bytes(env, message, messageBytes) || messageBytes.empty())
             return env->ExceptionCheck() ? nullptr : env->NewStringUTF("");
-        return env->NewStringUTF(wallet->signMessage(bytes).c_str());
+        return env->NewStringUTF(wallet->signMessage(messageBytes, addressBytes).c_str());
     } catch (...) {
         LOGE("signMessage failed");
         return env->ExceptionCheck() ? nullptr : env->NewStringUTF("");

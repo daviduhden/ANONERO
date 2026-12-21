@@ -38,7 +38,7 @@
     <string name="accounts_settings_title">Accounts</string>
     <string name="accounts_settings_supporting">Create, select and label wallet accounts</string>
     <string name="sign_verify_settings_title">Sign / Verify messages</string>
-    <string name="sign_verify_settings_supporting">Prove control of an address without moving funds</string>
+    <string name="sign_verify_settings_supporting">Check a message signature without moving funds</string>
     <string name="decoy_settings_title">Decoy wallet &amp; duress PIN</string>
     <string name="decoy_settings_supporting">Separate wallet opened by an alternate PIN</string>
     <string name="pin_changed_success">PIN changed successfully</string>
@@ -55,7 +55,8 @@
     <string name="no_accounts">No accounts available yet. Connect to a node/LWS and sync.</string>
 
     <string name="sign_verify_title">Sign / Verify</string>
-    <string name="sign_verify_explanation">Sign with the spend key of the active account. A valid signature proves possession of that address\'s spend key; it does not prove who the person is.</string>
+    <string name="message_signing_address">Signing address</string>
+    <string name="sign_verify_explanation">Check the address and exact message before signing. Sharing a signature can link this address to your identity. A valid signature alone does not prove who signed.</string>
     <string name="message_to_sign">Message to sign</string>
     <string name="signature">Signature</string>
     <string name="copy_signature">Copy signature</string>

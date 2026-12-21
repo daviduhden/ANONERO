@@ -194,3 +194,8 @@ Only a successfully read empty list opts into wallet2 automatic selection.
 Check the source guard and its mutation cases, then require device evidence
 for actual selected inputs. Matching list sizes cannot detect replacement
 of an element while reading.
+
+For message signing, keep both standard UTF-8 byte arrays in the private
+`signMessageJ` contract. An empty address selects wallet2's default account.
+Require the reviewed address and reject watch-only signing. Serialize access
+with native close and test a nonzero account against a different address.

@@ -175,3 +175,26 @@ the caller's DialogProperties, enabled state and destructive action styling.
 Run CenteredAlertDialogTest in CI for single, paired and wrapped actions.
 Center standalone network actions within the available width. Keep toolbar
 navigation and list controls aligned with their own context.
+
+## Message signatures and wallet identity
+
+An observer could link a pseudonymous account to the primary wallet if a
+message signed under the primary key appeared beneath another address.
+Pass the displayed active account address explicitly to wallet2. Never retry
+a rejected request without that address. Restrict signing to ANON and keep
+verification available across accounts and flavors. Capture the message
+and displayed address before requesting the PIN. Require the authenticated
+wallet, profile, account and unlocked state before native work and again
+before publication. Verify wallet2 output against the exact displayed address
+and message before offering it for copying. Use only the sensitive clipboard
+helper. Do not retain inputs, PIN dialogs or results across a lock or owner
+change. Preserve exact UTF-8 bytes and the wallet2 signature format. Update
+the JNI declaration and its C++ adapter together when adding the address.
+
+Check owner and input changes during PIN confirmation and native callbacks,
+invalid text, refusal by wallet2, clipboard failures and lock during copy.
+CI must exercise both flavors and verify round trips with non-BMP text on
+a disposable wallet. These checks cannot revoke an already shared signature
+or interrupt an in-flight native operation. Block distribution if account
+identity cannot be confirmed. Revert the affected UI together with its tests
+and revalidate before resuming distribution.

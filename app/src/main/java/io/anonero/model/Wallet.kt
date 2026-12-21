@@ -45,6 +45,8 @@ class Wallet {
     // True while wallet2 is talking to a MyMonero/LWS server instead of a monerod.
     var isLightWallet = false
         private set
+
+    @Volatile
     private var accountIndex = 0
     private var handle: Long = 0
     private var listenerHandle: Long = 0
@@ -471,26 +473,51 @@ class Wallet {
         priority: Int,
     ): Long
 
-    /*
-     * Signs [message] with the wallet's spend key. The private key never leaves wallet2.
-     * The message is converted to UTF-8 bytes in Kotlin, not by JNI's modified UTF-8, so
-     * non-BMP text is signed exactly as displayed.
-     */
-    fun signMessage(message: String): String = signMessageJ(message.toByteArray(Charsets.UTF_8))
+    // Native close uses this same monitor. Check ownership after acquiring it so
+    // a queued read cannot dereference a wallet closed during PIN approval.
+    private fun <T> messageOperation(action: () -> T): T {
+        val manager = checkNotNull(WalletManager.instance)
+        return withListenerLifecycle {
+            check(manager.wallet === this) { "Message wallet unavailable" }
+            action()
+        }
+    }
 
-    private external fun signMessageJ(message: ByteArray): String
+    internal fun messageAddress(account: Int): String =
+        messageOperation {
+            check(account >= 0 && account == accountIndex)
+            getAddress(account).also { check(it.isNotBlank()) }
+        }
 
-    // Verifies a Monero message signature. True means cryptographically valid, not identity.
+    // Standard UTF-8 keeps non-BMP characters and embedded NULs intact across JNI.
+    internal fun signMessage(
+        message: String,
+        address: String,
+    ): String =
+        messageOperation {
+            require(message.isNotEmpty() && address.isNotBlank())
+            check(address == getAddress(accountIndex)) { "Signing account changed" }
+            signMessageJ(message.encodeToByteArray(throwOnInvalidSequence = true), address.toByteArray(Charsets.UTF_8))
+        }
+
+    private external fun signMessageJ(
+        message: ByteArray,
+        address: ByteArray,
+    ): String
+
+    // A valid wallet2 signature does not establish a person's identity.
     fun verifySignedMessage(
         message: String,
         address: String,
         signature: String,
     ): Boolean =
-        verifySignedMessageJ(
-            message.toByteArray(Charsets.UTF_8),
-            address.toByteArray(Charsets.UTF_8),
-            signature.toByteArray(Charsets.UTF_8),
-        )
+        messageOperation {
+            verifySignedMessageJ(
+                message.encodeToByteArray(throwOnInvalidSequence = true),
+                address.encodeToByteArray(throwOnInvalidSequence = true),
+                signature.encodeToByteArray(throwOnInvalidSequence = true),
+            )
+        }
 
     private external fun verifySignedMessageJ(
         message: ByteArray,
@@ -631,7 +658,6 @@ class Wallet {
 
     var accountLabel: String?
         get() = getAccountLabel(accountIndex)
-        // virtual std::string signMessage(const std::string &message) = 0;
         set(label) {
             setAccountLabel(accountIndex, label)
         }

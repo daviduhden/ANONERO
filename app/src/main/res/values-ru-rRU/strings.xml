@@ -167,7 +167,7 @@
     <string name="accounts_settings_title">Счета</string>
     <string name="accounts_settings_supporting">Создание, выбор и переименование счетов кошелька</string>
     <string name="sign_verify_settings_title">Подпись / проверка сообщений</string>
-    <string name="sign_verify_settings_supporting">Доказать контроль над адресом, не перемещая средства</string>
+    <string name="sign_verify_settings_supporting">Проверить подпись сообщения без перевода средств</string>
     <string name="decoy_settings_title">Ложный кошелёк и PIN принуждения</string>
     <string name="decoy_settings_supporting">Отдельный кошелёк, открываемый альтернативным PIN</string>
     <string name="pin_changed_success">PIN успешно изменён</string>
@@ -184,7 +184,8 @@
     <string name="no_accounts">Счетов пока нет. Подключитесь к узлу или LWS и синхронизируйтесь.</string>
 
     <string name="sign_verify_title">Подпись / Проверка</string>
-    <string name="sign_verify_explanation">Подпишите ключом траты активного счёта. Действительная подпись доказывает владение ключом траты этого адреса, но не личность человека.</string>
+    <string name="message_signing_address">Адрес подписи</string>
+    <string name="sign_verify_explanation">Перед подписанием проверьте адрес и точный текст сообщения. Передача подписи может связать адрес с вашей личностью. Действительная подпись сама по себе не подтверждает личность подписавшего.</string>
     <string name="message_to_sign">Сообщение для подписи</string>
     <string name="signature">Подпись</string>
     <string name="copy_signature">Скопировать подпись</string>
