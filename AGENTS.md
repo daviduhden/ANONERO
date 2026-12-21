@@ -551,3 +551,12 @@ target SDK and ELF architecture before and after signing. Keep the two
 signers isolated. Require CI evidence for both ARM ABIs and physical upgrade
 checks. These controls cannot establish wallet runtime safety or anonymity.
 On mismatch stop distribution and fix forward without moving a published tag.
+
+### Account-scoped operations
+
+Capture WalletState.accountOwner before dispatch. Recheck isCurrentAccount
+before using or publishing account data. Never default an absent signing
+address to account zero. Ensure one wrapper per native history or output
+collection and serialize refresh through conversion. Review pending handle
+lifetime independently of account checks. Clipboard expiry may inspect its
+one-copy marker, never a later clipboard payload.

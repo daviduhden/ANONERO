@@ -156,3 +156,19 @@ Reject missing or ambiguous markers. No Monero, network or wallet code changes.
 Confirm the selected toolchain, static libraries, hidden visibility, absence
 of the selection diagnostic and JNI linkage for each ABI. Revert this local
 adjustment on regression and retire it when updating to a fixed release.
+
+## Evaluating C++20 and C++23
+
+The JNI target currently inherits the toolchain language mode. Inspect the
+actual compile commands for both ABIs before raising it. The [NDK C++ guide](https://developer.android.com/ndk/guides/cpp-support)
+distinguishes compiler defaults from runtime support. Compare the selected
+headers with the libc++ [C++20](https://libcxx.llvm.org/Status/Cxx20.html)
+and [C++23](https://libcxx.llvm.org/Status/Cxx23.html) feature lists.
+An upstream status entry alone cannot establish availability in the pinned NDK.
+
+Evaluate C++20 spans only for bounded views whose backing storage outlives
+conversion. A view cannot retain borrowed wallet2 rows across refresh.
+Consider C++23 expected for internal conversion errors only after checking
+the library feature macro. Keep exceptions contained, preserve pending JNI
+exceptions and avoid changing Monero's ABI. Require clean builds and linkage
+for both ARM targets, then exercise API 29 with CheckJNI before adopting either.

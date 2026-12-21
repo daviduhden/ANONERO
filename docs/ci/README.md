@@ -216,3 +216,15 @@ emulator memory warnings separate from guest process crashes. Track the
 SDK manager deprecation and the Node Buffer warning in artifact download
 steps independently of application warnings. Keep SDK license checks,
 package versions and download digest enforcement when replacing tools.
+
+## Account and native snapshot regressions
+
+For an unexpected account-zero signature, compare the two byte arrays in the
+private JNI declaration with the adapter parameters and check that wallet2
+receives the reviewed address. Test a nonzero account with a disposable wallet.
+Record only the pass/fail result. Never attach messages, addresses or signatures.
+
+For a crash while copying history or outputs, inspect concurrent refreshes and
+wrapper initialization before blaming a constructor signature. A copied vector
+can still hold borrowed pointers. Check native close separately. Rebuild patched
+archives from the pinned base and inspect both ABI logs for stale patches.

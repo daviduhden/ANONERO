@@ -1,5 +1,12 @@
 # Release evidence
 
+## Development after 2.1.0
+
+Changes to native snapshots, input selection, transport preferences, clipboard
+handling, account ownership and message signing have static review only.
+The [device matrix](ROADMAP.md) and [open checks](TODO.md) apply to this work.
+No historical report validates the updated JNI signature or patch set.
+
 ## Published baseline
 
 [ANONERO 2.0.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.0.0) used version code 8 at `f3a8af31bceadf577d278ae531f2c2d0ebeff3f5`.
@@ -7,10 +14,12 @@ The [production workflow](https://github.com/daviduhden/ANONERO/actions/runs/507
 
 ## 2.1.0 validation
 
-Version code 9 preserves the same application IDs and signing identities.
-Compare both variants against 2.0.0. Require fresh reports for the new
-dialog layout tests and verify upgrades with the signed packages. Follow
-the [release checklist](TODO.md) and [device matrix](ROADMAP.md).
+[ANONERO 2.1.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.1.0)
+used version code 9 at `9ed98d04473933e1fca8d56600e0fba042468525`.
+[Tests](https://github.com/daviduhden/ANONERO/actions/runs/50771182944) and
+[production packaging](https://github.com/daviduhden/ANONERO/actions/runs/50779619246)
+passed. The release includes six versioned APKs, two aliases, SHA256SUMS and its
+detached signature. Physical device and upgrade checks require separate evidence.
 
 ## Historical beta evidence
 

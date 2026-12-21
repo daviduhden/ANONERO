@@ -1,4 +1,4 @@
-# Validation path to 2.1.0
+# Validation path after 2.1.0
 
 Use disposable wallets and controlled endpoints. Never use real funds or
 production credentials for automated tests. Run builds and tests only in
@@ -20,6 +20,10 @@ cover native hardware behavior.
 
 | Exercise | Required result |
 | --- | --- |
+| Sign Unicode and embedded NUL on account 1, change account during PIN entry | Verify the exact text with account 1. Reject account 0 and discard stale results. |
+| Duplicate output key, spent output, concurrent refresh during freeze or thaw | Refuse ambiguous targets. Verify the persisted flag after reopen. |
+| Switch accounts during multi-recipient preparation | Discard the old form and prevent review under a different owner. |
+| Replace a wallet clipboard copy, deny clipboard access, then lock | Expiry leaves unrelated text alone. Clipboard exceptions cannot prevent locking. |
 | New wallet, Polyseed, legacy restoration, NERO view-only import | Reopen the same wallet and restore height. Reject a spend wallet in NERO. |
 | Lock during refresh, low memory, restart, failed Keystore operations | No unlock on failure, no background spend capability or crossed profiles. |
 | Accounts, new subaddresses, freeze/thaw, coin control, history and notes | Changes survive reopen. No accidental reuse, partial list or account-wide sweep. |
@@ -42,7 +46,7 @@ networks. Confirm no cleartext fallback or login to an unapproved server.
 
 ## 3. Distribution decision
 
-Verify every APK and update each matching 2.0.0 installation in place.
+Verify every APK and update matching 2.0.0 and 2.1.0 installations in place.
 Compare launch, sync, memory and battery measurements under the same test
 conditions. Advance only after explicit review of the remaining risks.
 

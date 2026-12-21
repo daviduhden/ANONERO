@@ -1,5 +1,16 @@
 # Changes
 
+## Unreleased
+
+- Sign messages with the displayed ANON account and check the returned signature
+  before showing it. Clear the form on account changes or lock.
+- Keep multi-recipient payments tied to the selected wallet, profile and account.
+- Reject ambiguous output changes and invalid or duplicate key images. Serialize
+  native snapshot reads and load history notes before publishing a new list.
+- Block incomplete modern proxy settings and keep legacy migration separate.
+- Remove sensitive fields from native diagnostics. Expire wallet clipboard entries
+  without retaining their text or reading a later clipboard payload.
+
 ## 2.1.0
 
 - Center the ANON restore options and allow scrolling on smaller screens.

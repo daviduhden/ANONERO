@@ -8,8 +8,10 @@ Monero or **NERO** to monitor a wallet without putting its spend key on the devi
 | ANON | Create or restore a wallet, receive funds, and sign transactions | `dev.uhden.anon` |
 | NERO | Track incoming payments with view-only access | `dev.uhden.nero` |
 
-For version 2.1.0, see the [release blockers](TODO.md) and
-[changelog](CHANGELOG.md). NERO can export unsigned payments.
+See [version 2.1.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.1.0)
+for published packages. The [changelog](CHANGELOG.md) distinguishes subsequent
+source changes from installed releases. Check [outstanding validation](TODO.md)
+before relying on a development build. NERO can export unsigned payments.
 It cannot relay a returned signed file.
 
 ## Install

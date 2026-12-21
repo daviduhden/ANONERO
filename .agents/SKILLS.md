@@ -100,3 +100,7 @@ local destinations through SOCKS, callback loss or consent during reconnect.
 Use wallet-privacy for initial foreground and progress redaction.
 
 Use github-actions for releases from main with protected annotated `v<SemVer>` tags. Never create version branches.
+
+For account-scoped forms, combine jetpack-compose and monero-wallet.
+Use native-jni when changing message byte arrays or borrowed snapshot rows,
+and wallet-privacy when changing copy, expiration or lock behavior.

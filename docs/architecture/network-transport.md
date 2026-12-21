@@ -175,3 +175,18 @@ accounts or subaddresses also share a wallet and synchronization context.
 The app provides no per-wallet Tor circuit isolation guarantee. See the
 [security model](../security-model.md) and [JNI contract](jni-boundary.md)
 for related limits.
+
+## Bridges and circuit separation
+
+Embedded Tor requests an automatic SOCKS port. The app does not configure
+bridge lines or launch a pluggable transport helper. A provider configured
+outside the app controls its own bridge settings. Before adding an embedded
+helper, review its executable provenance, endpoint storage, DNS and bootstrap
+traffic, and behavior on helper death. Fail closed without retrying a direct
+route. Do not put bridge addresses in diagnostics.
+
+A separate SOCKS port or a new connection alone cannot establish isolation.
+Before claiming per-profile circuits, verify that each wallet2 and LWS path
+can carry distinct ephemeral isolation credentials through the selected
+provider. Use controlled endpoints and inspect circuit reuse across reconnects
+and profile changes without recording wallet identifiers.
