@@ -53,20 +53,10 @@ class Wallet {
     private val listenerLifecycle = Any()
     private var pendingTransaction: PendingTransaction? = null
     private var unsignedTransaction: UnsignedTransaction? = null
-    var history: TransactionHistory? = null
-        get() {
-            if (field == null) {
-                field = TransactionHistory(getHistoryJ(), accountIndex)
-            }
-            return field
-        }
-    public var coins: Coins? = null
-        get() {
-            if (field == null) {
-                field = Coins(getCoinsJ())
-            }
-            return field
-        }
+
+    // One monitor per borrowed wallet2 collection, including concurrent first access.
+    val history: TransactionHistory? by lazy { TransactionHistory(getHistoryJ(), accountIndex) }
+    val coins: Coins? by lazy { Coins(getCoinsJ()) }
 
     internal constructor(handle: Long) {
         this.handle = handle
@@ -85,7 +75,7 @@ class Wallet {
 
     fun setAccountIndex(accountIndex: Int) {
         this.accountIndex = accountIndex
-        history?.setAccountFor(this)
+        refreshHistory()
     }
 
     val name: String

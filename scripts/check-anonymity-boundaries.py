@@ -126,12 +126,23 @@ for source in JAVA.rglob("*.kt"):
 # Void JNI freeze/thaw calls cannot establish success on their own. The Kotlin
 # wrapper must verify the refreshed native snapshot before reporting the mutation.
 coins = (JAVA / "model/Coins.kt").read_text(encoding="utf-8")
-for operation, verdict in (("freeze", "it.frozen"), ("thaw", "!it.frozen")):
-    start = coins.index(f"fun {operation}(publicKey: String)")
-    end = coins.index("\n    }", start)
-    body = coins[start:end]
-    if "refresh()" not in body or f"it.pub_key == publicKey && {verdict}" not in body:
-        failures.append(f"Coins.{operation} requires a refreshed frozen-state postcondition")
+history = (JAVA / "model/TransactionHistory.kt").read_text(encoding="utf-8")
+if "@Synchronized\n    fun refreshWithNotes(" not in history or (
+    "@Synchronized\n    fun refresh()" not in coins
+    or "@Synchronized\n    internal fun changeFrozen(" not in coins
+):
+    failures.append("Serialize native row replacement through snapshot conversion")
+body = coins.split("fun changeFrozen(", 1)[1].split("\n    }", 1)[0]
+before, mutation, after = body.partition(
+    "if (output.frozen) thawJ(output.pub_key) else setFrozenJ(output.pub_key)"
+)
+if (
+    not mutation
+    or "singleOrNull" not in coins
+    or "all.matchesOutput(output, account, output.frozen)" not in before.partition("refresh()")[2]
+    or "all.matchesOutput(output, account, !output.frozen)" not in after.partition("refresh()")[2]
+):
+    failures.append("Freeze and thaw require a unique refreshed output before and after mutation")
 
 backup = (JAVA / "util/backup/BackupHelper.kt").read_text(encoding="utf-8")
 start = backup.index("private suspend fun createBackupLocked(")

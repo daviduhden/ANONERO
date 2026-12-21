@@ -17,7 +17,9 @@
 
 package io.anonero.model
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoinSelectionTest {
@@ -73,6 +75,32 @@ class CoinSelectionTest {
                 1,
                 null,
             )
+        }
+    }
+
+    @Test
+    fun freezeAndThawRequireOneUnspentOutputInTheReviewedAccount() {
+        val output = coin("image").copy(pub_key = "ab".repeat(32))
+        val frozen = output.copy(frozen = true)
+        assertTrue(listOf(output).matchesOutput(output, 1, false))
+        assertTrue(listOf(frozen).matchesOutput(output, 1, true))
+        assertTrue(listOf(output).matchesOutput(frozen, 1, false))
+        assertFalse(listOf(output).matchesOutput(output, 1, true))
+        assertFalse(listOf(output).matchesOutput(output, 2, false))
+        assertFalse(emptyList<CoinsInfo>().matchesOutput(output, 1, false))
+        for (invalid in listOf(
+            output.copy(spent = true),
+            output.copy(subaddrAccount = 2),
+            output.copy(hash = "different"),
+            output.copy(creationTime = 3),
+            output.copy(pub_key = output.pub_key.uppercase()),
+        )) {
+            assertFalse(listOf(invalid).matchesOutput(output, 1, false))
+            assertFalse(listOf(output, invalid).matchesOutput(output, 1, false))
+        }
+        for (key in listOf("", "ab", "z".repeat(64))) {
+            val invalid = output.copy(pub_key = key)
+            assertFalse(listOf(invalid).matchesOutput(invalid, 1, false))
         }
     }
 

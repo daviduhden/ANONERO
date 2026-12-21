@@ -173,3 +173,10 @@ stale accounts and missing request data. Sweeps use wallet2's resulting amount.
 For imports, show wallet2 change separately and require storage before
 releasing the signed file. Test rejection feedback even when the job returns
 normally after catching a failure.
+
+Use one lazy history wrapper and one lazy output wrapper per wallet. Native
+refresh deletes borrowed rows. Serialize refresh through the last JNI copy,
+load notes before publishing history, and refresh only once on account selection.
+Freeze/thaw must retain the displayed owner and match one unspent row across
+all accounts by public key, transaction and internal index before and after.
+Exercise a concurrent sync and account switch during mutation on both ABIs.

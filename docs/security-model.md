@@ -471,3 +471,17 @@ and a nonzero account, a changed message, profile switch and lock during
 approval on both ABIs. This changes a private method descriptor, so ship
 the Kotlin and native code together. If interoperability fails, withhold
 signing rather than retrying with an implicit address.
+
+### Output and history refresh
+
+Concurrent sync and user actions can invalidate borrowed native rows while JNI copies
+them, or apply a stale freeze request after a switch. Protect transaction metadata
+and input selection by sharing one wrapper per wallet, serializing each snapshot
+through conversion, and requiring the displayed wallet, account and unique unspent
+output before mutation and on readback. A wrong flag can permit unwanted input
+linkage. Keep keys, amounts and row counts out of diagnostics. No persisted format,
+wallet2 selection rule or network path changes. Serialization does not prove that
+every native caller respects close or that a failed store rolled back the flag.
+Use disposable wallets on both ABIs in CI to race refresh, switch, close, lock and
+freeze, including duplicate keys and storage failure. On a mismatch stop distribution,
+reopen the test wallet to inspect persistence and revert the wrapper change as a unit.

@@ -289,7 +289,6 @@ class WalletState {
             _balanceInfo.value = null
             _unLockedBalance.value = null
             wallet.setAccountIndex(index)
-            wallet.refreshHistory()
             wallet.coins?.refresh()
             update()
             true
@@ -343,29 +342,35 @@ class WalletState {
 
     /** Verifies an active-account output through [io.anonero.model.Coins] before storing. */
     @Synchronized
-    fun setOutputFrozen(
-        publicKey: String,
-        frozen: Boolean,
-    ): Boolean {
-        if (backgroundSync || backgroundSyncRunning) return false
-        val wallet = getWallet ?: return false
-        return try {
-            val coins = wallet.coins ?: return false
-            if (coins.all.none { it.pub_key == publicKey && !it.spent && it.subaddrAccount == wallet.getAccountIndex() }) return false
-            if (frozen) coins.freeze(publicKey) else coins.thaw(publicKey)
-            _coins.update {
-                (wallet.coins?.all ?: listOf()).fastFilter {
-                    !it.spent && it.subaddrAccount == wallet.getAccountIndex()
+    internal fun setOutputFrozen(
+        owner: ReceiveAccount,
+        output: CoinsInfo,
+    ): Boolean =
+        WalletProfileStore.tryProfileMutation(onBusy = { false }) {
+            val wallet = owner.wallet
+
+            fun current() =
+                !backgroundSync && !backgroundSyncRunning && getWallet === wallet &&
+                    _receiveAccount.value == owner && wallet.getAccountIndex() == owner.index
+
+            if (!current() || output !in _coins.value) return false
+            try {
+                val coins = wallet.coins ?: return false
+                coins.changeFrozen(output, owner.index)
+                if (!current()) {
+                    _coins.value = emptyList()
+                    return false
                 }
+                _coins.value = coins.all.fastFilter { !it.spent && it.subaddrAccount == owner.index }
+                wallet.store() && current()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _coins.value = emptyList()
+                Timber.tag(TAG).e("setOutputFrozen failed")
+                false
             }
-            wallet.store()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            Timber.tag(TAG).e("setOutputFrozen failed")
-            false
         }
-    }
 
     fun setLoading(b: Boolean) {
         this._isLoading.update { b }

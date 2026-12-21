@@ -22,7 +22,7 @@ package io.anonero.model
  *
  * [all] is the latest native output snapshot. Consumers filter spent outputs and scope
  * the list to the active account. Transaction construction uses the key image
- * (`CoinsInfo.key`). [freeze] and [thaw] use the output public key and check the refreshed
+ * (`CoinsInfo.key`). Freeze and thaw use the output public key and check the refreshed
  * flag because the JNI mutation returns no result.
  *
  * The [handle] is borrowed from wallet2 and is valid only while the owning wallet is open.
@@ -30,9 +30,11 @@ package io.anonero.model
 class Coins(
     private val handle: Long,
 ) {
+    @Volatile
     var all: List<CoinsInfo> = ArrayList()
         private set
 
+    @Synchronized
     fun refresh() {
         val transactionInfos = refreshJ()
         all = transactionInfos
@@ -42,18 +44,19 @@ class Coins(
 
     external fun getCount(): Int
 
-    // Freeze by output public key (not key image), then re-read wallet2's state.
-    fun freeze(publicKey: String) {
-        setFrozenJ(publicKey)
+    // wallet2 replaces borrowed rows on refresh. Keep both reads and the
+    // mutation under the same monitor as every other refresh of this wallet.
+    @Synchronized
+    internal fun changeFrozen(
+        output: CoinsInfo,
+        account: Int,
+    ) {
         refresh()
-        check(all.any { it.pub_key == publicKey && it.frozen }) { "Output freeze was not applied" }
-    }
-
-    // Thaw by output public key, then re-read wallet2's state.
-    fun thaw(publicKey: String) {
-        thawJ(publicKey)
+        check(all.matchesOutput(output, account, output.frozen)) { "Output changed" }
+        if (output.frozen) thawJ(output.pub_key) else setFrozenJ(output.pub_key)
+        all = emptyList()
         refresh()
-        check(all.any { it.pub_key == publicKey && !it.frozen }) { "Output thaw was not applied" }
+        check(all.matchesOutput(output, account, !output.frozen)) { "Output state not confirmed" }
     }
 
     private external fun setFrozenJ(publicKey: String)
@@ -65,4 +68,20 @@ class Coins(
             System.loadLibrary("anonero")
         }
     }
+}
+
+internal fun List<CoinsInfo>.matchesOutput(
+    output: CoinsInfo,
+    account: Int,
+    frozen: Boolean,
+): Boolean {
+    val key = output.pub_key
+    if (account < 0 || output.subaddrAccount != account || output.spent ||
+        key.length != 64 || key.any { it !in '0'..'9' && it !in 'a'..'f' }
+    ) {
+        return false
+    }
+    val row = singleOrNull { it.pub_key.equals(key, ignoreCase = true) } ?: return false
+    return row.subaddrAccount == account && !row.spent && row.frozen == frozen &&
+        row.hash == output.hash && row.creationTime == output.creationTime && row.pub_key == key
 }

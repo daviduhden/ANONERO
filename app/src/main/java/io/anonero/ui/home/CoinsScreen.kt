@@ -95,6 +95,7 @@ fun CoinsScreen(
 ) {
     val walletState: WalletState by inject(WalletState::class.java)
     val scope = rememberCoroutineScope()
+    val owner by walletState.receiveAccount.collectAsState(null)
     val coins by walletState.coins.collectAsState(arrayListOf())
     var selectedCoins by remember {
         mutableStateOf<Set<String>>(selected)
@@ -268,7 +269,7 @@ fun CoinsScreen(
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
-                                enabled = !locked && !mutating,
+                                enabled = !locked && !mutating && owner != null,
                                 colors =
                                     IconButtonDefaults.iconButtonColors(
                                         contentColor =
@@ -280,12 +281,13 @@ fun CoinsScreen(
                                     ),
                                 onClick = {
                                     if (mutating || locked) return@IconButton
+                                    val captured = owner ?: return@IconButton
                                     mutating = true
                                     scope.launch {
                                         try {
                                             val applied =
                                                 withContext(Dispatchers.IO) {
-                                                    walletState.setOutputFrozen(coin.pub_key, !coin.frozen)
+                                                    walletState.setOutputFrozen(captured, coin)
                                                 }
                                             if (!applied) snackbar.showSnackbar(failureMessage)
                                         } catch (cancelled: CancellationException) {

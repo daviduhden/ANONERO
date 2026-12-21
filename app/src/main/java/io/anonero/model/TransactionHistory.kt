@@ -17,10 +17,6 @@
 
 package io.anonero.model
 
-import timber.log.Timber
-
-private const val TAG = "TransactionHistory"
-
 /**
  * Wallet-owned transaction list for one account.
  *
@@ -30,42 +26,30 @@ private const val TAG = "TransactionHistory"
  */
 class TransactionHistory(
     private val handle: Long,
-    var accountIndex: Int,
+    accountIndex: Int,
 ) {
-    var all: List<TransactionInfo> = ArrayList()
+    @Volatile
+    var accountIndex: Int = accountIndex
         private set
 
-    fun setAccountFor(wallet: Wallet) {
-        if (accountIndex != wallet.getAccountIndex()) {
-            accountIndex = wallet.getAccountIndex()
-            refreshWithNotes(wallet)
-        }
-    }
-
-    private fun loadNotes(wallet: Wallet) {
-        for (info in all) {
-            info.notes = wallet.getUserNote(info.hash)
-        }
-    }
+    @Volatile
+    var all: List<TransactionInfo> = emptyList()
+        private set
 
     external fun getCount(): Int
 
+    @Synchronized
     fun refreshWithNotes(wallet: Wallet) {
-        refresh()
-        loadNotes(wallet)
-    }
-
-    private fun refresh() {
-        val transactionInfos = refreshJ()
-        Timber.tag(TAG).d("refresh size=%s", transactionInfos.size)
-        val iterator = transactionInfos.iterator()
-        while (iterator.hasNext()) {
-            val info = iterator.next()
-            if (info.accountIndex != accountIndex) {
-                iterator.remove()
-            }
+        val account = wallet.getAccountIndex()
+        if (accountIndex != account) all = emptyList()
+        val snapshot = refreshJ()
+        snapshot.removeAll { it.accountIndex != account }
+        for (info in snapshot) {
+            info.notes = wallet.getUserNote(info.hash)
         }
-        all = transactionInfos
+        check(wallet.getAccountIndex() == account) { "History account changed" }
+        all = snapshot
+        accountIndex = account
     }
 
     private external fun refreshJ(): MutableList<TransactionInfo>
