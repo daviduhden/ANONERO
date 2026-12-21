@@ -44,7 +44,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,6 +91,7 @@ import io.anonero.R
 import io.anonero.icons.AnonIcons
 import io.anonero.model.WalletManager
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.util.Formats
 import io.anonero.util.ShakeConfig
 import io.anonero.util.WalletSession
@@ -272,7 +272,7 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         if (current()) saveBackup.launch(file.name)
     }
     if (passPhraseDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .shake(errorShake)

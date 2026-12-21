@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +73,7 @@ import io.anonero.AnonConfig
 import io.anonero.BuildConfig
 import io.anonero.R
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.components.SettingsActionItem
 import io.anonero.ui.components.SettingsSectionHeader
 import io.anonero.ui.components.SettingsSwitchItem
@@ -238,7 +238,7 @@ fun SettingsPage(
     }
 
     if (showThemeDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = { showThemeDialog = false },
             title = { Text(stringResource(R.string.theme)) },
             text = {
@@ -275,7 +275,7 @@ fun SettingsPage(
     }
 
     if (showLanguageDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = { showLanguageDialog = false },
             title = { Text(stringResource(R.string.language)) },
             text = {

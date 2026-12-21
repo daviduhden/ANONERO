@@ -20,35 +20,35 @@ package io.anonero.ui.onboard
 
 import AnonNeroTheme
 import AnonOutlineButton
-import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,10 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import io.anonero.AnonConfig
@@ -89,87 +92,16 @@ fun OnboardingWelcome(
             onRestoreClick(it.toString())
         }
 
-    fun chooseFile() {
-        launcher.launch(arrayOf("*/*"))
-    }
-
     if (restoreOptions) {
-        AlertDialog(
-            {
+        RestoreOptionsDialog(
+            onDismiss = { restoreOptions = false },
+            onSeed = {
                 restoreOptions = false
+                onRestoreClick(null)
             },
-            {
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    modifier = Modifier.width(220.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    onClick = {
-                        restoreOptions = false
-                        onRestoreClick(null)
-                    },
-                ) { Text(stringResource(R.string.restore_from_seed)) }
-            },
-            Modifier
-                .border(
-                    1.dp,
-                    color =
-                        MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = .2f,
-                        ),
-                    shape = MaterialTheme.shapes.medium,
-                ),
-            {
-                Button(
-                    onClick = {
-                        chooseFile()
-                        restoreOptions = false
-                    },
-                    modifier = Modifier.width(220.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onSecondary,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(R.string.restore_from_backup),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color =
-                                    MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = 0.8f,
-                                    ),
-                            ),
-                    )
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.secondary,
-            properties =
-                DialogProperties(
-                    usePlatformDefaultWidth = false,
-                ),
-            text = {
-                Text(
-                    text = stringResource(R.string.restore_options),
-                    style =
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 18.sp,
-                            textAlign = TextAlign.Center,
-                        ),
-                )
+            onBackup = {
+                restoreOptions = false
+                launcher.launch(arrayOf("*/*"))
             },
         )
     }
@@ -205,6 +137,7 @@ fun OnboardingWelcome(
                         .fillMaxHeight(0.5f)
                         .weight(1.2f),
                 verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (!AnonConfig.viewOnly) {
                     AnonOutlineButton(
@@ -226,21 +159,75 @@ fun OnboardingWelcome(
                 ) {
                     Text(stringResource(R.string.restore_wallet), color = MaterialTheme.colorScheme.primary)
                 }
-                IconButton(
+                TextButton(
                     onClick = onProxySettings,
-                    modifier = Modifier.width(200.dp),
+                    modifier = Modifier.width(220.dp),
                 ) {
-                    Row {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(R.string.proxy),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.proxy), color = MaterialTheme.colorScheme.primary)
-                    }
+                    // The adjacent label already describes the action.
+                    Icon(Icons.Default.Settings, contentDescription = null)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.proxy), textAlign = TextAlign.Center)
                 }
                 Spacer(modifier = Modifier.height(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RestoreOptionsDialog(
+    onDismiss: () -> Unit,
+    onSeed: () -> Unit,
+    onBackup: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+    ) {
+        Surface(
+            modifier = Modifier.width(360.dp),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondary,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)),
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.restore_options),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 18.sp,
+                    textAlign = TextAlign.Center,
+                )
+                val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                Button(
+                    onClick = onSeed,
+                    modifier = buttonModifier,
+                    shape = MaterialTheme.shapes.small,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
+                ) {
+                    Text(stringResource(R.string.restore_from_seed), textAlign = TextAlign.Center)
+                }
+                Button(
+                    onClick = onBackup,
+                    modifier = buttonModifier,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSecondary),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.background,
+                            contentColor = MaterialTheme.colorScheme.onBackground,
+                        ),
+                ) {
+                    Text(stringResource(R.string.restore_from_backup), textAlign = TextAlign.Center)
+                }
             }
         }
     }

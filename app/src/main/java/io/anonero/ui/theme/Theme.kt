@@ -22,13 +22,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeContentPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.anonero.R
 import io.anonero.ui.theme.Black
@@ -129,6 +132,6 @@ fun AnonOutlineButton(
         shape = MaterialTheme.shapes.medium,
         contentPadding = PaddingValues(16.dp),
     ) {
-        child()
+        ProvideTextStyle(TextStyle(textAlign = TextAlign.Center), content = child)
     }
 }

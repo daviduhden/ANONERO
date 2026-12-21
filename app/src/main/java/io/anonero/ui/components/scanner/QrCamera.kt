@@ -254,7 +254,7 @@ fun QRScanner(
                                 settingsUnavailable = true
                             }
                         },
-                    ) { Text(stringResource(R.string.open_app_settings)) }
+                    ) { Text(stringResource(R.string.open_app_settings), textAlign = TextAlign.Center) }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                 }
             }

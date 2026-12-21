@@ -33,7 +33,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import io.anonero.R
 import io.anonero.model.AccountInfo
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.util.Formats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -250,7 +250,7 @@ private fun AccountLabelDialog(
     onConfirm: (String) -> Unit,
 ) {
     var value by remember { mutableStateOf(initial) }
-    AlertDialog(
+    CenteredAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

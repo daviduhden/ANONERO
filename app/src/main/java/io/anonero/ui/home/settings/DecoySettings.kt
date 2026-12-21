@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import io.anonero.AnonConfig
 import io.anonero.R
 import io.anonero.model.WalletManager
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.onboard.PinSetup
 import io.anonero.util.KeyStoreHelper
 import io.anonero.util.PREFS_DECOY_CONFIGURED
@@ -275,7 +275,7 @@ fun DecoySettingsScreen(
     }
 
     if (showRemoveConfirm) {
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
             title = { Text(stringResource(R.string.decoy_remove_title)) },
             text = {
@@ -308,7 +308,7 @@ fun DecoySettingsScreen(
                             }
                         }
                     }
-                }) { Text(stringResource(R.string.remove)) }
+                }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveConfirm = false }) { Text(stringResource(R.string.cancel)) }

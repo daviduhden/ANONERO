@@ -47,7 +47,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,6 +109,7 @@ import io.anonero.model.TransactionInfo
 import io.anonero.network.TransportConfig
 import io.anonero.services.TorService
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.components.WalletProgressIndicator
 import io.anonero.ui.home.graph.routes.AccountsRoute
 import io.anonero.ui.home.graph.routes.CoinsScreenRoute
@@ -202,7 +202,7 @@ fun TransactionScreen(
     }
 
     if (showExitDialog && !showLockScreen) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .border(
@@ -360,7 +360,7 @@ fun TransactionScreen(
     }
 
     if (spendDialog != null && !showLockScreen) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .border(
@@ -393,7 +393,7 @@ fun TransactionScreen(
             onDismissRequest = {
                 spendDialog = null
             },
-            dismissButton = {
+            confirmButton = {
                 Button(
                     onClick = {
                         spendDialog = null
@@ -420,8 +420,6 @@ fun TransactionScreen(
                             ),
                     )
                 }
-            },
-            confirmButton = {
             },
         )
     }

@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,6 +87,7 @@ import io.anonero.services.AnonWalletHandler
 import io.anonero.store.LogRepository
 import io.anonero.store.NodesRepository
 import io.anonero.ui.MainActivity
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.util.SecureClipboard
 import io.anonero.util.ShakeConfig
 import io.anonero.util.WALLET_PROXY
@@ -300,7 +300,7 @@ fun SecureWipe(
     }
 
     if (passPhraseDialog && !wipeStarted) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .shake(errorShake)
@@ -378,7 +378,7 @@ fun SecureWipe(
                         ),
                     colors =
                         ButtonDefaults.buttonColors(
-                            contentColor = MaterialTheme.colorScheme.onBackground,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                         ),
                     onClick = {

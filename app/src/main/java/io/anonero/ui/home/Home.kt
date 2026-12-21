@@ -35,7 +35,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -62,6 +61,7 @@ import androidx.navigation.toRoute
 import io.anonero.R
 import io.anonero.model.Subaddress
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.components.MainBottomNavigation
 import io.anonero.ui.home.PayToManyScreen
 import io.anonero.ui.home.accounts.AccountsScreen
@@ -167,7 +167,7 @@ fun HomeScreenComposable(
     }
 
     if (showBatteryManagerDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = {
                 showBatteryManagerDialog = false
             },

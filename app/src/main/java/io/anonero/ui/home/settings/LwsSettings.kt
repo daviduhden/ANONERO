@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +57,7 @@ import io.anonero.network.TransportConfig
 import io.anonero.network.parseNetworkPort
 import io.anonero.services.AnonWalletHandler
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.components.SettingsSwitchItem
 import io.anonero.util.LwsConfig
 import io.anonero.util.LwsValidationError
@@ -315,7 +315,7 @@ fun LwsSettingsScreen(
     }
     if (locked) return
     pendingConfig?.let { config ->
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = { pendingConfig = null },
             title = { Text(stringResource(R.string.lws_consent_title)) },
             text = { Text("${config.address}\n\n${stringResource(R.string.lws_privacy_warning)}") },

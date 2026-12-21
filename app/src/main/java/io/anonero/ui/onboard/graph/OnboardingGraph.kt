@@ -22,7 +22,6 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,7 @@ import io.anonero.model.node.NodeFields
 import io.anonero.services.AnonWalletHandler
 import io.anonero.services.WalletState
 import io.anonero.services.startAnonService
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.home.graph.routes.Home
 import io.anonero.ui.home.settings.LogViewer
 import io.anonero.ui.home.settings.ProxySettings
@@ -398,7 +398,7 @@ fun OnboardErrorDialog(
     onShowLogs: () -> Unit,
 ) {
     if (showErrorMessage != null) {
-        AlertDialog(
+        CenteredAlertDialog(
             onDismissRequest = onClose,
             confirmButton = {
                 Button(

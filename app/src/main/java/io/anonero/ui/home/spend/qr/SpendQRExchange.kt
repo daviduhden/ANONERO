@@ -390,7 +390,7 @@ fun QRExchangeScreen(
                                     .padding(top = 8.dp)
                                     .align(Alignment.CenterHorizontally),
                         ) {
-                            Text(stringResource(R.string.export_as_file))
+                            Text(stringResource(R.string.export_as_file), textAlign = TextAlign.Center)
                         }
                     }
                     if (params.ctaText.isNotBlank()) {
@@ -421,6 +421,7 @@ fun QRExchangeScreen(
                         ) {
                             Text(
                                 params.ctaText,
+                                textAlign = TextAlign.Center,
                                 style =
                                     MaterialTheme.typography.bodyMedium.copy(
                                         color =

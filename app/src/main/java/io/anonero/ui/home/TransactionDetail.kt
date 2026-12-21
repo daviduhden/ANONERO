@@ -36,7 +36,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -79,6 +78,7 @@ import io.anonero.model.TransactionInfo
 import io.anonero.model.Wallet
 import io.anonero.model.WalletManager
 import io.anonero.services.WalletState
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.util.Formats
 import io.anonero.util.SecureClipboard
 import io.anonero.util.WalletProfile
@@ -185,7 +185,7 @@ fun TransactionDetailScreen(
     }
 
     if (notesDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .border(

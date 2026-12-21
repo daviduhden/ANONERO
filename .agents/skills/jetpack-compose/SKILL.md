@@ -162,3 +162,16 @@ Check unused resources in both flavors and all translations. Keep unsigned
 import errors explicit about the single-transaction limit. Never suggest
 backup export in NERO. For QR encoder changes require UTF-8 round trips and
 oversize rejection without rendering a previous matrix.
+
+For the ANON restore chooser, keep both actions in one centered column.
+Material alert action slots align to the trailing edge and can rearrange
+buttons as width changes. Check both button centers against the dialog,
+including wrapped Spanish and Russian labels. Keep the content scrollable
+in landscape with large text. NERO goes directly to key restoration.
+
+Use CenteredAlertDialog for standard confirmations and notices. It centers
+each row in one action slot, with dismissal before confirmation. Preserve
+the caller's DialogProperties, enabled state and destructive action styling.
+Run CenteredAlertDialogTest in CI for single, paired and wrapped actions.
+Center standalone network actions within the available width. Keep toolbar
+navigation and list controls aligned with their own context.

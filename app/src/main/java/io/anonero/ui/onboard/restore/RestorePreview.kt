@@ -39,7 +39,6 @@ import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +80,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import io.anonero.R
 import io.anonero.model.BackupPayload
 import io.anonero.model.Wallet
+import io.anonero.ui.components.CenteredAlertDialog
 import io.anonero.ui.onboard.graph.OnboardLogsScreen
 import io.anonero.util.RestoreTargetNotEmptyException
 import io.anonero.util.backup.BackupHelper
@@ -192,7 +192,7 @@ fun RestorePreview(
     }
 
     if (passphraseDialog) {
-        AlertDialog(
+        CenteredAlertDialog(
             modifier =
                 Modifier
                     .shake(errorShake)

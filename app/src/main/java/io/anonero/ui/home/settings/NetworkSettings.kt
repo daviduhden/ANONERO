@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -477,6 +478,7 @@ fun NetworkSettings(
             }
             item {
                 TextButton(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                     onClick = {
                         viewModel.save(
@@ -489,7 +491,7 @@ fun NetworkSettings(
                         )
                     },
                 ) {
-                    Text(stringResource(R.string.network_apply))
+                    Text(stringResource(R.string.network_apply), textAlign = TextAlign.Center)
                 }
             }
             if (selectedMode.requiresProxy && !selectedMode.usesEmbeddedTor) {
@@ -558,6 +560,7 @@ fun NetworkSettings(
                                 color = MaterialTheme.colorScheme.error,
                             )
                             TextButton(
+                                modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     val uri = "https://geti2p.net/en/download".toUri()
                                     runCatching {
@@ -569,7 +572,7 @@ fun NetworkSettings(
                                     }
                                 },
                             ) {
-                                Text(stringResource(R.string.network_i2p_java_open))
+                                Text(stringResource(R.string.network_i2p_java_open), textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -639,8 +642,8 @@ fun NetworkSettings(
                             text = stringResource(R.string.lws_privacy_warning),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        TextButton(onClick = onManageLws) {
-                            Text(stringResource(R.string.network_lws_configure))
+                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = onManageLws) {
+                            Text(stringResource(R.string.network_lws_configure), textAlign = TextAlign.Center)
                         }
                     }
                 }
@@ -677,8 +680,8 @@ fun NetworkSettings(
                     }
                 }
                 item {
-                    TextButton(onClick = onManageNodes) {
-                        Text(stringResource(R.string.network_manage_nodes))
+                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = onManageNodes) {
+                        Text(stringResource(R.string.network_manage_nodes), textAlign = TextAlign.Center)
                     }
                 }
             }
