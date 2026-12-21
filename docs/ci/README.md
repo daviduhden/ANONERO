@@ -228,3 +228,11 @@ For a crash while copying history or outputs, inspect concurrent refreshes and
 wrapper initialization before blaming a constructor signature. A copied vector
 can still hold borrowed pointers. Check native close separately. Rebuild patched
 archives from the pinned base and inspect both ABI logs for stale patches.
+
+A stale pending transaction diagnostic on a fresh checkout can result from
+matching upstream commit() instead of the added commitUR(). Check the method
+boundaries before attributing the log to a patch. Keep fixtures for unchanged
+upstream code, a stale UR body and a missing, duplicated or truncated method.
+When Git reports missing intermediate blobs during three-way application,
+inspect direct indexed application against the exact pinned source. A failed
+hunk must stop the build.

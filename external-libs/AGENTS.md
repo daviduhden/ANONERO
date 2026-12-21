@@ -174,3 +174,8 @@ Require both ABI builds and redacted diagnostic checks for UR import/export,
 coin selection, freeze and thaw on disposable wallets. If a regression
 appears, hold the release and isolate the changed operation before reverting
 the affected patch revision. Keep native logging disabled.
+
+The pinned upstream PendingTransactionImpl::commit already logs the pending
+count. Scope the stale UR diagnostic check to the single complete commitUR
+definition. Keep the patch-addition scan independent. Apply the series with
+the index against the pinned tree and reject mismatches without merging.

@@ -59,7 +59,7 @@ if grep -q "$MARKER" "$API"; then
         echo "Monero patches already applied; ensuring nested submodules are present."
     else
         echo "Applying the ANONERO TLS-enforcement patch to an existing patched checkout..."
-        git -C "$MONERO" apply --index --3way \
+        git -C "$MONERO" apply --index \
             "$PWD/0008-enforce-tls-for-https-daemon-address.patch"
     fi
 else
@@ -83,15 +83,21 @@ EOF
         case ${patch##*/} in
             0009-easylogging-empty-prefix.patch | 0010-bc-ur-wide-shifts.patch) continue ;;
         esac
-        git -C "$MONERO" apply --index --3way "$patch"
+        git -C "$MONERO" apply --index "$patch"
     done
 fi
 
 # The CoinsInfo and TLS markers also occur in older, more verbose patch sets.
 # Never mark such a source tree as ready or edit a user's existing checkout.
+# Upstream commit() has the same size log as the obsolete commitUR() patch.
+# Require the complete patched method and inspect only its own body.
+if ! awk -f check-commit-ur.awk "$MONERO/src/wallet/api/pending_transaction.cpp"; then
+    echo "Missing, incomplete or stale commitUR patch. Use a fresh pinned Monero checkout." >&2
+    exit 1
+fi
 for source in coins.cpp pending_transaction.cpp wallet.cpp; do
     file="$MONERO/src/wallet/api/$source"
-    if grep -F -e 'LOG_PRINT_L2("Refreshing coins")' -e 'LOG_PRINT_L3("m_pending_tx size: "' \
+    if grep -F -e 'LOG_PRINT_L2("Refreshing coins")' \
         -e 'LOG_ERROR("preferred input: "' -e 'LOG_ERROR("COIN: "' -e 'LOG_ERROR("hash: " << td.m_key_image' \
         "$file" >/dev/null; then
         echo "Stale diagnostic patch in $source. Use a fresh pinned Monero checkout." >&2

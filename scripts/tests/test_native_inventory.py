@@ -27,6 +27,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+class NativePatchGuardTest(unittest.TestCase):
+    def test_upstream_commit_and_patched_commit_ur_have_distinct_log_policy(self):
+        guard = ROOT / "external-libs/patches/check-commit-ur.awk"
+        log = '    LOG_PRINT_L3("m_pending_tx size: " << m_pending_tx.size());\n'
+        original = "bool PendingTransactionImpl::commit() {\n" + log + "}\n"
+        start = "std::string PendingTransactionImpl::commitUR(int limit) {\n"
+        clean = start + "    return result;\n}\n"
+        for method, expected in (
+            (clean, 0),
+            (start + log + "}\n", 1),
+            ("", 1),
+            (start, 1),
+            (clean + clean, 1),
+        ):
+            with self.subTest(method=method):
+                result = subprocess.run(
+                    ["awk", "-f", str(guard)], input=original + method, text=True, check=False
+                )
+                self.assertEqual(result.returncode, expected)
+
+
 class NativeInventoryTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

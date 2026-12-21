@@ -2,7 +2,9 @@
 
 These patches extend the official Monero wallet API with the calls ANONERO's JNI
 adapter uses. `apply.sh` applies 0001–0008 in lexical order with
-`git apply --index --3way`. The [Containerfile](../Containerfile) applies
+`git apply --index`. Apply against the pinned tree directly. Intermediate
+blob hashes from patch development may be absent from a shallow checkout.
+A rejected hunk must stop the build. The [Containerfile](../Containerfile) applies
 0009 and 0010 only to its source copy after nested submodule checkout.
 
 ## Base
