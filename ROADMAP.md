@@ -1,4 +1,4 @@
-# Validation path to 2.0.0
+# Validation path to 2.1.0
 
 Use disposable wallets and controlled endpoints. Never use real funds or
 production credentials for automated tests. Run builds and tests only in
@@ -30,6 +30,9 @@ cover native hardware behavior.
 | Stealth, clipboard, notifications, recents and decoy wipe | No stale activity notice, progress or secret in stealth. Other profile remains usable. |
 | Four locales, light/dark, TalkBack, large text, narrow landscape and tablet | No hidden recipients or unreachable actions. Inspect launch screens, icon identity, dialogs and denied camera recovery. |
 
+Verify the restore chooser and confirmation dialogs in portrait and landscape with large text.
+Check single actions, button pairs, wrapped labels, cancellation and dismissal.
+
 Repeat RPC and supported LWS checks over embedded Tor, Orbot, InviZible Tor,
 i2pd, InviZible I2P, I2P for Android, custom SOCKS5 and system VPN. Use
 controlled traffic capture outside the app. Check startup and reconnection
@@ -39,7 +42,7 @@ networks. Confirm no cleartext fallback or login to an unapproved server.
 
 ## 3. Distribution decision
 
-Verify every APK and update each matching beta.2 installation in place.
+Verify every APK and update each matching 2.0.0 installation in place.
 Compare launch, sync, memory and battery measurements under the same test
 conditions. Advance only after explicit review of the remaining risks.
 

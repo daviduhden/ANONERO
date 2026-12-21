@@ -8,8 +8,8 @@ Monero or **NERO** to monitor a wallet without putting its spend key on the devi
 | ANON | Create or restore a wallet, receive funds, and sign transactions | `dev.uhden.anon` |
 | NERO | Track incoming payments with view-only access | `dev.uhden.nero` |
 
-Version 2.0.0 is under review. See the [release blockers](TODO.md) and
-[changes under review](CHANGELOG.md). NERO can export unsigned payments.
+For version 2.1.0, see the [release blockers](TODO.md) and
+[changelog](CHANGELOG.md). NERO can export unsigned payments.
 It cannot relay a returned signed file.
 
 ## Install
@@ -53,7 +53,7 @@ See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
 
 Development and releases use a single branch, `main`. Immutable annotated release tags add a
-`v` prefix to the semantic version, such as `v2.0.0`. The [release checklist](TODO.md)
+`v` prefix to the semantic version, such as `v2.1.0`. The [release checklist](TODO.md)
 tracks the required device and CI evidence. The workflow stages a private
 draft. An operator with explicit advance authorization can publish that
 same draft through GitHub CLI after the [release checks](docs/build-and-release.md)

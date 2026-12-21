@@ -423,8 +423,8 @@ preserve recovery files and investigate before retrying.
 
 Use `main` as the sole development and release branch. Before creating
 an immutable annotated `v<SemVer>` tag, confirm that effective rules protect it against deletion
-and replacement. For 2.0.0, verify that `v*` covers the exact tag
-`v2.0.0`. A writer could otherwise redirect a trusted download to a
+and replacement. For 2.1.0, verify that `v*` covers the exact tag
+`v2.1.0`. A writer could otherwise redirect a trusted download to a
 different commit. Dispatch from `main` with the per-app environment gates,
 require the tag, checkout and build SHA to agree, and compare the signed
 draft against the run before publication. No wallet data belongs in these

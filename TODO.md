@@ -1,4 +1,4 @@
-# Release blockers for 2.0.0
+# Release blockers for 2.1.0
 
 Keep the release experimental while any gate remains open. Record results
 against the exact commit, flavor, device, ABI and attempt. Retain private
@@ -26,7 +26,7 @@ reports separately and exclude wallet data, secrets and network identifiers.
 
 ## Release evidence
 
-- [ ] Complete the [device matrix](ROADMAP.md) and resolve regressions from beta.2.
+- [ ] Complete the [device matrix](ROADMAP.md) and resolve regressions from 2.0.0.
 - [ ] Review compiler diagnostics including bc-ur shifts, easylogging++ nullability,
   deprecated APIs and Boost build output for each ABI. Check actual native
   linkage, CheckJNI, callbacks during teardown and memory pressure.
@@ -36,6 +36,6 @@ reports separately and exclude wallet data, secrets and network identifiers.
   devices, library loading and checksums. Review third-party redistribution
   obligations and protection of release environments before publication.
 - [ ] Obtain separate owner decisions for any tag, workflow or publication.
-- [ ] Confirm main-only deployment and protection of the exact v2.0.0 tag.
+- [ ] Confirm main-only deployment and protection of the exact v2.1.0 tag.
   Keep required reviewers. Review the draft ID, tag, notes, APK signatures
   and remote digests before authorized publication.

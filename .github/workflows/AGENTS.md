@@ -22,7 +22,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     tests are skipped.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
-  - `tag`: existing `v2.0.0` tag to build; required.
+  - `tag`: existing `v2.1.0` tag to build; required.
   - `publish`: stage a private draft for owner review; default `false`.
   - `run_instrumented`: pass through to `test.yml`; default `true`.
   Jobs:
@@ -83,7 +83,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   consistent public key digest per APK. Reject missing or duplicate values.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- Dispatch from `main` with the exact tag `v2.0.0`. Verify explicit
+- Dispatch from `main` with the exact tag `v2.1.0`. Verify explicit
   protection for that tag and keep the three main-only environment policies.
   Stage a draft with pre-release disabled. Require separate publication review.
 - The gate compares the actor with `github.repository_owner`. A transfer to an
@@ -139,7 +139,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, 2.0.0, code 8, and the
+- Require the complete version, 2.1.0, code 9, and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
   before authorized publication. Never reuse an existing release.

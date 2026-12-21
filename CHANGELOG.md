@@ -1,6 +1,13 @@
 # Changes
 
-## 2.0.0 (unreleased)
+## 2.1.0
+
+- Center the ANON restore options and allow scrolling on smaller screens.
+- Center single and paired dialog actions, including when labels require a second row.
+- Align proxy and network actions and center multiline QR and wallet button labels.
+- Improve destructive action contrast and add four Android layout regressions.
+
+## 2.0.0
 
 - Use the uppercase ANON and NERO names in every locale. Keep each launcher icon with its own application resources.
 - Validate the original wallet status and watch-only mode before enabling
