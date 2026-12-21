@@ -185,3 +185,7 @@ Use WalletState.accountOwner for account actions. Capture the wallet, major
 index and profile before launching work. Check isCurrentAccount before and
 after native operations. For Pay to Many, pass that same index to construction
 and verify the exact pending wrapper on both sides of unsigned export.
+
+When a stable Boolean captures a nullable account check, Kotlin can narrow
+the immutable owner after the validity guard. Keep the live session check
+at click time because the account can change after form validation.

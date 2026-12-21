@@ -417,7 +417,7 @@ private fun PaymentForm(
                         enabled = valid && !preparing && !submitted && !AnonConfig.viewOnly,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            if (!valid || owner == null || !walletState.isCurrentAccount(owner)) return@AnonOutlineButton
+                            if (!valid || !walletState.isCurrentAccount(owner)) return@AnonOutlineButton
                             val clickInputs = recipients.toList()
                             val clickAddresses = clickInputs.map { it.address }
                             if (validation?.allValidFor(clickAddresses) != true) return@AnonOutlineButton
