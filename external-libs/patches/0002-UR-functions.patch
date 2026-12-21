@@ -84,7 +84,7 @@ index fa38d064..66220489 100644
      common
      cryptonote_core
 diff --git a/src/wallet/api/pending_transaction.cpp b/src/wallet/api/pending_transaction.cpp
-index 70a70279..9c3c26ee 100644
+index 70a70279..410eea50 100644
 --- a/src/wallet/api/pending_transaction.cpp
 +++ b/src/wallet/api/pending_transaction.cpp
 @@ -42,6 +42,8 @@
@@ -96,13 +96,11 @@ index 70a70279..9c3c26ee 100644
  using namespace std;
  
  namespace Monero {
-@@ -162,6 +164,37 @@ bool PendingTransactionImpl::commit(const std::string &filename, bool overwrite)
+@@ -162,6 +164,35 @@ bool PendingTransactionImpl::commit(const std::string &filename, bool overwrite)
      return m_status == Status_Ok;
  }
  
 +std::string PendingTransactionImpl::commitUR(int max_fragment_length) {
-+
-+    LOG_PRINT_L3("m_pending_tx size: " << m_pending_tx.size());
 +
 +    try {
 +        std::string ptx = m_wallet.m_wallet->dump_tx_to_str(m_pending_tx);
@@ -219,7 +217,7 @@ index 30065a7f..a94b23f7 100644
      uint64_t minMixinCount() const override;
  
 diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
-index c2ba5e8b..a2a89e1b 100644
+index c2ba5e8b..28477b7e 100644
 --- a/src/wallet/api/wallet.cpp
 +++ b/src/wallet/api/wallet.cpp
 @@ -47,6 +47,7 @@
@@ -381,7 +379,7 @@ index c2ba5e8b..a2a89e1b 100644
  {
    if (m_wallet->watch_only())
    {
-@@ -1265,6 +1394,39 @@ bool WalletImpl::exportKeyImages(const string &filename, bool all)
+@@ -1265,6 +1394,38 @@ bool WalletImpl::exportKeyImages(const string &filename, bool all)
    return true;
  }
  
@@ -411,7 +409,6 @@ index c2ba5e8b..a2a89e1b 100644
 +    }
 +    catch (const std::exception &e)
 +    {
-+        LOG_ERROR("Error exporting key images: " << e.what());
 +        setStatusError(e.what());
 +        return "";
 +    }
@@ -421,7 +418,7 @@ index c2ba5e8b..a2a89e1b 100644
  bool WalletImpl::importKeyImages(const string &filename)
  {
    if (checkBackgroundSync("cannot import key images"))
-@@ -1290,6 +1452,62 @@ bool WalletImpl::importKeyImages(const string &filename)
+@@ -1290,6 +1451,59 @@ bool WalletImpl::importKeyImages(const string &filename)
    return true;
  }
  
@@ -466,13 +463,10 @@ index c2ba5e8b..a2a89e1b 100644
 +
 +        uint64_t spent = 0, unspent = 0;
 +
-+        uint64_t height = m_wallet->import_key_images_str(data, spent, unspent);
-+        LOG_PRINT_L2("Signed key images imported to height " << height << ", "
-+                                                             << print_money(spent) << " spent, " << print_money(unspent) << " unspent");
++        m_wallet->import_key_images_str(data, spent, unspent);
 +    }
 +    catch (const std::exception &e)
 +    {
-+        LOG_ERROR("Error exporting key images: " << e.what());
 +        setStatusError(string(tr("Failed to import key images: ")) + e.what());
 +        return false;
 +    }
@@ -484,7 +478,7 @@ index c2ba5e8b..a2a89e1b 100644
  bool WalletImpl::exportOutputs(const string &filename, bool all)
  {
      if (checkBackgroundSync("cannot export outputs"))
-@@ -1322,6 +1540,40 @@ bool WalletImpl::exportOutputs(const string &filename, bool all)
+@@ -1322,6 +1536,39 @@ bool WalletImpl::exportOutputs(const string &filename, bool all)
      return true;
  }
  
@@ -515,7 +509,6 @@ index c2ba5e8b..a2a89e1b 100644
 +    }
 +    catch (const std::exception &e)
 +    {
-+        LOG_ERROR("Error exporting outputs: " << e.what());
 +        setStatusError(string(tr("Error exporting outputs: ")) + e.what());
 +        return "";
 +    }
@@ -525,7 +518,7 @@ index c2ba5e8b..a2a89e1b 100644
  bool WalletImpl::importOutputs(const string &filename)
  {
      if (checkBackgroundSync("cannot import outputs"))
-@@ -1356,6 +1608,61 @@ bool WalletImpl::importOutputs(const string &filename)
+@@ -1356,6 +1603,59 @@ bool WalletImpl::importOutputs(const string &filename)
      return true;
  }
  
@@ -570,12 +563,10 @@ index c2ba5e8b..a2a89e1b 100644
 +        auto i = cbor.begin();
 +        auto end = cbor.end();
 +        ur::CborLite::decodeBytes(i, end, data);
-+        size_t n_outputs = m_wallet->import_outputs_from_str(std::string(data));
-+        LOG_PRINT_L2(std::to_string(n_outputs) << " outputs imported");
++        m_wallet->import_outputs_from_str(std::string(data));
 +    }
 +    catch (const std::exception &e)
 +    {
-+        LOG_ERROR("Failed to import outputs: " << e.what());
 +        setStatusError(string(tr("Failed to import outputs: ")) + e.what());
 +        return false;
 +    }

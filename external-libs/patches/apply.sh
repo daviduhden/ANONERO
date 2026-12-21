@@ -87,6 +87,21 @@ EOF
     done
 fi
 
+# The CoinsInfo and TLS markers also occur in older, more verbose patch sets.
+# Never mark such a source tree as ready or edit a user's existing checkout.
+for source in coins.cpp pending_transaction.cpp wallet.cpp; do
+    file="$MONERO/src/wallet/api/$source"
+    if grep -F -e 'LOG_PRINT_L2("Refreshing coins")' -e 'LOG_PRINT_L3("m_pending_tx size: "' \
+        -e 'LOG_ERROR("preferred input: "' -e 'LOG_ERROR("COIN: "' -e 'LOG_ERROR("hash: " << td.m_key_image' \
+        "$file" >/dev/null; then
+        echo "Stale diagnostic patch in $source. Use a fresh pinned Monero checkout." >&2
+        exit 1
+    else
+        status=$?
+        if [ "$status" -ne 1 ]; then exit "$status"; fi
+    fi
+done
+
 # The patch series adds external/{bc-ur,polyseed,utf8proc}.  Initialise them
 # (and Monero's existing nested submodules) at the exact pinned commits.
 git -C "$MONERO" submodule update --init --recursive --depth 1

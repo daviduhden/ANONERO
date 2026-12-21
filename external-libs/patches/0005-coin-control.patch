@@ -41,10 +41,10 @@ index af7948d8..bb740e2a 100644
    ${wallet_api_private_headers})
 diff --git a/src/wallet/api/coins.cpp b/src/wallet/api/coins.cpp
 new file mode 100644
-index 00000000..ef12141c
+index 00000000..0846858d
 --- /dev/null
 +++ b/src/wallet/api/coins.cpp
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,183 @@
 +#include "coins.h"
 +#include "coins_info.h"
 +#include "wallet.h"
@@ -96,8 +96,6 @@ index 00000000..ef12141c
 +
 +void CoinsImpl::refresh()
 +{
-+    LOG_PRINT_L2("Refreshing coins");
-+
 +    boost::unique_lock<boost::shared_mutex> lock(m_rowsMutex);
 +    boost::shared_lock<boost::shared_mutex> transfers_lock(m_wallet->m_wallet->m_transfers_mutex);
 +
@@ -142,7 +140,7 @@ index 00000000..ef12141c
 +    crypto::public_key pk;
 +    if (!epee::string_tools::hex_to_pod(public_key, pk))
 +    {
-+        LOG_ERROR("Invalid public key: " << public_key);
++        LOG_ERROR("Invalid output public key");
 +        return;
 +    }
 +
@@ -151,9 +149,9 @@ index 00000000..ef12141c
 +        m_wallet->m_wallet->freeze(pk);
 +        refresh();
 +    }
-+    catch (const std::exception& e)
++    catch (const std::exception&)
 +    {
-+        LOG_ERROR("setFrozen: " << e.what());
++        LOG_ERROR("Output update failed");
 +    }
 +}
 +
@@ -161,13 +159,12 @@ index 00000000..ef12141c
 +{
 +    try
 +    {
-+        LOG_ERROR("Freezing coin: " << index);
 +        m_wallet->m_wallet->freeze(index);
 +        refresh();
 +    }
-+    catch (const std::exception& e)
++    catch (const std::exception&)
 +    {
-+        LOG_ERROR("setLabel: " << e.what());
++        LOG_ERROR("Output update failed");
 +    }
 +}
 +
@@ -176,7 +173,7 @@ index 00000000..ef12141c
 +    crypto::public_key pk;
 +    if (!epee::string_tools::hex_to_pod(public_key, pk))
 +    {
-+        LOG_ERROR("Invalid public key: " << public_key);
++        LOG_ERROR("Invalid output public key");
 +        return;
 +    }
 +
@@ -185,9 +182,9 @@ index 00000000..ef12141c
 +        m_wallet->m_wallet->thaw(pk);
 +        refresh();
 +    }
-+    catch (const std::exception& e)
++    catch (const std::exception&)
 +    {
-+        LOG_ERROR("thaw: " << e.what());
++        LOG_ERROR("Output update failed");
 +    }
 +}
 +
@@ -198,9 +195,9 @@ index 00000000..ef12141c
 +        m_wallet->m_wallet->thaw(index);
 +        refresh();
 +    }
-+    catch (const std::exception& e)
++    catch (const std::exception&)
 +    {
-+        LOG_ERROR("thaw: " << e.what());
++        LOG_ERROR("Output update failed");
 +    }
 +}
 +
@@ -213,7 +210,7 @@ index 00000000..ef12141c
 +    crypto::public_key pk;
 +    if (!epee::string_tools::hex_to_pod(public_key, pk))
 +    {
-+        LOG_ERROR("Invalid public key: " << public_key);
++        LOG_ERROR("Invalid output public key");
 +        return;
 +    }
 +
@@ -224,9 +221,9 @@ index 00000000..ef12141c
 +        m_wallet->m_wallet->set_tx_note(td.m_txid, description);
 +        refresh();
 +    }
-+    catch (const std::exception& e)
++    catch (const std::exception&)
 +    {
-+        LOG_ERROR("setDescription: " << e.what());
++        LOG_ERROR("Output update failed");
 +    }
 +}
 +
@@ -483,7 +480,7 @@ index 00000000..c43e45ab
 +
 +#endif //FEATHER_COINS_INFO_H
 diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
-index cddc2b20..1414777b 100644
+index 6c26a9aa..6db6a60d 100644
 --- a/src/wallet/api/wallet.cpp
 +++ b/src/wallet/api/wallet.cpp
 @@ -35,6 +35,7 @@
@@ -511,7 +508,7 @@ index cddc2b20..1414777b 100644
  
  {
      clearStatus();
-@@ -2093,57 +2095,116 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2093,57 +2095,107 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
                  break;
              }
          }
@@ -572,7 +569,6 @@ index cddc2b20..1414777b 100644
 +            // }
 +            std::vector<crypto::key_image> preferred_input_list;
 +            if (!preferred_inputs.empty()) {
-+            LOG_ERROR("not empty");
 +
 +            for (const auto &public_key : preferred_inputs) {
 +                crypto::key_image keyImage;
@@ -612,17 +608,12 @@ index cddc2b20..1414777b 100644
 -                if (subaddr_indices.empty()) {
 -                    for (uint32_t index = 0; index < m_wallet->get_num_subaddresses(subaddr_account); ++index)
 -                        subaddr_indices.insert(index);
-+                LOG_ERROR("not empty");
 +
 +                boost::shared_lock<boost::shared_mutex> transfers_lock(m_wallet->m_transfers_mutex);
 +                for (size_t i = 0; i < m_wallet->get_num_transfer_details(); ++i) {
 +                    const tools::wallet2::transfer_details &td = m_wallet->get_transfer_details(i);
-+                    LOG_ERROR("COIN: " << i << ": " << td.amount() << "; "<<td.m_spent << ";" << td.m_frozen << ";" << m_wallet->frozen(td));
 +                    if (td.m_spent) continue;
-+                    LOG_ERROR("is frozen");
 +                    if (!td.m_frozen) {
-+                        LOG_ERROR("isn't:");
-+                        LOG_ERROR("hash: " << td.m_key_image << "; " << td.amount());
 +                        preferred_input_list.push_back(td.m_key_image);
 +                    }
                  }
@@ -636,9 +627,6 @@ index cddc2b20..1414777b 100644
 -            break;
 -        }
 -        try {
-+            for (const auto &de : preferred_input_list) {
-+                LOG_ERROR("preferred input: " << de);
-+            }
 +            if (error) {
 +                break;
 +            }
@@ -662,7 +650,7 @@ index cddc2b20..1414777b 100644
              }
              pendingTxPostProcess(transaction);
  
-@@ -2167,6 +2228,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2167,6 +2219,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
              writer << boost::format(tr("not enough money to transfer, available only %s, sent amount %s")) %
                        print_money(e.available()) %
                        print_money(e.tx_amount());
@@ -679,7 +667,7 @@ index cddc2b20..1414777b 100644
              setStatusError(writer.str());
          } catch (const tools::error::not_enough_money& e) {
              std::ostringstream writer;
-@@ -2174,6 +2245,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2174,6 +2236,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
              writer << boost::format(tr("not enough money to transfer, overall balance only %s, sent amount %s")) %
                        print_money(e.available()) %
                        print_money(e.tx_amount());
@@ -696,7 +684,7 @@ index cddc2b20..1414777b 100644
              setStatusError(writer.str());
          } catch (const tools::error::tx_not_possible& e) {
              std::ostringstream writer;
-@@ -2183,6 +2264,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2183,6 +2255,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
                        print_money(e.tx_amount() + e.fee())  %
                        print_money(e.tx_amount()) %
                        print_money(e.fee());
@@ -713,7 +701,7 @@ index cddc2b20..1414777b 100644
              setStatusError(writer.str());
          } catch (const tools::error::not_enough_outs_to_mix& e) {
              std::ostringstream writer;
-@@ -2224,10 +2315,10 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2224,10 +2306,10 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
  }
  
  PendingTransaction *WalletImpl::createTransaction(const string &dst_addr, const string &payment_id, optional<uint64_t> amount, uint32_t mixin_count,
@@ -726,7 +714,7 @@ index cddc2b20..1414777b 100644
  }
  
  PendingTransaction *WalletImpl::createSweepUnmixableTransaction()
-@@ -2352,6 +2443,11 @@ AddressBook *WalletImpl::addressBook()
+@@ -2352,6 +2434,11 @@ AddressBook *WalletImpl::addressBook()
      return m_addressBook.get();
  }
  

@@ -25,6 +25,22 @@ SOURCE = ROOT / "app/src/main/cpp/anonero.cpp"
 text = SOURCE.read_text(encoding="utf-8")
 failures = []
 
+# Inspect the project patch additions even when the submodule is uninitialized.
+patches = ROOT / "external-libs/patches"
+for filename in ("0002-UR-functions.patch", "0005-coin-control.patch"):
+    allowed = (
+        {'LOG_ERROR("Invalid output public key");', 'LOG_ERROR("Output update failed");'}
+        if filename.startswith("0005-")
+        else set()
+    )
+    for number, line in enumerate((patches / filename).read_text().splitlines(), 1):
+        if (
+            line.startswith("+")
+            and re.search(r"\b(?:LOG_\w+|MERROR|MWARNING)\b", line)
+            and line[1:].strip() not in allowed
+        ):
+            failures.append(f"{filename}:{number}: unreviewed wallet diagnostic")
+
 # Adapter diagnostics must be fixed literals. Upstream exception text can contain
 # addresses, amounts, paths or key fragments; it is not a redaction boundary.
 # Ignore comments and macro definitions when inspecting call sites. Scan across

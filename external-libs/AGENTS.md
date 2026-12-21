@@ -155,3 +155,22 @@ When B2 reports no matching Histogram install alternative, inspect the
 local visibility requirement against the parent Jamroot. Keep the parent
 hidden visibility and warning flags intact. Reassess the Android-only
 workaround on every Boost update and check both ABI outputs and JNI links.
+
+### Wallet API diagnostic review
+
+A local log reader could link key images, output keys, amounts, freeze state
+and UR import progress across sessions. Review additions in 0002 and 0005
+even when the application initializes wallet2 logging silently. Omit activity
+traces and keep unavoidable failure diagnostics fixed. Preserve return values,
+transaction review and status handling. Upstream diagnostics and internal
+wallet errors still require independent review. This changes neither the
+wallet format nor the JNI interface.
+
+Validate from a fresh pinned checkout. The existing API and TLS markers
+cannot detect earlier revisions of a patch already applied to a local tree.
+The helper rejects known obsolete log statements. This limited check does
+not verify the entire checkout. Keep the patch diagnostic guard in CI.
+Require both ABI builds and redacted diagnostic checks for UR import/export,
+coin selection, freeze and thaw on disposable wallets. If a regression
+appears, hold the release and isolate the changed operation before reverting
+the affected patch revision. Keep native logging disabled.

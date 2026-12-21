@@ -124,3 +124,12 @@ recognize `struct CoinsInfo` and `viewOnlyBalance`. Check the TLS marker in
 `src/wallet/api/wallet.cpp` even when earlier patches are present. Require
 the native compile and Android link checks before accepting a new base.
 Review each patch's license and attribution before redistribution.
+
+### Diagnostic policy for patched sources
+
+ANONERO omits activity diagnostics from the UR and coin-control changes in
+0002 and 0005. Only fixed output-update failures are logged in the latter.
+Start from a fresh pinned source tree when updating a previously patched
+build. The helper rejects known old diagnostic markers without cleaning
+the checkout. Validate both ARM builds and check that native logs stay
+silent during import, export, freeze and spending.
