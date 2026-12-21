@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 2.2.0
 
 - Sign messages with the displayed ANON account and check the returned signature
   before showing it. Clear the form on account changes or lock.

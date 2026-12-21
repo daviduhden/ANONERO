@@ -203,7 +203,7 @@ both workflows. The `--check` option detects drift without writing files.
 ## Reading CI results
 
 Keep development and releases on `main`. Use protected annotated `v<SemVer>` tags
-for releases, including `v2.1.0` for Android version 2.1.0. Repository
+for releases, including `v2.2.0` for Android version 2.2.0. Repository
 workflows require manual dispatch and an owner authorization check. The [Tests workflow](../.github/workflows/test.yml) runs JVM tests
 and Android Lint for both flavors. Separate jobs check the JNI contract,
 localization, and the Kotlin/C++ source layout. The native job builds the
