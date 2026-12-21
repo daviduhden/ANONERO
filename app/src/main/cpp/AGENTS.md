@@ -196,3 +196,20 @@ wallets. Preserve the handle for Kotlin ownership, validate status and flavor
 in the managed initialization path, and fail closed on setup rejection.
 Auxiliary copies do not start sync. Verify NERO import, wrong credentials and
 setup rejection followed by failed native close before releasing.
+
+### Coin selection at the JNI boundary
+
+The Kotlin wrapper validates selected outputs against a wallet snapshot. A
+malformed caller or failed list read must never broaden that selection. Patch
+0005 treats an empty set as automatic input selection, which can link unrelated
+outputs in a payment or sweep. Only an explicit empty list requests that mode.
+Reject a missing list, invalid key images and duplicate identities before
+wallet2. Bound native string conversion before allocating and never record
+the images. Java has already allocated the original list and strings.
+
+Preserve the JNI signatures and wallet2's selection and fee rules. CheckJNI
+on both ABIs must cover automatic selection, duplicate and malformed entries,
+failed reads and valid explicit inputs for single, multiple and sweep payments.
+This does not prevent stale snapshots or concurrent close. If valid selection
+regresses, hold the release and revert the converter and matching source guard
+together. No persisted data needs migration.

@@ -185,3 +185,12 @@ by ABI. Confirm which CBOR length the specialization can select before
 attributing a runtime shift. For easylogging++, inspect default arguments
 as well as explicit calls. Verify the container's two header hash pairs,
 both archive builds and the native manifest before closing either diagnostic.
+
+Review erased collection semantics separately from JNI descriptors. For coin
+control, all three construction exports require a non-null key-image list.
+Read each entry into a fixed buffer only after checking its 64 UTF-16 units,
+accept ASCII hex only and compare duplicate identities independently of case.
+Only a successfully read empty list opts into wallet2 automatic selection.
+Check the source guard and its mutation cases, then require device evidence
+for actual selected inputs. Matching list sizes cannot detect replacement
+of an element while reading.

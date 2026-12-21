@@ -499,16 +499,11 @@ std::vector<std::string> java2cpp_string_array(JNIEnv *env, jobjectArray array) 
     return result;
 }
 
-// A null list is a valid empty selection. Any element read or conversion failure
-// returns false so the caller can reject the operation before passing a partial
-// or empty selection to wallet2.
+// Patch 0005 interprets an empty set as automatic input selection. Only a
+// successfully read empty ArrayList may request that behavior.
 bool java2cpp_set(JNIEnv *env, jobject arrayList, std::set<std::string> &result) {
-    result.clear();
-    if (env->ExceptionCheck())
-        return false;
-    if (arrayList == nullptr)
-        return true;
-    if (class_ArrayList == nullptr || !env->IsInstanceOf(arrayList, class_ArrayList))
+    if (env->ExceptionCheck() || arrayList == nullptr || class_ArrayList == nullptr ||
+        !env->IsInstanceOf(arrayList, class_ArrayList))
         return false;
 
     jmethodID size = env->GetMethodID(class_ArrayList, "size", "()I");
@@ -524,16 +519,37 @@ bool java2cpp_set(JNIEnv *env, jobject arrayList, std::set<std::string> &result)
     ScopedLocalRef stringClass(env, env->FindClass("java/lang/String"));
     if (env->ExceptionCheck() || stringClass.get() == nullptr)
         return false;
+    std::set<std::string> selected;
+    constexpr jsize hexLength = 64;
     for (jint i = 0; i < len; i++) {
         ScopedLocalRef element(env, env->CallObjectMethod(arrayList, get, i));
         if (env->ExceptionCheck() || element.get() == nullptr ||
             !env->IsInstanceOf(element.get(), static_cast<jclass>(stringClass.get())))
             return false;
-        ScopedUtfChars chars(env, static_cast<jstring>(element.get()));
-        if (chars.get() == nullptr)
+        const auto image = static_cast<jstring>(element.get());
+        if (env->GetStringLength(image) != hexLength || env->ExceptionCheck())
             return false;
-        result.emplace(chars.get());
+        jchar text[hexLength];
+        env->GetStringRegion(image, 0, hexLength, text);
+        if (env->ExceptionCheck())
+            return false;
+        // Compare identities, including duplicate hex strings with different case.
+        char canonical[hexLength];
+        for (jsize j = 0; j < hexLength; ++j) {
+            const jchar c = text[j];
+            if (c >= 'A' && c <= 'F')
+                canonical[j] = static_cast<char>(c - 'A' + 'a');
+            else if ((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'))
+                canonical[j] = static_cast<char>(c);
+            else
+                return false;
+        }
+        if (!selected.emplace(canonical, hexLength).second)
+            return false;
     }
+    if (env->CallIntMethod(arrayList, size) != len || env->ExceptionCheck())
+        return false;
+    result.swap(selected);
     return true;
 }
 

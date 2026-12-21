@@ -394,12 +394,46 @@ def wallet_callback_errors() -> list[str]:
     return errors
 
 
+def coin_selection_errors() -> list[str]:
+    """The JVM descriptor erases list nullability and key-image element types."""
+    errors = []
+    native = strip_non_code(CPP.read_text(encoding="utf-8"))
+    kotlin = strip_non_code(
+        (KOTLIN_ROOT / "io/anonero/model/Wallet.kt").read_text(encoding="utf-8")
+    )
+    for name in ("createTransactionJ", "createTransactionMultDestJ", "createSweepTransaction"):
+        declaration = re.search(rf"\bexternal\s+fun\s+{name}\s*\(([^()]*)\)", kotlin)
+        if not declaration or not re.search(
+            r"\bkeyImages\s*:\s*ArrayList<String>\s*,?\s*$", declaration[1]
+        ):
+            errors.append(f"{name}: require a non-null key-image list")
+        body = native.partition(f"Java_io_anonero_model_Wallet_{name}(")[2].partition("\n}")[0]
+        before_wallet, _, call = body.partition("wallet->createTransaction")
+        if "_key_images" not in call.partition(";")[0]:
+            errors.append(f"{name}: pass the converted selection to wallet2")
+        if not re.search(
+            r"if\s*\(!java2cpp_set\(env, key_images, _key_images\)\)\s*\{[^{}]*return 0;",
+            before_wallet,
+        ):
+            errors.append(f"{name}: reject failed key-image conversion before construction")
+
+    converter = native.partition("bool java2cpp_set(")[2].partition("\n}")[0]
+    if not re.search(r"arrayList == nullptr[^;]*\)\s*return false;", converter):
+        errors.append("java2cpp_set: a missing list must never request automatic selection")
+    if not re.search(
+        r"if \(!selected.emplace\(canonical, hexLength\)\.second\)\s*return false;", converter
+    ):
+        errors.append("java2cpp_set: reject duplicate key images")
+    return errors
+
+
 def main() -> int:
     exports, errors = native_exports()
     external, declaration_errors = kotlin_external_symbols(exports)
     errors.extend(declaration_errors)
     errors.extend(model_constructor_errors())
     errors.extend(wallet_callback_errors())
+    errors.extend(coin_selection_errors())
     missing = sorted(set(external) - exports.keys())
     orphans = sorted(exports.keys() - set(external))
     unexpected = [orphan for orphan in orphans if orphan not in KNOWN_ORPHANS]
@@ -423,9 +457,7 @@ def main() -> int:
             print(f"  - {symbol} ({marker})")
     if errors or missing or unexpected:
         return 1
-    print(
-        "JNI symbol and source type parity, four model constructors, and four wallet callbacks: OK"
-    )
+    print("JNI source types, symbols, coin selection, four constructors and four callbacks: OK")
     print("Generated signatures, bytecode and linkage still require a real build/link check")
     return 0
 

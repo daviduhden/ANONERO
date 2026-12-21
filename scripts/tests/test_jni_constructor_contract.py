@@ -94,6 +94,31 @@ class ConstructorContractTest(unittest.TestCase):
             )
         self.assertTrue(any("duplicate JNI" in error for error in JNI.native_exports()[1]))
 
+    def test_coin_selection_contract(self):
+        self.assertEqual(JNI.coin_selection_errors(), [])
+
+    def test_nullable_key_images_require_review(self):
+        self.mutate(
+            self.models / "Wallet.kt",
+            "keyImages: ArrayList<String>,\n    ): Long",
+            "keyImages: ArrayList<String>?,\n    ): Long",
+        )
+        self.assertTrue(any("non-null" in error for error in JNI.coin_selection_errors()))
+
+    def test_missing_selection_cannot_be_automatic(self):
+        self.mutate(self.cpp, "arrayList == nullptr || class_ArrayList", "class_ArrayList")
+        self.assertTrue(any("missing list" in error for error in JNI.coin_selection_errors()))
+
+    def test_duplicate_key_images_cannot_be_silently_removed(self):
+        self.mutate(self.cpp, "!selected.emplace(canonical, hexLength).second", "false")
+        self.assertTrue(any("duplicate key" in error for error in JNI.coin_selection_errors()))
+
+    def test_wallet2_must_receive_the_validated_selection(self):
+        self.mutate(self.cpp, "_key_images);", "{});")
+        self.assertTrue(
+            any("pass the converted selection" in error for error in JNI.coin_selection_errors())
+        )
+
     def test_current_contracts_match(self):
         self.assertEqual(JNI.model_constructor_errors(), [])
 
