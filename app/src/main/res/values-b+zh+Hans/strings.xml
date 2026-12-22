@@ -29,13 +29,14 @@
     <string name="create_wallet">创建钱包</string>
     <string name="restore_wallet">恢复钱包</string>
     <string name="proxy">代理</string>
-    <string name="initializing_tor">正在初始化 TOR …</string>
     <string name="copied_to_clipboard">已复制到剪贴板</string>
     <string name="clipboard_copy_failed">无法复制到剪贴板。</string>
     <string name="transactions">交易</string>
     <string name="receive">接收</string>
     <string name="send">发送</string>
     <string name="settings">设置</string>
+    <string name="subaddresses">子地址</string>
+    <string name="subaddress_details">子地址详情</string>
     <string name="set_subaddress_label">设置子地址标签</string>
     <string name="node_connection">节点连接</string>
     <string name="node">节点</string>
@@ -47,6 +48,7 @@
     <string name="tor_logs">Tor 日志</string>
     <string name="node_disconnected">节点已断开\n请连接节点以查看代币</string>
     <string name="no_coins_available">暂无可用代币\n收到交易后，代币将显示在此处</string>
+    <string name="no_transactions">暂无交易\n发送或接收后，交易将显示在此处</string>
     <string name="confirm">确认</string>
     <string name="spend">花费</string>
     <string name="coins">代币</string>
@@ -58,7 +60,7 @@
     <string name="enter_current_pin">输入当前 PIN</string>
     <string name="unlock_wallet">解锁钱包</string>
     <string name="pin_try_again_in">请在 %1$d:%2$02d 后重试</string>
-    <string name="wallet_not_connected_to_node_please_check_network">钱包未连接到节点。请检查网络</string>
+    <string name="wallet_not_connected_to_node_please_check_network">钱包未连接到节点。请检查网络连接。</string>
     <string name="address">地址</string>
     <string name="constructing_transaction">正在构建交易…</string>
     <string name="invalid_address">地址无效</string>
@@ -110,12 +112,12 @@
     <string name="encrypted_backup">加密备份</string>
     <string name="generating_backup">正在生成备份</string>
     <string name="backup_generated_successfully">备份已成功生成！</string>
-    <string name="save_backup_instruction">请将其保存到安全位置，例如外部驱动器或加密存储，以确保安全</string>
+    <string name="save_backup_instruction">请将其保存到安全位置，例如外部驱动器或加密存储。</string>
     <string name="export_to_file">导出到文件</string>
     <string name="back">返回</string>
     <string name="connect">连接</string>
     <string name="securely_wipe_title">安全擦除</string>
-    <string name="securely_wipe_warning">此操作将使用安全删除方法永久擦除当前钱包的数据和加密密钥。其他钱包配置文件及其密钥不会受到影响。此过程无法撤销。</string>
+    <string name="securely_wipe_warning">此操作将使用安全删除方法永久擦除当前钱包的数据和加密密钥。其他钱包配置及其密钥不会受到影响。此过程无法撤销。</string>
     <string name="securely_wipe_passphrase_prompt">输入钱包口令以继续</string>
     <string name="wipe">擦除</string>
     <string name="nero_keys">[ИΞR0] 密钥</string>
@@ -163,7 +165,7 @@
     <string name="auto_lock_stealth">隐身模式下自动锁定</string>
     <string name="auto_lock_stealth_supporting">应用停止后立即进入后台同步</string>
     <string name="lws_settings_title">轻钱包服务器 (LWS)</string>
-    <string name="lws_settings_supporting">通过所选传输可选地卸载查看密钥扫描。</string>
+    <string name="lws_settings_supporting">通过所选传输可选地将查看密钥扫描交由 LWS 处理。</string>
     <string name="accounts_settings_title">账户</string>
     <string name="accounts_settings_supporting">创建、选择和标记钱包账户</string>
     <string name="sign_verify_settings_title">签名 / 验证消息</string>
@@ -199,7 +201,6 @@
 
     <string name="pay_to_many">批量付款</string>
     <string name="pay_to_many_description">一笔交易包含多个输出。每一行都需要有效的 Monero 地址和准确金额。</string>
-    <string name="pay_to_many_view_only">此只读版本不可用：多目标离线流程尚未实现。</string>
     <string name="pay_to_many_recipient">收款人 %1$d</string>
     <string name="add_recipient">添加收款人</string>
     <string name="remove_recipient">移除收款人</string>
@@ -260,19 +261,18 @@
 
     <string name="wallet_locked_offline">钱包已锁定：离线</string>
     <string name="offline">离线</string>
-    <string name="wallet_locked_synced">钱包已锁定：已同步：%1$d</string>
+    <string name="wallet_locked_synced">钱包已锁定：已同步</string>
     <string name="loading_wallet">正在加载钱包…</string>
     <string name="disconnected">已断开</string>
     <string name="daemon_disconnected">守护进程已断开</string>
     <string name="wrong_version">版本错误</string>
-    <string name="synced_height">已同步：%1$d</string>
+    <string name="synced_height">已同步</string>
     <string name="syncing">正在同步…</string>
     <string name="syncing_blocks_left">正在同步：剩余 %1$s 个区块</string>
     <string name="syncing_completed">区块同步完成</string>
     <string name="transaction_received">已收到交易</string>
     <string name="notification_channel_wallet">钱包服务</string>
     <string name="notification_channel_wallet_activity">钱包活动</string>
-    <string name="tor_daemon_suffix"> | Tor 守护进程：%1$s</string>
 
     <string name="allow">允许</string>
     <string name="open_app_settings">打开应用设置</string>
@@ -290,7 +290,7 @@
     <string name="what_will_be_signed">将要签名的内容</string>
     <string name="signed_tx">已签名交易</string>
     <string name="broadcast_failed_generic">无法广播交易</string>
-    <string name="signing_hint_omit_outputs">在 NERO 中打开菜单，点击“显示输出”，在此处扫描，然后再次发送。</string>
+    <string name="signing_hint_omit_outputs">在 NERO 中打开菜单，点击“显示输出”，在此处扫描，然后重新导入未签名交易并再次核对。</string>
     <string name="unsigned_tx">未签名交易</string>
 
     <string name="import_polyseed">导入 POLYSEED 助记词</string>
@@ -339,6 +339,7 @@
     <string name="wipe_failed">无法擦除钱包</string>
     <string name="multi">多目标</string>
     <string name="edit">编辑</string>
+    <string name="copy">复制</string>
     <string name="clear">清除</string>
 
     <string name="sweeping_balance_amount">正在清空余额：%1$s（扣除手续费）</string>
@@ -360,7 +361,7 @@
     <string name="network_orbot">Orbot</string>
     <string name="network_invizible_tor">InviZible Pro — Tor</string>
     <string name="network_system_vpn">系统 VPN</string>
-    <string name="network_i2pd">i2pd / 外部 I2P</string>
+    <string name="network_i2pd">i2pd / 外部 I2P（本地 SOCKS5）</string>
     <string name="network_invizible_i2p">InviZible Pro — I2P</string>
     <string name="network_custom_proxy">自定义代理</string>
     <string name="network_status">连接状态</string>
@@ -373,6 +374,7 @@
     <string name="network_transport">传输</string>
     <string name="network_proxy_host">代理主机（数字或 localhost）</string>
     <string name="network_proxy_port">代理端口</string>
+    <string name="network_proxy_external_hint">外部提供程序模式要求本机回环地址；自定义代理可使用远程数字地址。请输入未认证 SOCKS5 端口——不是 HTTP、SAM 或控制端口——并在应用更改前启动提供程序。</string>
     <string name="network_apply">应用</string>
     <string name="network_auto_select">自动选择兼容节点</string>
     <string name="network_prefer_trusted">优先使用受信任节点</string>
@@ -386,26 +388,32 @@
     <string name="network_error_apply">无法应用传输，未使用回退路径。</string>
     <string name="network_error_no_node">没有与所选传输匹配的已保存节点</string>
     <string name="network_error_vpn">系统 VPN 未激活</string>
-    <string name="network_clearnet">Clearnet</string>
+    <string name="network_error_external_proxy_unreachable">无法连接到外部代理。请确认它正在运行并接受未认证的 SOCKS5 连接。</string>
+    <string name="network_error_tor_timeout">内置 Tor 未能及时就绪。请重试或查看 Tor 日志。</string>
+    <string name="network_clearnet">明网</string>
     <string name="network_onion">.onion</string>
     <string name="network_i2p">.i2p</string>
     <string name="network_trusted">受信任</string>
     <string name="node_network_mismatch">节点网络与所选传输不匹配</string>
-    <string name="network_warning_vpn_clearnet">系统 VPN 模式使用 clearnet 节点。Android 无法证明此应用已包含在 VPN 中，这也不能保证防止所有 DNS 或 IPv6 泄漏。</string>
+    <string name="clearnet_node_requires_tls">明网节点需要 TLS，系统 VPN 模式下的直接回环地址除外</string>
+    <string name="network_warning_vpn_clearnet">系统 VPN 模式使用明网节点。Android 无法证明此应用已包含在 VPN 中，这也不能保证防止所有 DNS 或 IPv6 泄漏。</string>
     <string name="network_rpc_status">RPC：%1$s</string>
     <string name="network_rpc_connected">已连接</string>
     <string name="network_i2p_java">I2P Java（Android 官方应用）</string>
     <string name="network_i2p_java_instructions">安装 I2P for Android，打开 I2PTunnel，创建监听 127.0.0.1 的 SOCKS 客户端隧道，并在此输入该端口。%1$s 不会启动或配置 I2P 应用。</string>
     <string name="network_i2p_java_missing">未安装 I2P for Android 官方应用。</string>
     <string name="network_i2p_java_open">打开 I2P 官方下载</string>
+    <string name="network_i2p_external_browser_title">打开外部浏览器？</string>
+    <string name="network_i2p_external_browser_warning">这将在设备的默认浏览器中打开 geti2p.net，不在 %1$s 所选 Tor、I2P 或代理传输之内。网站和浏览器可以看到您的 IP 地址。是否继续？</string>
+    <string name="network_i2p_external_browser_open">在浏览器中打开</string>
     <string name="network_error_i2p_app">未安装 I2P for Android 官方应用</string>
 
     <string name="lws_tls">使用 HTTPS/TLS</string>
-    <string name="lws_tls_supporting">连接明网 LWS 必须使用 TLS，只有在系统 VPN 模式下连接回环地址时例外。连接 .onion 和 .i2p 时可选择是否使用 TLS。</string>
+    <string name="lws_tls_supporting">连接明网 LWS 必须使用 TLS，只有在系统 VPN 模式下连接回环地址时例外。通过远程自定义 SOCKS5 代理时也需要 TLS。对于本地 .onion 和 .i2p 路径，TLS 可选。</string>
     <string name="lws_transport_network">传输网络：%1$s</string>
     <string name="lws_transport_compatible">LWS 目标与所选传输兼容</string>
     <string name="lws_transport_incompatible">LWS 目标与所选传输不兼容</string>
-    <string name="lws_consent_title">将此视图密钥发送到此 LWS？</string>
+    <string name="lws_consent_title">将此查看密钥发送到此 LWS？</string>
     <string name="lws_network_mismatch">LWS 目标与所选传输网络不匹配</string>
     <string name="lws_clearnet_requires_tls">连接明网 LWS 必须使用 TLS，只有在系统 VPN 模式下连接回环地址时例外。</string>
     <string name="network_lws">LWS</string>
@@ -414,9 +422,66 @@
     <string name="network_lws_disabled">已禁用</string>
     <string name="network_lws_status">LWS：%1$s</string>
     <string name="network_lws_restart_required">LWS 仍在本次会话中运行。请重启钱包以应用新的传输。</string>
-    <string name="signed_broadcast_unavailable">NERO 必须确认签名文件与已核对的付款一致，才能广播此交易。</string>
+    <string name="signed_broadcast_unavailable">在应用能够确认签名文件与已核对的付款一致之前，无法广播已签名交易。</string>
     <string name="original_seed_passphrase">原始助记词口令</string>
     <string name="archive_password">备份密码</string>
     <string name="restore_archive_password">备份密码（旧版备份请使用助记词口令）</string>
     <string name="backup_password_policy">请选择至少 12 个字符且与助记词口令不同的密码。请妥善保管两者。恢复时需要两者以及支持第 4 版的应用。</string>
+
+    <string name="lws_transport_invalid">所选传输配置无效。启用 LWS 前请先修正传输设置。</string>
+    <string name="lws_remote_proxy_requires_tls">使用远程自定义 SOCKS5 代理时必须启用 TLS。</string>
+    <string name="lws_tls_enabled">已启用</string>
+    <string name="lws_tls_disabled">已禁用</string>
+    <string name="lws_consent_summary">服务器：%1$s\n传输：%2$s（%3$s）\nTLS：%4$s\n保存后将在重启钱包后生效。</string>
+    <string name="lws_error_session_changed">钱包会话已更改。请重新加载 LWS 设置并重试。</string>
+    <string name="lws_error_consent_changed">已保存的 LWS 配置已更改。请检查服务器并重新确认。</string>
+    <string name="lws_error_transport_changed">保存时传输已更改。请检查当前传输。</string>
+    <string name="lws_error_profile_busy">钱包配置正忙。请重试。</string>
+    <string name="lws_error_persist_failed">无法保存 LWS 配置。</string>
+    <string name="network_lws_enable_restart_required">设置中已启用 LWS，但尚未激活。请重启钱包以使用它。</string>
+    <string name="network_lws_disable_restart_required">LWS 仍在本次会话中运行。请重启钱包以禁用它。</string>
+    <string name="network_lws_pending_enable">已保存：已启用。需要重启。</string>
+    <string name="network_lws_pending_disable">已保存：已禁用。需要重启。</string>
+    <string name="remote_proxy_requires_tls">通过远程自定义 SOCKS5 代理连接节点时必须启用 TLS。</string>
+    <string name="lws_error_invalid_config">已保存的 LWS 配置无效。请修正主机和端口。</string>
+    <string name="amounts_hidden_review">金额已被隐身模式隐藏。</string>
+    <string name="verify_signature_explanation">有效签名只能证明持有该地址的密钥，不能证明签名者身份或支出权限。分享签名可能将地址与活动关联起来。</string>
+    <string name="locked_output">已锁定</string>
+    <string name="coin_control_lws_unavailable">轻钱包模式下无法使用代币控制和冻结/解冻。</string>
+    <string name="payment_id">付款 ID</string>
+    <string name="backup_unavailable_view_only">NERO 无法导出加密备份。</string>
+    <string name="node_required_view_only">NERO 需要先配置节点才能创建未签名交易。</string>
+    <string name="signed_export_only_hint">请导出已签名交易以在外部广播。应用内已禁用签名文件中继。</string>
+    <string name="qr_export_too_large">此数据对于动态二维码来说过大。请改为保存为文件。</string>
+    <string name="key_images_require_trusted_daemon">密钥映像只能通过已连接的完整节点（非 LWS）导入。</string>
+    <string name="payment_id_unsupported_pay_to_many">多收款人付款不支持付款 ID。</string>
+    <string name="confirm_archive_password">确认备份密码</string>
+    <string name="incorrect_pin">PIN 错误</string>
+    <string name="pins_do_not_match">PIN 不一致</string>
+    <string name="a11y_backspace">退格</string>
+    <string name="pin_length_hint">请输入 %1$d 到 12 位数字</string>
+    <string name="transaction_details">交易详情</string>
+    <string name="lws_host_example">lws.example.onion</string>
+    <string name="seed_legacy_unavailable">旧版助记词不可用</string>
+    <string name="incorrect_passphrase">助记词口令错误</string>
+    <string name="node_status_connected">已连接到节点</string>
+    <string name="node_status_disconnected">未连接到节点</string>
+    <string name="node_status_checking">正在检查节点状态</string>
+    <string name="node_status_wrong_version">节点版本不兼容</string>
+    <string name="node_status_inactive">未激活节点</string>
+    <string name="sweep_all">全部转出</string>
+    <string name="camera_unavailable">相机预览不可用</string>
+    <string name="wallet_create_failed_title">无法创建钱包</string>
+    <string name="wallet_restore_failed_title">无法恢复钱包</string>
+    <string name="subaddress_default_label">子地址 #%1$d</string>
+    <string name="account_default_label">账户 %1$d</string>
+    <string name="lws_consent_body">%1$s\n\n%2$s</string>
+    <string name="signing_failed_with_hint">%1$s\n%2$s</string>
+    <string name="network_mode_status">%1$s · %2$s</string>
+    <string name="network_node_summary">%1$s · %2$s</string>
+    <string name="a11y_qr_code">二维码</string>
+    <string name="a11y_qr_scanner">相机二维码扫描</string>
+    <plurals name="pin_digits_entered">
+        <item quantity="other">已输入 %1$d 位数字</item>
+    </plurals>
 </resources>

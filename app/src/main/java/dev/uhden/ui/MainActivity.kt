@@ -1,0 +1,446 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package dev.uhden.ui
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.navigation.NavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.rememberNavController
+import dev.uhden.AnonApplication
+import dev.uhden.R
+import dev.uhden.model.WalletManager
+import dev.uhden.services.AnonNeroService
+import dev.uhden.services.AnonWalletHandler
+import dev.uhden.services.NOTIFICATION_ID
+import dev.uhden.services.TorService
+import dev.uhden.services.WalletState
+import dev.uhden.services.startAnonService
+import dev.uhden.ui.home.LockScreen
+import dev.uhden.ui.home.LockScreenMode
+import dev.uhden.ui.home.LockScreenShortCut
+import dev.uhden.ui.home.graph.homeGraph
+import dev.uhden.ui.home.graph.routes.Home
+import dev.uhden.ui.onboard.OnboardViewModel
+import dev.uhden.ui.onboard.graph.LandingScreenRoute
+import dev.uhden.ui.onboard.graph.onboardingGraph
+import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.theme.ThemeMode
+import dev.uhden.ui.theme.ThemeStore
+import dev.uhden.util.LocaleController
+import dev.uhden.util.SecureClipboard
+import dev.uhden.util.StealthMode
+import dev.uhden.util.WALLET_PREFERENCES
+import dev.uhden.util.WalletProfileStore
+import dev.uhden.util.WalletSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.koin.android.ext.android.inject
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.qualifier.named
+import timber.log.Timber
+
+private const val TAG = "MainActivity"
+
+/**
+ * Single Android activity and Compose host.
+ *
+ * Responsibilities that must remain here rather than in a composable:
+ * - applying the per-app locale before the view tree is created;
+ * - installing the splash screen before `super.onCreate`;
+ * - setting `FLAG_SECURE` for every window content;
+ * - deciding whether the lock overlay is shown from [WalletState.backgroundSyncFlow];
+ * - entering background sync when the user leaves the app or the screen turns off;
+ * - closing the wallet, stopping Tor and the foreground service, and killing the process
+ *   on a real finish.
+ *
+ * The activity does not own the wallet. It delegates open/close/sync to the services and
+ * survives configuration changes without closing the wallet.
+ */
+class MainActivity : ComponentActivity() {
+    private val walletState: WalletState by inject()
+    private val walletHandler: AnonWalletHandler by inject()
+    private val torService: TorService by inject()
+    val anonPrefs: SharedPreferences by inject(named(WALLET_PREFERENCES))
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleController.wrap(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splashscreen = installSplashScreen()
+        var isAppReady by mutableStateOf(false)
+        super.onCreate(savedInstanceState)
+        // The per-app locale can change without a process restart; re-create the
+        // channels so their user-visible names follow the selected language.
+        (application as? AnonApplication)?.initNotificationChannels()
+        ThemeStore.load(anonPrefs)
+        StealthMode.load(anonPrefs)
+        if (StealthMode.isEnabled(anonPrefs)) walletState.setHideAmounts(true)
+        // Treat the entire activity window as sensitive. Android uses FLAG_SECURE to
+        // suppress ordinary screenshots and task snapshots, including during navigation.
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+        )
+
+        val scrimColor = Color.Black.copy(alpha = 0.1f).toArgb()
+
+        fun applySystemBars(lightBars: Boolean) {
+            enableEdgeToEdge(
+                statusBarStyle =
+                    if (lightBars) {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, scrimColor)
+                    } else {
+                        SystemBarStyle.dark(scrimColor)
+                    },
+                navigationBarStyle =
+                    if (lightBars) {
+                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, scrimColor)
+                    } else {
+                        SystemBarStyle.dark(scrimColor)
+                    },
+            )
+        }
+        val systemDark =
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        val initialLightBars =
+            when (ThemeStore.mode.value) {
+                ThemeMode.LIGHT -> true
+                ThemeMode.SYSTEM -> !systemDark
+                ThemeMode.DARK -> false
+            }
+        splashscreen.setKeepOnScreenCondition { isAppReady }
+        applySystemBars(initialLightBars)
+        setContent {
+            val context = LocalContext.current
+            var walletExist by remember { mutableStateOf(false) }
+            val onboardViewModel = koinViewModel<OnboardViewModel>()
+
+            LaunchedEffect(key1 = true) {
+                walletExist =
+                    withContext(Dispatchers.IO) {
+                        WalletProfileStore.anyWalletExists(context, anonPrefs)
+                    }
+                isAppReady = true
+            }
+            TorSplash {
+                val themeMode by ThemeStore.mode.collectAsState()
+                val systemDarkMode = isSystemInDarkTheme()
+                val lightBars =
+                    when (themeMode) {
+                        ThemeMode.LIGHT -> true
+                        ThemeMode.SYSTEM -> !systemDarkMode
+                        ThemeMode.DARK -> false
+                    }
+                LaunchedEffect(lightBars) { applySystemBars(lightBars) }
+                val startAtHome = remember { walletState.walletStatusValue?.isOk == true }
+                AnonNeroTheme(mode = themeMode) {
+                    val navController = rememberNavController()
+                    DisposableEffect(navController) {
+                        val listener =
+                            NavController.OnDestinationChangedListener { _, destination, _ ->
+                                Timber.tag(TAG).d("destination changed to ${destination.route}")
+                            }
+                        navController.addOnDestinationChangedListener(listener)
+                        onDispose {
+                            navController.removeOnDestinationChangedListener(listener)
+                        }
+                    }
+                    val showLockScreen by
+                        walletState.backgroundSyncFlow.collectAsState(initial = walletState.backgroundSync)
+                    Box(
+                        modifier =
+                            androidx.compose.ui.Modifier
+                                .fillMaxSize(),
+                    ) {
+                        Box(
+                            modifier =
+                                androidx.compose.ui.Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (showLockScreen) {
+                                            androidx.compose.ui.Modifier
+                                                .clearAndSetSemantics { }
+                                        } else {
+                                            androidx.compose.ui.Modifier
+                                        },
+                                    ),
+                        ) {
+                            NavHost(
+                                navController = navController,
+                                popExitTransition = {
+                                    ExitTransition.None
+                                },
+                                popEnterTransition = {
+                                    EnterTransition.None
+                                },
+                                startDestination = if (walletExist) Home else LandingScreenRoute,
+                            ) {
+                                // landing screen and onboarding screens
+                                onboardingGraph(navController, onboardViewModel)
+                                // home bottom navigation
+                                homeGraph(
+                                    navController,
+                                    startAtHome = startAtHome,
+                                )
+                            }
+                        }
+                        if (showLockScreen) {
+                            // The overlay is the topmost pointer target. Consume the final
+                            // pass for taps that miss a keypad/button, and block Back via the
+                            // BackHandler in LockScreen. Underlying content is removed from
+                            // the semantics tree above.
+                            Box(
+                                modifier =
+                                    androidx.compose.ui.Modifier
+                                        .fillMaxSize()
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                                                }
+                                            }
+                                        },
+                            ) {
+                                LockScreen(
+                                    mode = LockScreenMode.LOCK_SCREEN,
+                                    modifier =
+                                        androidx.compose.ui.Modifier
+                                            .fillMaxSize(),
+                                    onVerified = { owner, pin, shortCut ->
+                                        // The lock screen stays up until wallet2 has actually left
+                                        // background sync; hiding it first showed a wallet that
+                                        // looked unlocked but had no spend key. Use the process
+                                        // scope so rotation does not cancel the security transition.
+                                        val profile = owner.profile
+                                        val appContext = context.applicationContext
+                                        walletHandler.scope.launch(Dispatchers.IO) {
+                                            val exited =
+                                                try {
+                                                    walletState.exitBackgroundSync(pin, owner)
+                                                } catch (cancelled: CancellationException) {
+                                                    throw cancelled
+                                                } catch (_: Exception) {
+                                                    Timber.tag(TAG).w("Unlock transition failed")
+                                                    false
+                                                }
+                                            withContext(Dispatchers.Main) {
+                                                if (!exited) {
+                                                    android.widget.Toast
+                                                        .makeText(
+                                                            appContext,
+                                                            appContext.getString(R.string.could_not_unlock_wallet),
+                                                            android.widget.Toast.LENGTH_LONG,
+                                                        ).show()
+                                                } else if (WalletSession.profile == profile && shortCut != LockScreenShortCut.HOME) {
+                                                    walletState.emitUnlockShortcut(shortCut)
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun launchWalletService() {
+        runCatching { startAnonService(applicationContext) }
+            .onFailure { Timber.tag(TAG).w("Wallet service did not start") }
+    }
+
+    private val requestPermissionLauncher =
+        registerForActivityResult(
+            ActivityResultContracts.RequestPermission(),
+        ) { isGranted ->
+            permissionPrompt = false
+            if (isGranted) launchWalletService()
+        }
+
+    fun startNotificationService() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionPrompt = true
+            try {
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } catch (_: RuntimeException) {
+                permissionPrompt = false
+            }
+        } else {
+            launchWalletService()
+        }
+    }
+
+    fun stopNotificationService() {
+        stopService(Intent(applicationContext, AnonNeroService::class.java))
+    }
+
+    // set while a permission prompt opened by the app is on screen
+    private var permissionPrompt = false
+
+    internal fun beginPermissionPrompt() {
+        permissionPrompt = true
+    }
+
+    internal fun endPermissionPrompt() {
+        permissionPrompt = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A permission dialog or another paused state has returned. Do not keep the
+        // prompt guard armed after its result/cancel, and finish clipboard recovery now
+        // that the process is foregrounded.
+        permissionPrompt = false
+        SecureClipboard.recoverPending(this)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Keep the guard armed until the prompt result/cancel/teardown clears it, so a
+        // following onStop from the same permission activity is not treated as leaving.
+        if (permissionPrompt) return
+        torService.clearEventLogs()
+        walletHandler.scope.launch { walletState.enterBackgroundSync() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations || isFinishing || permissionPrompt) return
+        // onUserLeaveHint covers Home/Recents; screen-off and some OEM app switches go
+        // straight to onStop. Stealth mode opts into the stricter lock.
+        if (StealthMode.isEnabled(anonPrefs) && StealthMode.autoLock(anonPrefs)) {
+            walletState.setHideAmounts(true)
+            torService.clearEventLogs()
+            walletHandler.scope.launch { walletState.enterBackgroundSync() }
+        }
+    }
+
+    // Intercepts every external activity start so a system screen is not treated as
+    // leaving the app. The Activity Result API cannot provide a global override.
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun startActivityForResult(
+        intent: Intent,
+        requestCode: Int,
+        options: Bundle?,
+    ) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
+    override fun onDestroy() {
+        permissionPrompt = false
+        // A language change recreates the activity. Do not close the wallet, stop Tor
+        // or kill the process for that internal configuration change.
+        if (isChangingConfigurations) {
+            super.onDestroy()
+            return
+        }
+        // Use an independent IO scope so activity teardown can attempt a store and close
+        // before process termination. The coroutine timeout is cooperative and cannot
+        // interrupt a blocking wallet2 call.
+        val closeScope = CoroutineScope(Dispatchers.IO)
+        closeScope
+            .launch {
+                try {
+                    withTimeoutOrNull(5_000) {
+                        walletState.walletNetworkMutex.withLock {
+                            WalletManager.instance?.wallet?.let {
+                                val stored = it.store()
+                                val closed = it.close()
+                                if (!stored || !closed) {
+                                    Timber.tag(TAG).w("Wallet teardown incomplete")
+                                }
+                            }
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    Timber.tag(TAG).w("Wallet teardown failed")
+                }
+                // Request a confirmed daemon stop within a bounded window before the
+                // process is killed; dispose also clears in-memory Tor event state.
+                withTimeoutOrNull(3_000) { torService.stopAndWait(3_000) }
+                torService.dispose()
+            }.invokeOnCompletion { failure ->
+                if (failure != null) {
+                    Timber.tag(TAG).e(failure)
+                }
+                // Normal teardown/exit: clear sensitive clipboard and notifications and
+                // purge cache-only scratch/export artifacts before killing the process.
+                val appContext = applicationContext
+                SecureClipboard.clear(appContext)
+                val notificationManager =
+                    appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                notificationManager?.cancel(NOTIFICATION_ID)
+                notificationManager?.cancel(NOTIFICATION_ID + 1)
+                stopNotificationService()
+                (application as? AnonApplication)?.purgeTransientCacheArtifacts()
+                Process.killProcess(Process.myPid())
+            }
+        super.onDestroy()
+    }
+}

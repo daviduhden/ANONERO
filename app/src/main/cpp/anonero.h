@@ -15,8 +15,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Derived from Monerujo (https://github.com/m2049r/xmrwallet) and modified
- * for ANONERO. See NOTICE.
+ * Derived from Monerujo (https://github.com/m2049r/xmrwallet) and
+ * modified for ANONERO. See NOTICE.
  */
 
 #ifndef XMRWALLET_WALLET_LIB_H
@@ -64,25 +64,26 @@ template <typename T> T *getHandle(JNIEnv *env, jobject obj, const char *fieldNa
     return reinterpret_cast<T *>(handle);
 }
 
-inline void setHandleFromLong(JNIEnv *env, jobject obj, jlong handle) {
+inline bool setHandleFromLong(JNIEnv *env, jobject obj, jlong handle) {
     jfieldID field = getHandleField(env, obj);
     if (field == nullptr)
-        return;
+        return false;
     env->SetLongField(obj, field, handle);
+    return !env->ExceptionCheck();
 }
 
 template <typename T> void setHandle(JNIEnv *env, jobject obj, T *t) {
     jlong handle = reinterpret_cast<jlong>(t);
-    setHandleFromLong(env, obj, handle);
+    (void)setHandleFromLong(env, obj, handle);
 }
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-extern const char *const MONERO_VERSION; // the actual monero core version
+extern const char *const MONERO_VERSION; // Monero core version
 
-// from monero-core crypto/hash-ops.h - avoid #including monero code here
+// from Monero crypto/hash-ops.h - avoid #including Monero code here
 enum { HASH_SIZE = 32, HASH_DATA_AREA = 136 };
 
 void cn_slow_hash(const void *data, size_t length, char *hash, int variant, int prehashed,

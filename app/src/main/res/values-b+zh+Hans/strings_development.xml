@@ -31,4 +31,6 @@
     <string name="private_service_body">服务运行中</string>
     <string name="private_activity_body">有新动态</string>
     <string name="log_share_failed">无法分享诊断日志。</string>
+    <string name="retry">重试</string>
+    <string name="could_not_export">无法导出</string>
 </resources>

@@ -31,4 +31,6 @@
     <string name="private_service_body">Служба активна</string>
     <string name="private_activity_body">Новая активность</string>
     <string name="log_share_failed">Не удалось отправить журнал.</string>
+    <string name="retry">Повторить</string>
+    <string name="could_not_export">Не удалось экспортировать</string>
 </resources>

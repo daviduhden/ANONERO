@@ -1,0 +1,1361 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ * Copyright (c) 2022-2026, r4v3r23
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package dev.uhden.services
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import dev.uhden.AnonConfig
+import dev.uhden.model.Wallet
+import dev.uhden.model.WalletManager
+import dev.uhden.model.node.DaemonInfo
+import dev.uhden.model.node.Node
+import dev.uhden.model.node.NodeFields
+import dev.uhden.network.NodeSelectionPolicy
+import dev.uhden.network.ProxyEndpoint
+import dev.uhden.network.TransportAuthorization
+import dev.uhden.network.TransportConfig
+import dev.uhden.network.TransportController
+import dev.uhden.network.TransportEndpoint
+import dev.uhden.network.TransportMode
+import dev.uhden.network.TransportStatus
+import dev.uhden.store.NodesRepository
+import dev.uhden.util.KeyStoreHelper
+import dev.uhden.util.LwsConfig
+import dev.uhden.util.LwsConsentApproval
+import dev.uhden.util.PREFS_PIN_HASH
+import dev.uhden.util.PinHash
+import dev.uhden.util.WalletKey
+import dev.uhden.util.WalletProfile
+import dev.uhden.util.WalletProfileStore
+import dev.uhden.util.WalletSession
+import dev.uhden.util.commitEdit
+import dev.uhden.util.nodePreferenceKey
+import dev.uhden.util.safeBoolean
+import dev.uhden.util.safeInt
+import dev.uhden.util.safeLong
+import dev.uhden.util.safeString
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import timber.log.Timber
+import java.io.File
+
+class InvalidPin : Exception("invalid pin")
+
+private const val TAG = "AnonWalletHandler"
+
+class UnableToCloseWallet : Exception()
+
+class UnableToWipeWallet : Exception()
+
+enum class LwsSettingsFailure {
+    SESSION_CHANGED,
+    CONSENT_REQUIRED,
+    CONFIG_CHANGED,
+    TRANSPORT_CHANGED,
+    PROFILE_BUSY,
+    PERSIST_FAILED,
+}
+
+class LwsSettingsException(
+    val failure: LwsSettingsFailure,
+    cause: Throwable? = null,
+) : Exception(failure.name, cause)
+
+/**
+ * Coordinates wallet profile selection and the managed wallet's lifecycle.
+ *
+ * This class is the boundary between UI intent and wallet2: it resolves a PIN to a
+ * [WalletProfile], opens the corresponding wallet (or the decoy), applies the proxy,
+ * configures the daemon and LWS, starts refresh/background sync, and wipes the active
+ * profile. It deliberately keeps the live wallet in [WalletManager] rather than owning a
+ * second handle.
+ *
+ * See the repository `AGENTS.md` for the security invariants. The important local rules
+ * are: fail closed on a missing Keystore secret, never cross profiles, and never
+ * initialize/connect a wallet without applying its network policy first.
+ */
+class AnonWalletHandler(
+    private val prefs: SharedPreferences,
+    private val walletState: WalletState,
+    private val torService: TorService,
+    private val transportController: TransportController,
+    private val nodesRepository: NodesRepository,
+) {
+    // startService/reapply perform blocking wallet2, file, and proxy operations. Use the
+    // IO pool, not Default, so they cannot starve CPU-bound coroutines.
+    private val _scope = CoroutineScope(Dispatchers.IO) + SupervisorJob()
+
+    // Network transitions may take transportApplyMutex while holding walletNetworkMutex.
+    // Provider-loss observers take only transportApplyMutex. Background-sync lock
+    // transitions share these same locks through WalletState.
+    private val transportApplyMutex = walletState.transportApplyMutex
+    private val walletNetworkMutex = walletState.walletNetworkMutex
+
+    private data class AppliedTransport(
+        val wallet: Wallet,
+        val profile: WalletProfile,
+        val authorization: TransportAuthorization,
+        val transport: TransportConfig,
+        val lws: LwsConfig,
+    )
+
+    private data class EmbeddedTorRecovery(
+        val wallet: Wallet,
+        val profile: WalletProfile,
+        val transport: TransportConfig,
+        val lws: LwsConfig,
+    )
+
+    @Volatile
+    private var appliedTransport: AppliedTransport? = null
+
+    @Volatile
+    private var embeddedTorRecovery: EmbeddedTorRecovery? = null
+
+    val scope get() = _scope
+
+    init {
+        walletState.isTransportApplied = ::hasAppliedTransport
+        scope.launch {
+            torService.socksFlow.collect { socket ->
+                if (!transportController.config.value.mode.usesEmbeddedTor) {
+                    if (embeddedTorRecovery != null) pauseAfterTransportLoss()
+                    return@collect
+                }
+                pauseAfterTransportLoss()
+                if (socket != null && embeddedTorRecovery != null) {
+                    scope.launch { recoverAfterEmbeddedTorRestart() }
+                }
+            }
+        }
+        scope.launch {
+            transportController.state.collect { pauseAfterTransportLoss() }
+        }
+    }
+
+    /** Clear native daemon trust and require a fresh session if the readback fails. */
+    private fun clearTrustOrFault(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        if (WalletManager.instance?.wallet !== wallet || WalletSession.profile != profile) return
+        val cleared = runCatching { wallet.setTrustedDaemon(false) }.getOrDefault(false)
+        if (!cleared) {
+            walletState.recordBackgroundSyncFault()
+            Timber.tag(TAG).e("Could not clear daemon trust; session requires reopening")
+        }
+    }
+
+    private suspend fun pauseAfterTransportLoss() {
+        transportApplyMutex.withLock {
+            val applied = appliedTransport
+            if (applied == null) {
+                val recovery = embeddedTorRecovery ?: return
+                val config = transportController.config.value
+                val state = transportController.state.value
+                val lws = LwsConfig.load(prefs, recovery.profile)
+                if (!config.mode.usesEmbeddedTor ||
+                    !config.sameRoute(recovery.transport) ||
+                    lws != recovery.lws ||
+                    state.mode != config.mode ||
+                    state.status != TransportStatus.READY ||
+                    WalletManager.instance?.wallet !== recovery.wallet ||
+                    WalletSession.profile != recovery.profile
+                ) {
+                    embeddedTorRecovery = null
+                }
+                return
+            }
+            if (transportController.isCurrent(applied.authorization)) return
+            val config = transportController.config.value
+            val state = transportController.state.value
+            val canRecover =
+                applied.transport.mode.usesEmbeddedTor &&
+                    applied.authorization.endpoint is TransportEndpoint.Socks5 &&
+                    config.mode.usesEmbeddedTor &&
+                    config.sameRoute(applied.transport) &&
+                    LwsConfig.load(prefs, applied.profile) == applied.lws &&
+                    state.mode == config.mode &&
+                    state.status == TransportStatus.READY &&
+                    state.endpoint == applied.authorization.endpoint &&
+                    WalletManager.instance?.wallet === applied.wallet &&
+                    WalletSession.profile == applied.profile &&
+                    !walletState.backgroundSync &&
+                    !walletState.backgroundSyncRunning &&
+                    !walletState.backgroundSyncFaulted
+            appliedTransport = null
+            embeddedTorRecovery =
+                if (canRecover) {
+                    EmbeddedTorRecovery(
+                        applied.wallet,
+                        applied.profile,
+                        applied.transport,
+                        applied.lws,
+                    )
+                } else {
+                    null
+                }
+            val wallet = applied.wallet
+            if (WalletManager.instance?.wallet !== wallet || WalletSession.profile != applied.profile) return
+            wallet.pauseRefresh()
+            wallet.setOffline(true)
+            clearTrustOrFault(wallet, applied.profile)
+            walletState.setOffline(true)
+            walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+            walletState.setLoading(false)
+            walletState.clearSyncState()
+        }
+    }
+
+    private suspend fun recoverAfterEmbeddedTorRestart() {
+        val target =
+            transportApplyMutex.withLock {
+                val pending = embeddedTorRecovery ?: return
+                val manager = WalletManager.instance
+                val config = transportController.config.value
+                val lws = LwsConfig.load(prefs, pending.profile)
+                val state = transportController.state.value
+                val stillValid =
+                    config.mode.usesEmbeddedTor &&
+                        config.sameRoute(pending.transport) &&
+                        lws == pending.lws &&
+                        state.mode == config.mode &&
+                        state.status == TransportStatus.READY &&
+                        manager?.wallet === pending.wallet &&
+                        WalletSession.profile == pending.profile &&
+                        !walletState.backgroundSync &&
+                        !walletState.backgroundSyncRunning &&
+                        !walletState.backgroundSyncFaulted &&
+                        torService.socks != null
+                embeddedTorRecovery = null
+                if (!stillValid) return
+                pending
+            }
+
+        val manager = WalletManager.instance ?: return
+        walletNetworkMutex.withLock {
+            val config = transportController.config.value
+            val lws = LwsConfig.load(prefs, target.profile)
+            val state = transportController.state.value
+            val stillValid =
+                WalletManager.instance === manager &&
+                    manager.wallet === target.wallet &&
+                    WalletSession.profile == target.profile &&
+                    appliedTransport == null &&
+                    config.mode.usesEmbeddedTor &&
+                    config.sameRoute(target.transport) &&
+                    lws == target.lws &&
+                    state.mode == config.mode &&
+                    state.status == TransportStatus.READY &&
+                    torService.socks != null &&
+                    !walletState.backgroundSync &&
+                    !walletState.backgroundSyncRunning &&
+                    !walletState.backgroundSyncFaulted
+            if (!stillValid) return
+            try {
+                startCurrentWalletService(manager, target.wallet, target.profile)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { failClosedEmbeddedTorRecovery(target) }
+                throw cancelled
+            } catch (_: Exception) {
+                failClosedEmbeddedTorRecovery(target)
+                Timber.tag(TAG).w("Embedded Tor transport recovery failed")
+            }
+        }
+    }
+
+    private suspend fun failClosedEmbeddedTorRecovery(target: EmbeddedTorRecovery) {
+        transportApplyMutex.withLock {
+            embeddedTorRecovery = null
+            val applied = appliedTransport
+            if (applied != null && applied.wallet === target.wallet && applied.profile == target.profile) {
+                appliedTransport = null
+            }
+            if (WalletManager.instance?.wallet !== target.wallet || WalletSession.profile != target.profile) return
+            target.wallet.pauseRefresh()
+            target.wallet.setOffline(true)
+            walletState.setOffline(true)
+            walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+            walletState.setLoading(false)
+            walletState.clearSyncState()
+            clearTrustOrFault(target.wallet, target.profile)
+        }
+    }
+
+    /** Serialize listener reconnects with route, LWS and profile mutations. */
+    private suspend fun reconnectCurrentWallet(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) = walletNetworkMutex.withLock {
+        if (WalletManager.instance?.wallet !== wallet || WalletSession.profile != profile) return@withLock
+        val applied = appliedTransport
+        if (applied == null || applied.wallet !== wallet || applied.profile != profile) {
+            failClosedReconnect(wallet, profile)
+            return@withLock
+        }
+        if (!reconnectRouteCurrent(wallet, profile, applied)) {
+            failClosedReconnect(wallet, profile)
+            return@withLock
+        }
+        val transport = transportController.config.value
+        val lws = LwsConfig.load(prefs, profile)
+        val revalidated =
+            try {
+                transportController.revalidate(applied.authorization)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { failClosedReconnect(wallet, profile) }
+                throw cancelled
+            }
+        if (!transport.sameRoute(applied.transport) ||
+            lws != applied.lws ||
+            !revalidated ||
+            !reconnectRouteCurrent(wallet, profile, applied)
+        ) {
+            failClosedReconnect(wallet, profile)
+            return@withLock
+        }
+        val lightWallet = wallet.isLightWallet
+        try {
+            if (lightWallet) check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
+            check(wallet.init(0, lightWallet = lightWallet)) { "Wallet initialization failed" }
+            checkReconnectRouteCurrent(wallet, profile, applied)
+            if (lightWallet) {
+                // Login must succeed after every init before refresh is restarted.
+                check(wallet.loginToUntrustedLws()) { "LWS login failed" }
+            } else {
+                // Preserve the existing full-node trust policy after init.
+                check(wallet.setTrustedDaemon(true)) { "Could not apply daemon trust policy" }
+            }
+            checkReconnectRouteCurrent(wallet, profile, applied)
+            wallet.startRefresh()
+            walletState.update()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { failClosedReconnect(wallet, profile) }
+            throw cancelled
+        } catch (_: Exception) {
+            failClosedReconnect(wallet, profile)
+            Timber.tag(TAG).w("Wallet reconnect failed; refresh paused")
+        }
+    }
+
+    private fun reconnectRouteCurrent(
+        wallet: Wallet,
+        profile: WalletProfile,
+        applied: AppliedTransport,
+    ): Boolean =
+        WalletManager.instance?.wallet === wallet &&
+            WalletSession.profile == profile &&
+            appliedTransport === applied &&
+            !walletState.offline &&
+            !walletState.backgroundSyncFaulted &&
+            transportController.config.value.sameRoute(applied.transport) &&
+            LwsConfig.load(prefs, profile) == applied.lws &&
+            transportController.isCurrent(applied.authorization)
+
+    private fun checkReconnectRouteCurrent(
+        wallet: Wallet,
+        profile: WalletProfile,
+        applied: AppliedTransport,
+    ) {
+        check(reconnectRouteCurrent(wallet, profile, applied)) { "Wallet transport changed during reconnect" }
+    }
+
+    private suspend fun failClosedReconnect(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        transportApplyMutex.withLock { revokeWalletTransportLocked(wallet, profile) }
+    }
+
+    private suspend fun failClosedWalletRoute(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        transportApplyMutex.withLock { revokeWalletTransportLocked(wallet, profile) }
+    }
+
+    /** Caller holds transportApplyMutex. Preserve a still-valid embedded Tor recovery. */
+    private fun revokeWalletTransportLocked(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        if (WalletManager.instance?.wallet !== wallet || WalletSession.profile != profile) return
+        val applied = appliedTransport
+        if (applied != null && applied.wallet === wallet && applied.profile == profile) {
+            appliedTransport = null
+        }
+        val recovery = embeddedTorRecovery
+        if (recovery != null) {
+            val config = transportController.config.value
+            val state = transportController.state.value
+            val validRecovery =
+                recovery.wallet === wallet &&
+                    recovery.profile == profile &&
+                    config.mode.usesEmbeddedTor &&
+                    config.sameRoute(recovery.transport) &&
+                    LwsConfig.load(prefs, recovery.profile) == recovery.lws &&
+                    state.mode == TransportMode.EMBEDDED_TOR &&
+                    state.status == TransportStatus.READY &&
+                    torService.socks != null &&
+                    !walletState.backgroundSync &&
+                    !walletState.backgroundSyncRunning &&
+                    !walletState.backgroundSyncFaulted
+            if (!validRecovery) embeddedTorRecovery = null
+        }
+        wallet.pauseRefresh()
+        wallet.setOffline(true)
+        clearTrustOrFault(wallet, profile)
+        walletState.setOffline(true)
+        walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+        walletState.setLoading(false)
+        walletState.clearSyncState()
+    }
+
+    private fun hasAppliedTransport(wallet: Wallet): Boolean {
+        if (walletState.backgroundSyncFaulted) return false
+        val applied = appliedTransport ?: return false
+        return applied.wallet === wallet && WalletManager.instance?.wallet === wallet &&
+            WalletSession.profile == applied.profile && transportController.isCurrent(applied.authorization)
+    }
+
+    /** Reject new network operations when the wallet has no current applied endpoint. */
+    fun requireAppliedTransport(wallet: Wallet) {
+        check(!walletState.offline) { "Wallet transport is unavailable" }
+        requireAppliedProxy(wallet)
+    }
+
+    private fun requireAppliedProxy(wallet: Wallet) {
+        check(hasAppliedTransport(wallet)) { "Wallet transport is unavailable" }
+    }
+
+    private fun activateAppliedTransport(wallet: Wallet) {
+        requireAppliedProxy(wallet)
+        walletState.setOffline(false)
+        requireAppliedTransport(wallet)
+    }
+
+    /**
+     * Resolves MAIN/DECOY for [pin], closes any previous managed wallet before resetting
+     * the session, verifies the Keystore binding and legacy migration, upgrades a legacy
+     * PIN hash, and throws [InvalidPin] on any failure so the caller keeps the lock screen.
+     */
+    suspend fun openWallet(pin: String): Wallet =
+        walletNetworkMutex.withLock {
+            WalletProfileStore.tryProfileMutationSuspend(onBusy = { throw InvalidPin() }) {
+                openVerifiedWallet(pin)
+            }
+        }
+
+    private suspend fun openVerifiedWallet(pin: String): Wallet {
+        val context = AnonConfig.context!!
+        val profile = WalletProfileStore.resolvePin(context, prefs, pin) ?: throw InvalidPin()
+        val walletFile = WalletProfileStore.walletFile(context, profile)
+        val walletName = walletFile.name
+
+        // Opening any profile must not leave a previous wallet, its listener, or its keys
+        // referenced. This also covers a retry after a failed open: the failed wallet may
+        // still be managed with a non-OK status, and replacing it would leak its native
+        // handle. A close failure is fatal; do not leave two profiles reachable.
+        val current = WalletManager.instance?.wallet
+        transportApplyMutex.withLock {
+            if (current != null) {
+                val closed =
+                    runCatching {
+                        current.pauseRefresh()
+                        current.close()
+                    }.onFailure { Timber.tag(TAG).e("could not close previous wallet") }
+                        .getOrDefault(false)
+                if (!closed) {
+                    Timber.tag(TAG).e("could not close previous wallet")
+                    throw InvalidPin()
+                }
+            }
+            // Even an empty managed slot may carry stale session state from a failed open/wipe.
+            WalletSession.reset()
+            appliedTransport = null
+            embeddedTorRecovery = null
+        }
+        walletState.resetSession(profile)
+
+        if (profile == WalletProfile.MAIN) {
+            val recovered =
+                WalletManager.instance?.withWalletPathClosed(walletFile.path) {
+                    WalletKey.recoverInterruptedMigration(context, walletFile.path, walletName)
+                    true
+                }
+            if (recovered != true) throw InvalidPin()
+        }
+        val bound = WalletKey.exists(context, walletName)
+        val anonWallet =
+            if (bound) {
+                // Keystore-bound: the PIN never encrypts the wallet, it gates access to the
+                // wrapped secret. Verify it in software, then open with that secret.
+                val key =
+                    try {
+                        WalletKey.load(context, walletName)
+                    } catch (e: Exception) {
+                        // key gone (device change, Keystore reset) -- the wallet cannot be opened
+                        // on this device; the seed/backup is the only recovery
+                        Timber.tag(TAG).e("wallet key unavailable")
+                        throw InvalidPin()
+                    }
+                WalletManager.instance?.openWallet(walletFile.path, key)
+            } else if (profile == WalletProfile.MAIN) {
+                // Legacy PIN-encrypted wallet: opening with the PIN verifies it. On success,
+                // migrate it to a Keystore-bound key. The decoy is only ever created through
+                // the Keystore path and must never fall back to a legacy open.
+                WalletManager.instance?.openWallet(walletFile.path, pin)
+            } else {
+                Timber.tag(TAG).e("decoy wallet key unavailable")
+                throw InvalidPin()
+            }
+
+        if (anonWallet?.status?.isOk != true) {
+            runCatching { anonWallet?.close() }
+                .onFailure { Timber.tag(TAG).e("could not close failed wallet") }
+            Timber.tag(TAG).e("Wallet open failed")
+            throw InvalidPin()
+        }
+        if (profile == WalletProfile.MAIN) {
+            try {
+                WalletKey.discardMigrationSnapshots(walletFile.path)
+                if (!bound) migrateToKeystore(walletFile, walletName, anonWallet, pin)
+            } catch (failure: Exception) {
+                anonWallet.close()
+                throw failure
+            }
+        }
+        try {
+            if (!WalletProfileStore.upgradeVerifiedPin(prefs, profile, pin)) throw InvalidPin()
+        } catch (failure: Exception) {
+            anonWallet.close()
+            throw failure
+        }
+        WalletSession.select(profile)
+        transportController.selectProfile(profile)
+        return anonWallet
+    }
+
+    /*
+     * One-time migration of a legacy PIN-encrypted wallet to a Keystore-wrapped random
+     * key. Snapshot the keys file, re-encrypt with the new secret, wrap it, then drop the
+     * snapshots. If restoring the PIN in memory fails, refuse this unlock and retain
+     * the snapshots for recovery with the wallet closed.
+     */
+    private fun migrateToKeystore(
+        walletFile: File,
+        walletName: String,
+        wallet: Wallet,
+        pin: String,
+    ) {
+        val context = AnonConfig.context!!
+        // wallet2 keys the cache with the password as well as the keys file, so both are
+        // snapshotted and both are restored together
+        val snapshots = WalletKey.migrationSnapshots(walletFile.path)
+        var rekeyed = false
+        try {
+            snapshots.forEach { (snapshot, live) ->
+                // copy to a temp file, then rename it to the snapshot
+                val partial = File(snapshot.path + ".tmp")
+                live.copyTo(partial, overwrite = true)
+                if (!partial.renameTo(snapshot)) throw Exception("snapshot failed: ${snapshot.name}")
+            }
+            val key = WalletKey.newSecret()
+            rekeyed = true // from here the files on disk may already be keyed to `key`
+            if (!wallet.setPassword(key)) {
+                throw Exception("Wallet password change failed")
+            }
+            if (!wallet.store()) {
+                throw Exception("store failed after re-key")
+            }
+            WalletKey.store(context, walletName, key)
+            check(WalletKey.load(context, walletName) == key) { "Wallet credential verification failed" }
+            // the gate must match this exact PIN, which just opened the wallet; always
+            // rewrite it rather than trusting whatever was there
+            val committed =
+                prefs
+                    .edit()
+                    .putString(PREFS_PIN_HASH, PinHash.hash(pin))
+                    .commit()
+            if (!committed) throw Exception("could not persist the migrated PIN hash")
+            Timber.tag(TAG).i("wallet migrated to a keystore-bound key")
+        } catch (failure: Exception) {
+            Timber.tag(TAG).e("Keystore migration failed; rolling back")
+            val cleanupFailure = runCatching { WalletKey.remove(context, walletName) }.exceptionOrNull()
+            if (cleanupFailure != null) failure.addSuppressed(cleanupFailure)
+            // Put the open wallet back on the PIN first: it keeps storing on every refresh,
+            // and a store keyed to the abandoned secret would undo a file-level rollback.
+            // That re-writes keys and cache from memory, current and PIN-keyed.
+            val restoredInMemory =
+                !rekeyed ||
+                    runCatching { wallet.setPassword(pin) && wallet.store() }.getOrDefault(false)
+            if (!restoredInMemory) {
+                // A live wallet with an uncertain password must never overwrite recovery files.
+                // Keep both snapshots until a subsequent open can restore them after close.
+                throw InvalidPin()
+            }
+            if (cleanupFailure != null) {
+                // The wrapped secret may still be present while the wallet is PIN-keyed.
+                // Keep snapshots and fail closed so a later open can recover deliberately.
+                throw InvalidPin()
+            }
+        }
+        WalletKey.discardMigrationSnapshots(walletFile.path)
+    }
+
+    /**
+     * Validates profile/wallet session and exact consent baseline/route; revokes the
+     * applied route and marks the wallet offline before persisting any enable/disable
+     * change. Disabling preserves the stored endpoint. Serialized with startup, RPC
+     * changes and LWS reauthorization.
+     */
+    internal suspend fun saveLwsSettings(
+        profile: WalletProfile,
+        wallet: Wallet,
+        config: LwsConfig,
+        consent: LwsConsentApproval?,
+    ) = withContext(Dispatchers.IO) {
+        walletNetworkMutex.withLock {
+            fun current() =
+                WalletSession.profile == profile && WalletManager.instance?.wallet === wallet &&
+                    !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
+                    !walletState.backgroundSyncFaulted
+            if (!current()) throw LwsSettingsException(LwsSettingsFailure.SESSION_CHANGED)
+            val previous = LwsConfig.load(prefs, profile)
+            val normalized = config.copy(host = LwsConfig.normalizeHost(config.host))
+            val effective = if (normalized.enabled) normalized else previous.copy(enabled = false)
+            val transport = transportController.config.value
+            if (effective.enabled) {
+                require(LwsConfig.validate(effective.host, effective.port, effective.useTls) == null)
+                require(LwsConfig.validateTransport(effective, transport) == null)
+                val requiresConsent = LwsConfig.requiresConsent(previous, effective)
+                if (consent != null &&
+                    (
+                        consent.baseline != previous ||
+                            consent.approved != effective ||
+                            !consent.transport.sameRoute(transport)
+                    )
+                ) {
+                    throw LwsSettingsException(LwsSettingsFailure.CONSENT_REQUIRED)
+                }
+                if (requiresConsent && consent == null) {
+                    throw LwsSettingsException(LwsSettingsFailure.CONSENT_REQUIRED)
+                }
+            } else if (consent != null) {
+                throw LwsSettingsException(LwsSettingsFailure.CONSENT_REQUIRED)
+            }
+            if (previous != effective && (previous.enabled || effective.enabled)) {
+                transportApplyMutex.withLock {
+                    if (!current()) throw LwsSettingsException(LwsSettingsFailure.SESSION_CHANGED)
+                    appliedTransport = null
+                    embeddedTorRecovery = null
+                    walletState.setOffline(true)
+                    walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                    walletState.setLoading(false)
+                    walletState.clearSyncState()
+                    wallet.pauseRefresh()
+                    wallet.setOffline(true)
+                    clearTrustOrFault(wallet, profile)
+                }
+            }
+            WalletProfileStore.tryProfileMutation(onBusy = { throw LwsSettingsException(LwsSettingsFailure.PROFILE_BUSY) }) {
+                if (!current()) throw LwsSettingsException(LwsSettingsFailure.SESSION_CHANGED)
+                if (!transportController.config.value.sameRoute(transport)) {
+                    throw LwsSettingsException(LwsSettingsFailure.TRANSPORT_CHANGED)
+                }
+                if (LwsConfig.load(prefs, profile) != previous) {
+                    throw LwsSettingsException(LwsSettingsFailure.CONFIG_CHANGED)
+                }
+                try {
+                    LwsConfig.save(prefs, effective, profile)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    throw LwsSettingsException(LwsSettingsFailure.PERSIST_FAILED, e)
+                }
+            }
+        }
+    }
+
+    /** Serialize transport and LWS configuration changes through the wallet network lock. */
+    internal suspend fun saveTransportConfig(
+        config: TransportConfig,
+        profile: WalletProfile,
+    ): Result<Unit> =
+        walletNetworkMutex.withLock {
+            if (WalletSession.profile != profile) {
+                return@withLock Result.failure(CancellationException("Wallet session changed"))
+            }
+            if (walletState.backgroundSync || walletState.backgroundSyncRunning || walletState.backgroundSyncFaulted) {
+                return@withLock Result.failure(IllegalStateException("Wallet is locked"))
+            }
+            val lws = LwsConfig.load(prefs, profile)
+            if (lws.enabled && LwsConfig.validateTransport(lws, config) != null) {
+                return@withLock Result.failure(IllegalStateException("LWS destination is incompatible with the selected transport"))
+            }
+            transportController.saveConfig(config, profile)
+        }
+
+    /**
+     * Applies the authenticated transport under the network locks, installs a fresh wallet
+     * listener and starts refresh/foreground sync. Failure revokes route/trust and leaves
+     * the wallet offline.
+     */
+    suspend fun startService() {
+        val manager = WalletManager.instance ?: return
+        val wallet = manager.wallet ?: return
+        val profile = WalletSession.profile
+        walletNetworkMutex.withLock {
+            fun current() = WalletManager.instance === manager && manager.wallet === wallet && WalletSession.profile == profile
+            if (!current()) return
+            try {
+                transportApplyMutex.withLock {
+                    appliedTransport = null
+                    embeddedTorRecovery = null
+                    walletState.setOffline(true)
+                    wallet.pauseRefresh()
+                    wallet.setOffline(true)
+                }
+                val transportReady: () -> Boolean = { hasAppliedTransport(wallet) }
+                val reconnect: suspend () -> Unit = { reconnectCurrentWallet(wallet, profile) }
+                val failClosed: suspend () -> Unit = { failClosedReconnect(wallet, profile) }
+                wallet.setListener(MoneroHandlerThread(wallet, walletState, scope, transportReady, reconnect, failClosed))
+                wallet.refreshHistory()
+                if (!current()) return
+                startCurrentWalletService(manager, wallet, profile)
+            } catch (cancelled: CancellationException) {
+                cleanupFailedStart(manager, wallet, profile, current())
+                throw cancelled
+            } catch (_: Exception) {
+                cleanupFailedStart(manager, wallet, profile, current())
+                Timber.tag(TAG).e("Wallet service start failed")
+            }
+        }
+    }
+
+    private suspend fun cleanupFailedStart(
+        manager: WalletManager,
+        wallet: Wallet,
+        profile: WalletProfile,
+        current: Boolean,
+    ) {
+        if (!current) return
+        withContext(NonCancellable) {
+            transportApplyMutex.withLock {
+                if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) return@withLock
+                appliedTransport = null
+                embeddedTorRecovery = null
+                walletState.setOffline(true)
+                walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                walletState.setLoading(false)
+                walletState.clearSyncState()
+                walletState.updateDaemon(
+                    DaemonInfo(
+                        daemon = null,
+                        Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
+                        daemonHeight = 0L,
+                    ),
+                )
+                wallet.pauseRefresh()
+                wallet.setOffline(true)
+                clearTrustOrFault(wallet, profile)
+                walletState.update()
+                if (transportController.config.value.mode.usesEmbeddedTor) {
+                    torService.stop()
+                }
+            }
+        }
+    }
+
+    private suspend fun startCurrentWalletService(
+        manager: WalletManager,
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        val transport = transportController.config.value
+        val lws = LwsConfig.load(prefs, profile)
+        val lwsActive = lws.enabled
+        val hostKey = nodePreferenceKey(NodeFields.RPC_HOST, profile)
+        val portKey = nodePreferenceKey(NodeFields.RPC_PORT, profile)
+        val usernameKey = nodePreferenceKey(NodeFields.RPC_USERNAME, profile)
+        val passwordKey = nodePreferenceKey(NodeFields.RPC_PASSWORD, profile)
+        val tlsKey = nodePreferenceKey(NodeFields.NODE_TLS, profile)
+        val host =
+            (if (lwsActive) lws.host else prefs.safeString(hostKey, "")).orEmpty().let { raw ->
+                if (raw.isEmpty()) "" else ProxyEndpoint.normalizeHost(raw)
+            }
+        val rpcPort =
+            if (lwsActive) {
+                lws.port
+            } else if (prefs.contains(portKey)) {
+                prefs.safeInt(portKey, 0)
+            } else {
+                Node.defaultRpcPort
+            }
+        val rpcUsername =
+            (if (lwsActive) "" else prefs.safeString(usernameKey, "")).orEmpty()
+        val rpcPassphrase =
+            (if (lwsActive) "" else prefs.safeString(passwordKey, "")).orEmpty()
+        // nothing to load without a node/LWS
+        if (host.isNotEmpty()) walletState.setLoading(true)
+        walletState.update()
+        if (lwsActive) {
+            check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
+            // The LWS receives the view key. Its destination must match the
+            // selected network. Only direct loopback may omit clearnet TLS.
+            val compatibility = LwsConfig.validateTransport(lws, transport)
+            if (compatibility != null) throw Exception(compatibility.technicalMessage)
+            val validation = LwsConfig.validate(lws.host, lws.port, lws.useTls)
+            if (validation != null) throw Exception(validation.technicalMessage)
+        }
+        // no node (offline signer): nothing to route, leave the transport off
+        if (host.isNotEmpty()) {
+            applyProxy(wallet, profile)
+        } else {
+            // Do not feed a previous profile's daemon, proxy or login to the offline signer.
+            manager.setDaemon(null)
+            check(manager.clearProxy()) { "Could not clear manager proxy for offline signer" }
+            check(wallet.clearProxy()) { "Could not clear wallet proxy for offline signer" }
+        }
+        // A profile switch or close can replace this session while Tor is starting.
+        if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+            throw CancellationException("Wallet session changed during transport setup")
+        }
+        check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
+            "Wallet network settings changed during startup"
+        }
+        if (host.isNotEmpty()) {
+            var node =
+                checkNotNull(
+                    nodeFromPrefs(
+                        host,
+                        rpcPort,
+                        rpcUsername,
+                        rpcPassphrase,
+                        lwsActive,
+                        if (lwsActive) {
+                            lws.useTls
+                        } else if (prefs.contains(tlsKey)) {
+                            // A wrong-typed TLS flag fails closed toward TLS.
+                            prefs.safeBoolean(tlsKey, true)
+                        } else {
+                            false
+                        },
+                    ),
+                ) { "Invalid saved endpoint" }
+            if (!lwsActive &&
+                !NodeSelectionPolicy.accepts(transport, node, AnonConfig.getNetworkType())
+            ) {
+                val replacement =
+                    if (transport.autoSelectNode) {
+                        NodeSelectionPolicy.select(
+                            nodesRepository.getAll(),
+                            transport,
+                            AnonConfig.getNetworkType(),
+                        )
+                    } else {
+                        null
+                    }
+                if (replacement == null) {
+                    throw Exception("No compatible node for the selected transport")
+                }
+                if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+                    throw CancellationException("Wallet session changed during node selection")
+                }
+                check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
+                    "Wallet network settings changed during node selection"
+                }
+                check(persistNode(replacement, profile)) { "Cannot persist selected node" }
+                node = replacement
+            }
+            updateDaemon(wallet, node, lightWallet = lwsActive)
+            walletState.setLoading(true)
+        }
+        walletState.update()
+        if (wallet.isSynchronized) {
+            wallet.refreshHistory()
+        }
+        if (host.isNotEmpty()) requireAppliedProxy(wallet)
+        check(wallet.init(0, lightWallet = lwsActive)) { "Wallet initialization failed" }
+        if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+            throw CancellationException("Wallet session changed during initialization")
+        }
+        check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
+            "Wallet network settings changed during initialization"
+        }
+        val restoreHeightKey = WalletProfileStore.restoreHeightKey(profile)
+        val restoreHeight =
+            if (prefs.contains(restoreHeightKey)) prefs.safeLong(restoreHeightKey, -1L) else 0L
+        if (!lwsActive && restoreHeight != 0L) {
+            check(restoreHeight > 0L) { "Invalid saved restore height" }
+            wallet.setRestoreHeight(restoreHeight)
+        }
+        if (wallet.isInitialized) {
+            if (host.isNotEmpty()) requireAppliedProxy(wallet)
+            if (lwsActive) {
+                // Keep the remote index untrusted even when login fails or throws.
+                // Registers the public address + view key with the LWS and asks it to
+                // create the account if needed. wallet2 sends only these two values.
+                if (!wallet.loginToUntrustedLws()) {
+                    throw Exception("LWS login failed")
+                }
+            } else if (host.isNotEmpty()) {
+                check(wallet.setTrustedDaemon(true)) { "Could not apply daemon trust policy" }
+            } else {
+                check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
+                wallet.setOffline(true)
+            }
+            wallet.refreshHistory()
+            if (host.isNotEmpty()) {
+                activateAppliedTransport(wallet)
+                wallet.startRefresh()
+            }
+            walletState.update()
+        }
+    }
+
+    /**
+     * Pauses the current wallet before acquiring a route. Publishes an applied
+     * authorization only after both native proxy updates and the session rechecks.
+     * The caller can then initialize the backend and resume refresh on success.
+     */
+    private suspend fun applyProxy(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        transportApplyMutex.withLock {
+            check(
+                !walletState.backgroundSync &&
+                    !walletState.backgroundSyncRunning &&
+                    !walletState.backgroundSyncFaulted,
+            ) { "Wallet is locked" }
+            val manager = checkNotNull(WalletManager.instance) { "Wallet manager unavailable" }
+            val context = checkNotNull(AnonConfig.context) { "Wallet context unavailable" }
+            if (WalletSession.profile != profile || manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) !== wallet) {
+                throw CancellationException("Wallet session changed before acquiring transport")
+            }
+            val transport = transportController.config.value
+            val lws = LwsConfig.load(prefs, profile)
+            appliedTransport = null
+            embeddedTorRecovery = null
+            wallet.pauseRefresh()
+            wallet.setOffline(true)
+            walletState.setOffline(true)
+            val authorization = transportController.authorize()
+            if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+                throw CancellationException("Wallet session changed while acquiring transport")
+            }
+            check(
+                !walletState.backgroundSyncFaulted &&
+                    transportController.config.value.sameRoute(transport) &&
+                    LwsConfig.load(prefs, profile) == lws &&
+                    transportController.isCurrent(authorization),
+            ) {
+                "Wallet transport changed before applying the proxy"
+            }
+            applyEndpoint(manager, wallet, authorization.endpoint)
+            if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+                throw CancellationException("Wallet session changed while applying transport")
+            }
+            check(transportController.isCurrent(authorization)) { "Wallet transport changed while applying the proxy" }
+            appliedTransport = AppliedTransport(wallet, profile, authorization, transport, lws)
+            embeddedTorRecovery = null
+        }
+    }
+
+    /**
+     * Re-applies the selected transport to an active LWS backend. This is required after
+     * a transport change: the old HTTP client must not keep using the previous proxy.
+     * The caller marks the wallet offline if this throws.
+     */
+    internal suspend fun reapplyLightWallet(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) = walletNetworkMutex.withLock { reapplyCurrentLightWallet(wallet, profile) }
+
+    private suspend fun reapplyCurrentLightWallet(
+        wallet: Wallet,
+        profile: WalletProfile,
+    ) {
+        val manager = checkNotNull(WalletManager.instance) { "Wallet manager unavailable" }
+        val context = checkNotNull(AnonConfig.context) { "Wallet context unavailable" }
+        if (WalletSession.profile != profile || manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) !== wallet) {
+            throw CancellationException("Wallet session changed before LWS configuration")
+        }
+        check(
+            !walletState.backgroundSync &&
+                !walletState.backgroundSyncRunning &&
+                !walletState.backgroundSyncFaulted,
+        ) { "Wallet is locked" }
+        check(wallet.isLightWallet) { "LWS settings require a wallet restart" }
+        val transport = transportController.config.value
+        val lws = LwsConfig.load(prefs, profile)
+        if (!lws.enabled) throw IllegalStateException("LWS is not enabled")
+        val compatibility = LwsConfig.validateTransport(lws, transport)
+        if (compatibility != null) throw IllegalStateException(compatibility.technicalMessage)
+        val validation = LwsConfig.validate(lws.host, lws.port, lws.useTls)
+        if (validation != null) throw IllegalStateException(validation.technicalMessage)
+        wallet.pauseRefresh()
+        wallet.setOffline(true)
+        walletState.setOffline(true)
+        try {
+            check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
+            applyProxy(wallet, profile)
+            if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+                throw CancellationException("Wallet session changed while preparing LWS")
+            }
+            check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
+                "Wallet network settings changed while preparing LWS"
+            }
+            val node =
+                nodeFromPrefs(
+                    lws.host,
+                    lws.port,
+                    "",
+                    "",
+                    lws = true,
+                    useTls = lws.useTls,
+                ) ?: throw IllegalStateException("Invalid LWS endpoint")
+            updateDaemon(wallet, node, lightWallet = true)
+            requireAppliedProxy(wallet)
+            check(wallet.init(0, lightWallet = true)) { "LWS initialization failed" }
+            if (WalletManager.instance !== manager || manager.wallet !== wallet || WalletSession.profile != profile) {
+                throw CancellationException("Wallet session changed during LWS initialization")
+            }
+            check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
+                "Wallet network settings changed during LWS initialization"
+            }
+            requireAppliedProxy(wallet)
+            check(wallet.loginToUntrustedLws()) { "LWS login failed" }
+            wallet.setOffline(false)
+            activateAppliedTransport(wallet)
+            wallet.startRefresh()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { failClosedWalletRoute(wallet, profile) }
+            throw cancelled
+        } catch (e: Exception) {
+            failClosedWalletRoute(wallet, profile)
+            throw e
+        }
+    }
+
+    /**
+     * With a live RPC wallet, re-applies proxy/init/trust before persisting the node; with
+     * no wallet, persists only. Rejects locked sessions and active LWS.
+     */
+    internal suspend fun connectRpcNode(
+        node: Node,
+        wallet: Wallet?,
+        profile: WalletProfile,
+    ) = walletNetworkMutex.withLock { connectCurrentRpcNode(node, wallet, profile) }
+
+    private suspend fun connectCurrentRpcNode(
+        node: Node,
+        wallet: Wallet?,
+        profile: WalletProfile,
+    ) {
+        if (WalletSession.profile != profile || WalletManager.instance?.wallet !== wallet) {
+            throw CancellationException("Wallet session changed before RPC configuration")
+        }
+        check(
+            !walletState.backgroundSync &&
+                !walletState.backgroundSyncRunning &&
+                !walletState.backgroundSyncFaulted,
+        ) { "Wallet is locked" }
+        val transport = transportController.config.value
+        check(!LwsConfig.load(prefs, profile).enabled) { "LWS settings require a wallet restart" }
+        require(NodeSelectionPolicy.accepts(transport, node, AnonConfig.getNetworkType())) {
+            "Node network does not match the selected transport"
+        }
+        if (wallet != null) {
+            check(WalletManager.instance?.wallet === wallet && !wallet.isLightWallet) {
+                "Current wallet cannot change RPC node"
+            }
+            try {
+                applyProxy(wallet, profile)
+                check(
+                    WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
+                        transportController.config.value.sameRoute(transport) && !wallet.isLightWallet &&
+                        !LwsConfig.load(prefs, profile).enabled,
+                ) { "Wallet session changed while preparing RPC" }
+                updateDaemon(wallet, node, lightWallet = false)
+                requireAppliedProxy(wallet)
+                check(wallet.init(0, lightWallet = false)) { "Node initialization failed" }
+                requireAppliedProxy(wallet)
+                check(wallet.setTrustedDaemon(true)) { "Could not apply daemon trust policy" }
+                check(
+                    WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
+                        transportController.config.value.sameRoute(transport) && !LwsConfig.load(prefs, profile).enabled,
+                ) { "Wallet session changed before saving RPC" }
+                check(persistNode(node, profile)) { "Cannot persist selected node" }
+                activateAppliedTransport(wallet)
+                wallet.startRefresh()
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { failClosedWalletRoute(wallet, profile) }
+                throw cancelled
+            } catch (e: Exception) {
+                failClosedWalletRoute(wallet, profile)
+                throw e
+            }
+        } else {
+            check(
+                WalletManager.instance?.wallet === null && WalletSession.profile == profile &&
+                    transportController.config.value.sameRoute(transport) && !LwsConfig.load(prefs, profile).enabled,
+            ) { "Wallet session changed before saving RPC" }
+            check(persistNode(node, profile)) { "Cannot persist selected node" }
+        }
+    }
+
+    private fun applyEndpoint(
+        manager: WalletManager,
+        wallet: Wallet,
+        endpoint: TransportEndpoint,
+    ) {
+        val previousManager = manager.proxy
+        val previousWallet = wallet.appliedProxy
+        try {
+            when (endpoint) {
+                is TransportEndpoint.Socks5 -> {
+                    val address = endpoint.endpoint.formatted
+                    check(manager.setProxy(address)) { "Transport proxy was rejected" }
+                    if (!wallet.setProxy(address)) {
+                        throw IllegalStateException("Wallet proxy was rejected")
+                    }
+                }
+
+                TransportEndpoint.Direct -> {
+                    check(manager.clearProxy()) { "Clearing the proxy was rejected" }
+                    if (!wallet.clearProxy()) {
+                        throw IllegalStateException("Clearing the wallet proxy was rejected")
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // Restore both sides. If rollback cannot be verified, fail closed and require
+            // reopening the wallet rather than leaving a half-applied route.
+            val managerRestored =
+                if (previousManager.isNotEmpty()) manager.setProxy(previousManager) else manager.clearProxy()
+            val walletRestored =
+                if (previousWallet.isNotEmpty()) wallet.setProxy(previousWallet) else wallet.clearProxy()
+            if (!managerRestored || !walletRestored) {
+                wallet.pauseRefresh()
+                wallet.setOffline(true)
+                throw IllegalStateException("Transport proxy rollback failed", e)
+            }
+            throw e
+        }
+    }
+
+    private fun nodeFromPrefs(
+        host: String,
+        rpcPort: Int,
+        username: String,
+        password: String,
+        lws: Boolean,
+        useTls: Boolean,
+    ): Node? =
+        Node.fromJson(
+            JSONObject()
+                .apply {
+                    put(NodeFields.RPC_HOST.value, host)
+                    put(NodeFields.NODE_TLS.value, useTls)
+                    put(NodeFields.RPC_PORT.value, rpcPort)
+                    put(NodeFields.RPC_USERNAME.value, username)
+                    put(NodeFields.RPC_PASSWORD.value, password)
+                    put(NodeFields.RPC_NETWORK.value, AnonConfig.getNetworkType().toString())
+                    put(NodeFields.NODE_NAME.value, if (lws) "lws" else "anon")
+                },
+        )
+
+    private fun persistNode(
+        node: Node,
+        profile: WalletProfile,
+    ): Boolean {
+        val hostKey = nodePreferenceKey(NodeFields.RPC_HOST, profile)
+        val tlsKey = nodePreferenceKey(NodeFields.NODE_TLS, profile)
+        val portKey = nodePreferenceKey(NodeFields.RPC_PORT, profile)
+        val usernameKey = nodePreferenceKey(NodeFields.RPC_USERNAME, profile)
+        val passwordKey = nodePreferenceKey(NodeFields.RPC_PASSWORD, profile)
+        val networkKey = nodePreferenceKey(NodeFields.RPC_NETWORK, profile)
+        val nameKey = nodePreferenceKey(NodeFields.NODE_NAME, profile)
+        val previous =
+            listOf(
+                hostKey to prefs.safeString(hostKey, null),
+                portKey to prefs.safeInt(portKey, 0),
+                usernameKey to prefs.safeString(usernameKey, ""),
+                passwordKey to prefs.safeString(passwordKey, ""),
+                networkKey to prefs.safeString(networkKey, null),
+                nameKey to prefs.safeString(nameKey, null),
+            )
+        val previousTls = prefs.safeBoolean(tlsKey, false)
+        val saved =
+            prefs.commitEdit {
+                putString(hostKey, node.host)
+                putBoolean(tlsKey, node.useTls)
+                putInt(portKey, node.rpcPort)
+                putString(usernameKey, node.username)
+                putString(passwordKey, node.password)
+                putString(networkKey, AnonConfig.getNetworkType().toString())
+                putString(nameKey, node.name)
+            }
+        if (saved) return true
+        // A failed commit may have changed the in-memory preference map. Restore the
+        // captured active endpoint or fail closed instead of leaving mixed credentials.
+        val restored =
+            runCatching {
+                prefs.commitEdit {
+                    for ((key, value) in previous) {
+                        when (key) {
+                            hostKey, networkKey, nameKey -> {
+                                if (value == null) remove(key) else putString(key, value as String)
+                            }
+
+                            portKey -> {
+                                putInt(key, value as Int)
+                            }
+
+                            usernameKey, passwordKey -> {
+                                putString(key, value as String)
+                            }
+                        }
+                    }
+                    putBoolean(tlsKey, previousTls)
+                }
+            }.getOrDefault(false)
+        check(restored) { "Node preference rollback failed" }
+        return false
+    }
+
+    private fun updateDaemon(
+        wallet: Wallet,
+        node: Node,
+        lightWallet: Boolean,
+    ) {
+        val manager = checkNotNull(WalletManager.instance) { "Wallet manager unavailable" }
+        check(
+            !walletState.backgroundSync &&
+                !walletState.backgroundSyncRunning &&
+                !walletState.backgroundSyncFaulted,
+        ) { "Wallet is locked" }
+        requireAppliedProxy(wallet)
+        walletState.setLoading(true)
+        wallet.pauseRefresh()
+        walletState.setOffline(true)
+        // Callers state the backend explicitly: startup applies the pending mode before
+        // wallet.init(), and a pending enable/disable must not change trust or skip the
+        // node-network check for the current RPC wallet.
+        val lwsActive = lightWallet
+        try {
+            if (!lwsActive) {
+                require(NodeSelectionPolicy.accepts(transportController.config.value, node, AnonConfig.getNetworkType())) {
+                    "Node network does not match the selected transport"
+                }
+            }
+            if (lwsActive) check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
+            manager.setDaemon(node)
+            requireAppliedProxy(wallet)
+            wallet.setOffline(false)
+            walletState.updateDaemon(
+                DaemonInfo(
+                    daemon = node.hostPort,
+                    Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
+                    daemonHeight = 0L,
+                ),
+            )
+            check(wallet.setTrustedDaemon(!lwsActive)) { "Could not apply daemon trust policy" }
+            walletState.setLoading(false)
+        } catch (e: Exception) {
+            if (manager.wallet !== wallet) throw e
+            wallet.pauseRefresh()
+            wallet.setOffline(true)
+            walletState.setOffline(true)
+            walletState.updateDaemon(
+                DaemonInfo(
+                    daemon = null,
+                    Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
+                    daemonHeight = 0L,
+                ),
+            )
+            walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+            walletState.clearSyncState()
+            clearTrustOrFault(wallet, WalletSession.profile)
+            walletState.setLoading(false)
+            throw e
+        }
+    }
+
+    /**
+     * Verifies the active profile/session and passphrase hash, closes the wallet under
+     * the network locks, removes only that profile via the close callback, and resets the
+     * session to MAIN; refuses locked or mismatched sessions.
+     */
+    internal suspend fun wipe(
+        wallet: Wallet,
+        profile: WalletProfile,
+        passPhrase: String,
+    ): Boolean =
+        walletNetworkMutex.withLock {
+            val context = AnonConfig.context ?: throw UnableToWipeWallet()
+            val manager = WalletManager.instance ?: throw UnableToWipeWallet()
+            val walletFile = WalletProfileStore.walletFile(context, profile)
+
+            fun isAuthorizedSession() =
+                WalletSession.profile == profile &&
+                    manager.managedWalletAt(walletFile) === wallet &&
+                    !walletState.backgroundSync && !walletState.backgroundSyncRunning
+            if (!isAuthorizedSession()) throw UnableToWipeWallet()
+            val hashKey = WalletProfileStore.passphraseHashKey(profile)
+            val hash = prefs.safeString(hashKey, null)
+            if (hash.isNullOrEmpty() || KeyStoreHelper.getCrazyPass(context, passPhrase) != hash) return@withLock false
+
+            WalletProfileStore.tryProfileMutationSuspend(onBusy = { throw UnableToWipeWallet() }) {
+                if (!isAuthorizedSession() || prefs.safeString(hashKey, null) != hash) throw UnableToWipeWallet()
+                transportApplyMutex.withLock {
+                    if (!isAuthorizedSession() || prefs.safeString(hashKey, null) != hash) throw UnableToWipeWallet()
+                    appliedTransport = null
+                    embeddedTorRecovery = null
+                    wallet.pauseRefresh()
+                    if (!isAuthorizedSession()) throw UnableToCloseWallet()
+                    var profileRemoved = false
+                    val closed =
+                        manager.close(wallet) {
+                            profileRemoved = WalletProfileStore.removeProfile(context, prefs, profile, manager)
+                        }
+                    if (!closed) throw UnableToCloseWallet()
+                    // Native close succeeded, so the old session is no longer usable even
+                    // if credential cleanup reported a partial deletion.
+                    WalletSession.reset()
+                    walletState.resetSession(WalletProfile.MAIN)
+                    appliedTransport = null
+                    embeddedTorRecovery = null
+                    if (!profileRemoved) throw UnableToWipeWallet()
+                }
+                true
+            }
+        }
+}

@@ -70,7 +70,6 @@
 
     <string name="pay_to_many">Pay to many</string>
     <string name="pay_to_many_description">One transaction with several outputs. Each row needs a valid Monero address and an exact amount.</string>
-    <string name="pay_to_many_view_only">Not available in this view-only build: the airgapped multi-destination flow is not implemented yet.</string>
     <string name="pay_to_many_recipient">Recipient %1$d</string>
     <string name="add_recipient">Add recipient</string>
     <string name="remove_recipient">Remove recipient</string>
@@ -131,19 +130,18 @@
 
     <string name="wallet_locked_offline">Wallet Locked: Offline</string>
     <string name="offline">Offline</string>
-    <string name="wallet_locked_synced">Wallet Locked: Synced: %1$d</string>
+    <string name="wallet_locked_synced">Wallet locked: synced</string>
     <string name="loading_wallet">Loading wallet…</string>
     <string name="disconnected">Disconnected</string>
     <string name="daemon_disconnected">Daemon Disconnected</string>
     <string name="wrong_version">Wrong Version</string>
-    <string name="synced_height">Synced: %1$d</string>
+    <string name="synced_height">Synced</string>
     <string name="syncing">Syncing…</string>
     <string name="syncing_blocks_left">Syncing: %1$s blocks left</string>
     <string name="syncing_completed">Syncing blocks completed</string>
     <string name="transaction_received">Transaction received</string>
     <string name="notification_channel_wallet">Wallet service</string>
     <string name="notification_channel_wallet_activity">Wallet activity</string>
-    <string name="tor_daemon_suffix"> | Tor Daemon: %1$s</string>
 
     <string name="allow">Allow</string>
     <string name="open_app_settings">Open App Settings</string>
@@ -161,7 +159,7 @@
     <string name="what_will_be_signed">What will be signed</string>
     <string name="signed_tx">SIGNED TX</string>
     <string name="broadcast_failed_generic">Unable to broadcast transaction</string>
-    <string name="signing_hint_omit_outputs">On NERO open the menu, tap Show Outputs, scan it here, then send again.</string>
+    <string name="signing_hint_omit_outputs">On NERO open the menu, tap Show Outputs, scan it here, then re-import the unsigned transaction and review again.</string>
     <string name="unsigned_tx">UNSIGNED TX</string>
 
     <string name="import_polyseed">IMPORT POLYSEED MNEMONIC</string>
@@ -233,7 +231,7 @@
     <string name="network_orbot">Orbot</string>
     <string name="network_invizible_tor">InviZible Pro — Tor</string>
     <string name="network_system_vpn">System VPN</string>
-    <string name="network_i2pd">i2pd / external I2P</string>
+    <string name="network_i2pd">i2pd / external I2P (local SOCKS5)</string>
     <string name="network_invizible_i2p">InviZible Pro — I2P</string>
     <string name="network_custom_proxy">Custom proxy</string>
     <string name="network_status">Connection status</string>
@@ -246,6 +244,7 @@
     <string name="network_transport">Transport</string>
     <string name="network_proxy_host">Proxy host (numeric or localhost)</string>
     <string name="network_proxy_port">Proxy port</string>
+    <string name="network_proxy_external_hint">External provider modes require a loopback address; a custom proxy may use a remote numeric address. Enter an unauthenticated SOCKS5 port — not HTTP, SAM, or control — and start the provider before applying.</string>
     <string name="network_apply">Apply</string>
     <string name="network_auto_select">Select a compatible node automatically</string>
     <string name="network_prefer_trusted">Prefer trusted nodes</string>
@@ -259,11 +258,14 @@
     <string name="network_error_apply">The transport could not be applied. No fallback was used.</string>
     <string name="network_error_no_node">No saved node matches the selected transport</string>
     <string name="network_error_vpn">The system VPN is not active</string>
+    <string name="network_error_external_proxy_unreachable">The external proxy is unreachable. Make sure it is running and accepts unauthenticated SOCKS5 connections.</string>
+    <string name="network_error_tor_timeout">Embedded Tor did not become ready in time. Try again or check the Tor logs.</string>
     <string name="network_clearnet">Clearnet</string>
     <string name="network_onion">.onion</string>
     <string name="network_i2p">.i2p</string>
     <string name="network_trusted">Trusted</string>
     <string name="node_network_mismatch">The node network does not match the selected transport</string>
+    <string name="clearnet_node_requires_tls">Clearnet nodes require TLS except for direct loopback in system VPN mode</string>
     <string name="network_warning_vpn_clearnet">System VPN mode uses clearnet nodes. Android cannot prove that this app is included in the VPN, and this is not a guarantee against every DNS or IPv6 leak.</string>
     <string name="network_rpc_status">RPC: %1$s</string>
     <string name="network_rpc_connected">Connected</string>
@@ -271,10 +273,13 @@
     <string name="network_i2p_java_instructions">Install I2P for Android, open I2PTunnel, create a SOCKS client tunnel listening on 127.0.0.1, and enter that port here. %1$s does not start or configure the I2P app.</string>
     <string name="network_i2p_java_missing">The official I2P for Android app is not installed.</string>
     <string name="network_i2p_java_open">Open official I2P downloads</string>
+    <string name="network_i2p_external_browser_title">Open external browser?</string>
+    <string name="network_i2p_external_browser_warning">This opens geti2p.net in your device\'s default browser, outside %1$s\'s selected Tor, I2P, or proxy transport. The site and browser can see your IP address. Continue?</string>
+    <string name="network_i2p_external_browser_open">Open in browser</string>
     <string name="network_error_i2p_app">The official I2P for Android app is not installed</string>
 
     <string name="lws_tls">Use HTTPS/TLS</string>
-    <string name="lws_tls_supporting">Clearnet LWS connections require TLS except for loopback addresses in system VPN mode. For .onion and .i2p, TLS is optional.</string>
+    <string name="lws_tls_supporting">Clearnet LWS connections require TLS except for loopback addresses in system VPN mode. A remote custom SOCKS5 proxy also requires TLS. For local .onion and .i2p paths, TLS is optional.</string>
     <string name="lws_transport_network">Transport network: %1$s</string>
     <string name="lws_transport_compatible">The LWS destination is compatible with the selected transport</string>
     <string name="lws_transport_incompatible">The LWS destination is incompatible with the selected transport</string>
@@ -287,4 +292,33 @@
     <string name="network_lws_disabled">Disabled</string>
     <string name="network_lws_status">LWS: %1$s</string>
     <string name="network_lws_restart_required">LWS is still active in this session. Restart the wallet to apply the new transport.</string>
+
+    <string name="lws_transport_invalid">The selected transport configuration is invalid. Fix the transport before enabling LWS.</string>
+    <string name="lws_remote_proxy_requires_tls">TLS is required when using a remote custom SOCKS5 proxy.</string>
+    <string name="lws_tls_enabled">enabled</string>
+    <string name="lws_tls_disabled">disabled</string>
+    <string name="lws_consent_summary">Server: %1$s\nTransport: %2$s (%3$s)\nTLS: %4$s\nSaving takes effect after restarting the wallet.</string>
+    <string name="lws_error_session_changed">The wallet session changed. Reload LWS settings and try again.</string>
+    <string name="lws_error_consent_changed">The saved LWS configuration changed. Review the server and confirm again.</string>
+    <string name="lws_error_transport_changed">The transport changed while saving. Review the current transport.</string>
+    <string name="lws_error_profile_busy">Wallet profile is busy. Try again.</string>
+    <string name="lws_error_persist_failed">Could not save the LWS configuration.</string>
+    <string name="network_lws_enable_restart_required">LWS is enabled in settings but not yet active. Restart the wallet to use it.</string>
+    <string name="network_lws_disable_restart_required">LWS is still active in this session. Restart the wallet to disable it.</string>
+    <string name="network_lws_pending_enable">Saved: enabled. Restart required.</string>
+    <string name="network_lws_pending_disable">Saved: disabled. Restart required.</string>
+    <string name="remote_proxy_requires_tls">TLS is required for nodes reached through a remote custom SOCKS5 proxy.</string>
+    <string name="lws_error_invalid_config">The saved LWS configuration is invalid. Fix the host and port.</string>
+    <string name="amounts_hidden_review">Amounts are hidden by stealth mode.</string>
+    <string name="verify_signature_explanation">A valid signature proves control of the address key, not the signer’s identity or spending authority. Sharing a signature can link an address to activity.</string>
+    <string name="locked_output">LOCKED</string>
+    <string name="coin_control_lws_unavailable">Coin control and freeze/thaw are unavailable while light-wallet mode is active.</string>
+    <string name="payment_id">Payment ID</string>
+    <string name="backup_unavailable_view_only">Encrypted backup export is unavailable in NERO.</string>
+    <string name="node_required_view_only">NERO requires a node before it can build unsigned transactions.</string>
+    <string name="payment_id_unsupported_pay_to_many">Payment IDs are not supported for multi-recipient payments.</string>
+    <plurals name="pin_digits_entered">
+        <item quantity="one">%1$d digit entered</item>
+        <item quantity="other">%1$d digits entered</item>
+    </plurals>
 </resources>

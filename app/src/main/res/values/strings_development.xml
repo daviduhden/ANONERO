@@ -31,4 +31,6 @@
     <string name="private_service_body">Service active</string>
     <string name="private_activity_body">New activity</string>
     <string name="log_share_failed">Could not share diagnostics.</string>
+    <string name="retry">Retry</string>
+    <string name="could_not_export">Could not export</string>
 </resources>

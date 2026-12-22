@@ -15,8 +15,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Derived from Monerujo (https://github.com/m2049r/xmrwallet) and modified
- * for ANONERO. See NOTICE.
+ * Derived from Monerujo (https://github.com/m2049r/xmrwallet) and
+ * modified for ANONERO. See NOTICE.
  */
 
 #include <inttypes.h>
@@ -63,22 +63,29 @@ extern "C" {
  * JNI boundary overview
  * ---------------------
  * Kotlin declares the ABI as `external` methods; every declaration must have a matching
- * Java_io_anonero_* export. The static contract checker verifies export names and
+ * Java_dev_uhden_* export. The static contract checker verifies export names and
  * four model constructors. Full signature and linkage checks require CI.
  *
- * - `jlong` handles encode native pointers. The wallet manager closes wallets, while
- *   history and coin handles borrow objects from the live wallet. Transaction wrappers
- *   use their respective disposal entry points. Keep handles in process memory.
- * - JNI_OnLoad caches global class references for use from native callback threads.
- *   Callback targets are also global references. Each callback takes a local reference
- *   under the listener mutex, then calls Kotlin after releasing the mutex.
+ * - `jlong` handles encode native pointers. The wallet manager closes wallets;
+ *   `getHistoryJ`/`getCoinsJ` return non-owning pointers valid only while that wallet is
+ *   open. `PendingTransaction` is released through `wallet->disposeTransaction`;
+ *   `loadUnsignedTx` transfers ownership to `disposeUnsignedTransaction` (direct delete).
+ *   `listenerHandle` is the adapter owned and deleted by `closeJ` after confirmed close.
+ *   Keep handles in process memory; never expose them to UI code.
+ * - JNI_OnLoad caches global class and method IDs once for use from native callback
+ *   threads. Callback targets are also global references. Each callback takes a local
+ *   reference under the process-wide listener mutex, releases it, then calls Kotlin.
  * - Wallet2 calls may block on disk, network, or refresh work. A callback can arrive
  *   on a wallet2 thread and must use the JNIEnv for that thread.
- * - Errors are returned as status values, null/zero handles, or wallet2 error strings. No
- *   C++ exception may cross the boundary; catch at the export and fail closed.
- * - The seed and private-key accessors return sensitive values to Kotlin. Keep those
- *   values, passwords, and proxy credentials out of native diagnostics.
+ * - Errors are returned as status values, null/zero handles, or fixed wallet2 error
+ *   strings. No C++ exception may cross the boundary; catch at the export and fail closed.
+ * - Seeds, private keys, passwords, addresses, amounts, transaction IDs, key images,
+ *   output public keys, node credentials, proxy strings, and wallet2 error strings are
+ *   sensitive. Keep them out of native diagnostics; return them only through their
+ *   reviewed Kotlin flow.
  */
+// These helpers throw std::overflow_error. Call them only inside an export try/catch
+// boundary that converts exceptions to the documented failure value.
 static constexpr uint64_t maxAndroidAmount =
     static_cast<uint64_t>(std::numeric_limits<jlong>::max());
 
@@ -95,6 +102,34 @@ static jlong checkedAtomicAmount(uint64_t amount) {
     return static_cast<jlong>(amount);
 }
 
+static jlong checkedNativeLong(uint64_t value) {
+    if (!fitsAndroidAmount(value))
+        throw std::overflow_error("Native wallet value exceeds Android range");
+    return static_cast<jlong>(value);
+}
+
+static jint checkedNativeInt(uint32_t value) {
+    if (value > static_cast<uint32_t>(std::numeric_limits<jint>::max()))
+        throw std::overflow_error("Native wallet index exceeds Android range");
+    return static_cast<jint>(value);
+}
+
+static jint checkedCollectionSize(size_t size) {
+    if (size > static_cast<size_t>(std::numeric_limits<jint>::max()))
+        throw std::overflow_error("Native wallet list exceeds Android range");
+    return static_cast<jint>(size);
+}
+
+// Best-effort zeroization of temporary sensitive buffers. This does not guarantee
+// erasure of copies held by wallet2, Kotlin, the JVM heap, or swap.
+static void wipeMemory(void *data, size_t size) noexcept {
+    volatile unsigned char *bytes = static_cast<volatile unsigned char *>(data);
+    while (size-- > 0)
+        *bytes++ = 0;
+}
+
+// Class/method IDs are initialized once in JNI_OnLoad. _listenerMutex is process-wide
+// for listener-target swaps and local callback-reference acquisition.
 static JavaVM *cachedJVM;
 static jclass class_ArrayList;
 static jclass class_WalletListener;
@@ -102,8 +137,14 @@ static jclass class_TransactionInfo;
 static jclass class_Transfer;
 static jclass class_WalletStatus;
 static jclass class_CoinsInfo;
+static jmethodID method_WalletListener_updated;
+static jmethodID method_WalletListener_refreshed;
+static jmethodID method_WalletListener_newBlock;
+static jmethodID method_WalletListener_unconfirmedMoneyReceived;
 std::mutex _listenerMutex;
 
+// Consumes the local reference, clears lookup exceptions, and returns null on failure so
+// JNI_OnLoad can clean up every cached reference and fail closed.
 static jclass cacheGlobalClass(JNIEnv *env, const char *name) {
     jclass local = env->FindClass(name);
     if (local == nullptr) {
@@ -120,7 +161,10 @@ static jclass cacheGlobalClass(JNIEnv *env, const char *name) {
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *jvm, void *reserved) {
     (void)reserved;
-    cachedJVM = jvm;
+    if (jvm == nullptr)
+        return JNI_ERR;
+    if (cachedJVM != nullptr)
+        return JNI_VERSION_1_6;
     // Native wallet2 logging is independent of Kotlin's logging and stealth policy.
     // Never rely on an upstream default before the first wallet operation.
     try {
@@ -128,21 +172,66 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *jvm, void *reserved) {
     } catch (...) {
         return JNI_ERR;
     }
-    JNIEnv *jenv;
-    if (jvm->GetEnv(reinterpret_cast<void **>(&jenv), JNI_VERSION_1_6) != JNI_OK) {
-        return -1;
+    JNIEnv *jenv = nullptr;
+    if (jvm->GetEnv(reinterpret_cast<void **>(&jenv), JNI_VERSION_1_6) != JNI_OK ||
+        jenv == nullptr) {
+        return JNI_ERR;
     }
+    cachedJVM = jvm;
 
     class_ArrayList = cacheGlobalClass(jenv, "java/util/ArrayList");
-    class_TransactionInfo = cacheGlobalClass(jenv, "io/anonero/model/TransactionInfo");
-    class_Transfer = cacheGlobalClass(jenv, "io/anonero/model/Transfer");
-    class_WalletListener = cacheGlobalClass(jenv, "io/anonero/model/WalletListener");
-    class_WalletStatus = cacheGlobalClass(jenv, "io/anonero/model/Wallet$Status");
-    class_CoinsInfo = cacheGlobalClass(jenv, "io/anonero/model/CoinsInfo");
+    class_TransactionInfo = cacheGlobalClass(jenv, "dev/uhden/model/TransactionInfo");
+    class_Transfer = cacheGlobalClass(jenv, "dev/uhden/model/Transfer");
+    class_WalletListener = cacheGlobalClass(jenv, "dev/uhden/model/WalletListener");
+    class_WalletStatus = cacheGlobalClass(jenv, "dev/uhden/model/Wallet$Status");
+    class_CoinsInfo = cacheGlobalClass(jenv, "dev/uhden/model/CoinsInfo");
 
     if (class_ArrayList == nullptr || class_TransactionInfo == nullptr ||
         class_Transfer == nullptr || class_WalletListener == nullptr ||
         class_WalletStatus == nullptr || class_CoinsInfo == nullptr) {
+        LOGE("JNI_OnLoad: required Kotlin class is missing");
+    } else {
+        method_WalletListener_updated = jenv->GetMethodID(class_WalletListener, "updated", "()V");
+        if (method_WalletListener_updated == nullptr || jenv->ExceptionCheck()) {
+            if (jenv->ExceptionCheck())
+                jenv->ExceptionClear();
+            method_WalletListener_updated = nullptr;
+        } else {
+            method_WalletListener_refreshed =
+                jenv->GetMethodID(class_WalletListener, "refreshed", "()V");
+            if (method_WalletListener_refreshed == nullptr || jenv->ExceptionCheck()) {
+                if (jenv->ExceptionCheck())
+                    jenv->ExceptionClear();
+                method_WalletListener_refreshed = nullptr;
+            } else {
+                method_WalletListener_newBlock =
+                    jenv->GetMethodID(class_WalletListener, "newBlock", "(J)V");
+                if (method_WalletListener_newBlock == nullptr || jenv->ExceptionCheck()) {
+                    if (jenv->ExceptionCheck())
+                        jenv->ExceptionClear();
+                    method_WalletListener_newBlock = nullptr;
+                } else {
+                    method_WalletListener_unconfirmedMoneyReceived = jenv->GetMethodID(
+                        class_WalletListener, "unconfirmedMoneyReceived", "(Ljava/lang/String;J)V");
+                    if (method_WalletListener_unconfirmedMoneyReceived == nullptr ||
+                        jenv->ExceptionCheck()) {
+                        if (jenv->ExceptionCheck())
+                            jenv->ExceptionClear();
+                        method_WalletListener_unconfirmedMoneyReceived = nullptr;
+                    }
+                }
+            }
+        }
+    }
+    // A partial initialization releases every cached global reference, clears cachedJVM,
+    // and returns JNI_ERR. A successful load returns the version on later calls without
+    // reloading.
+    if (class_ArrayList == nullptr || class_TransactionInfo == nullptr ||
+        class_Transfer == nullptr || class_WalletListener == nullptr ||
+        class_WalletStatus == nullptr || class_CoinsInfo == nullptr ||
+        method_WalletListener_updated == nullptr || method_WalletListener_refreshed == nullptr ||
+        method_WalletListener_newBlock == nullptr ||
+        method_WalletListener_unconfirmedMoneyReceived == nullptr) {
         LOGE("JNI_OnLoad: required Kotlin class is missing");
         auto release = [jenv](jclass &c) {
             if (c != nullptr) {
@@ -156,6 +245,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *jvm, void *reserved) {
         release(class_WalletListener);
         release(class_WalletStatus);
         release(class_CoinsInfo);
+        method_WalletListener_updated = nullptr;
+        method_WalletListener_refreshed = nullptr;
+        method_WalletListener_newBlock = nullptr;
+        method_WalletListener_unconfirmedMoneyReceived = nullptr;
+        cachedJVM = nullptr;
         return -1;
     }
     return JNI_VERSION_1_6;
@@ -165,6 +259,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *jvm, void *reserved) {
 #endif
 
 int attachJVM(JNIEnv **jenv) {
+    if (cachedJVM == nullptr) {
+        LOGE("JVM unavailable");
+        return JNI_ERR;
+    }
     int envStat = cachedJVM->GetEnv((void **)jenv, JNI_VERSION_1_6);
     if (envStat == JNI_EDETACHED) {
         if (cachedJVM->AttachCurrentThread(ANON_ATTACH_ARG(jenv), nullptr) != 0) {
@@ -190,6 +288,9 @@ void detachJVM(JNIEnv *jenv, int envStat) {
     }
 }
 
+// Returns the original GetEnv status. JNI_EDETACHED means this scope attached the
+// current wallet2 thread; detachJVM clears and logs callback exceptions and detaches only
+// when this scope attached.
 class ScopedCallbackEnv {
   public:
     ScopedCallbackEnv() : env_(nullptr), status_(attachJVM(&env_)) {}
@@ -221,16 +322,45 @@ class ScopedLocalRef {
 
     jobject get() const noexcept { return ref_; }
 
+    // Transfers ownership of the local reference to the caller.
+    jobject release() noexcept {
+        jobject ref = ref_;
+        ref_ = nullptr;
+        return ref;
+    }
+
   private:
     JNIEnv *env_;
     jobject ref_;
 };
 
+// Use JNI_ABORT for borrowed read-only input arrays so the Java buffer is not modified.
+class ScopedByteArrayElements {
+  public:
+    ScopedByteArrayElements(JNIEnv *env, jbyteArray array, jbyte *data, jint mode) noexcept
+        : env_(env), array_(array), data_(data), mode_(mode) {}
+    ~ScopedByteArrayElements() noexcept {
+        if (data_ != nullptr)
+            env_->ReleaseByteArrayElements(array_, data_, mode_);
+    }
+
+    ScopedByteArrayElements(const ScopedByteArrayElements &) = delete;
+    ScopedByteArrayElements &operator=(const ScopedByteArrayElements &) = delete;
+
+  private:
+    JNIEnv *env_;
+    jbyteArray array_;
+    jbyte *data_;
+    jint mode_;
+};
+
 /*
  * Keep the adapter installed for the lifetime of the native wallet. wallet2
  * does not synchronize listener pointer replacement with its refresh callbacks.
- * Only the Java target is replaceable. Callbacks hold a local reference and
- * release the mutex before calling Kotlin.
+ * Only the Java target is replaceable. Callbacks run on wallet2 threads, acquire
+ * only a local Java reference under _listenerMutex, release the mutex, then call
+ * Kotlin. A callback may finish against a previous Java target after replacement;
+ * pending callback exceptions are dropped at the boundary.
  */
 struct MyWalletListener : Monero::WalletListener {
     jobject jlistener = nullptr;
@@ -250,13 +380,14 @@ struct MyWalletListener : Monero::WalletListener {
 
     // Only use before publication or after wallet2 has joined the refresh thread.
     void releaseJavaListener(JNIEnv *env) noexcept {
-        if (jlistener != nullptr)
+        std::lock_guard<std::mutex> lock(_listenerMutex);
+        if (jlistener != nullptr) {
             env->DeleteGlobalRef(jlistener);
+            jlistener = nullptr;
+        }
     }
 
-    /*
-     * @brief updated  - generic callback, called when any event (sent/received/block reveived/etc) happened with the wallet;
-     */
+    // @brief updated - generic callback for any event (sent/received/block received/etc).
     void updated() {
         ScopedCallbackEnv callbackEnv;
         JNIEnv *jenv = callbackEnv.get();
@@ -277,10 +408,9 @@ struct MyWalletListener : Monero::WalletListener {
         }
         ScopedLocalRef listenerRef(jenv, listener);
 
-        jmethodID listenerClass_updated = jenv->GetMethodID(class_WalletListener, "updated", "()V");
-        if (listenerClass_updated == nullptr || jenv->ExceptionCheck())
+        if (method_WalletListener_updated == nullptr || jenv->ExceptionCheck())
             return;
-        jenv->CallVoidMethod(listener, listenerClass_updated);
+        jenv->CallVoidMethod(listener, method_WalletListener_updated);
     }
 
     /*
@@ -288,10 +418,11 @@ struct MyWalletListener : Monero::WalletListener {
      * @param txId       - transaction id
      * @param amount     - amount
      */
+    // Intentionally not delivered to Kotlin and never logged: transaction IDs and
+    // amounts are sensitive and must not cross more boundaries than required.
     void moneySpent(const std::string &txId, uint64_t amount) {
         (void)txId;
         (void)amount;
-        // Sensitive amounts and transaction ids are not logged.
     }
 
     /*
@@ -299,10 +430,11 @@ struct MyWalletListener : Monero::WalletListener {
      * @param txId          - transaction id
      * @param amount        - amount
      */
+    // Intentionally not delivered to Kotlin and never logged: transaction IDs and
+    // amounts are sensitive and must not cross more boundaries than required.
     void moneyReceived(const std::string &txId, uint64_t amount) {
         (void)txId;
         (void)amount;
-        // Sensitive amounts and transaction ids are not logged.
     }
 
     /*
@@ -338,11 +470,10 @@ struct MyWalletListener : Monero::WalletListener {
         if (jstring1 == nullptr || jenv->ExceptionCheck())
             return;
 
-        jmethodID listenerClass_newBlock = jenv->GetMethodID(
-            class_WalletListener, "unconfirmedMoneyReceived", "(Ljava/lang/String;J)V");
-        if (listenerClass_newBlock == nullptr || jenv->ExceptionCheck())
+        if (method_WalletListener_unconfirmedMoneyReceived == nullptr || jenv->ExceptionCheck())
             return;
-        jenv->CallVoidMethod(listener, listenerClass_newBlock, jstring1, amountLong);
+        jenv->CallVoidMethod(listener, method_WalletListener_unconfirmedMoneyReceived, jstring1,
+                             amountLong);
     }
 
     /*
@@ -369,12 +500,12 @@ struct MyWalletListener : Monero::WalletListener {
         }
         ScopedLocalRef listenerRef(jenv, listener);
 
-        jlong h = static_cast<jlong>(height);
-        jmethodID listenerClass_newBlock =
-            jenv->GetMethodID(class_WalletListener, "newBlock", "(J)V");
-        if (listenerClass_newBlock == nullptr || jenv->ExceptionCheck())
+        if (!fitsAndroidAmount(height))
             return;
-        jenv->CallVoidMethod(listener, listenerClass_newBlock, h);
+        jlong h = static_cast<jlong>(height);
+        if (method_WalletListener_newBlock == nullptr || jenv->ExceptionCheck())
+            return;
+        jenv->CallVoidMethod(listener, method_WalletListener_newBlock, h);
     }
 
     /*
@@ -400,14 +531,14 @@ struct MyWalletListener : Monero::WalletListener {
         }
         ScopedLocalRef listenerRef(jenv, listener);
 
-        jmethodID listenerClass_refreshed =
-            jenv->GetMethodID(class_WalletListener, "refreshed", "()V");
-        if (listenerClass_refreshed == nullptr || jenv->ExceptionCheck())
+        if (method_WalletListener_refreshed == nullptr || jenv->ExceptionCheck())
             return;
-        jenv->CallVoidMethod(listener, listenerClass_refreshed);
+        jenv->CallVoidMethod(listener, method_WalletListener_refreshed);
     }
 };
 
+// Borrowed UTF-8 released on scope exit. Callers must check get() for null; construction
+// skips JNI calls when an exception is already pending.
 class ScopedUtfChars {
   public:
     ScopedUtfChars(JNIEnv *env, jstring value)
@@ -444,6 +575,8 @@ class ScopedAtomicFlagReset {
     std::atomic<bool> &flag_;
 };
 
+// Rejects non-positive amounts and cumulative overflow; any failure returns an empty
+// vector, which callers must treat as a failed conversion.
 std::vector<std::uint64_t> java2cpp_long(JNIEnv *env, jlongArray longArray) {
     std::vector<std::uint64_t> result;
     if (longArray == nullptr || env->ExceptionCheck())
@@ -478,6 +611,8 @@ bool java2cpp_bytes(JNIEnv *env, jbyteArray array, std::string &result) {
     return !env->ExceptionCheck();
 }
 
+// Copies input without modifying the Java array and preserves any pending JVM exception.
+// Rejects null, non-string, or unreadable elements as a whole batch.
 std::vector<std::string> java2cpp_string_array(JNIEnv *env, jobjectArray array) {
     std::vector<std::string> result;
     if (array == nullptr || env->ExceptionCheck())
@@ -485,10 +620,14 @@ std::vector<std::string> java2cpp_string_array(JNIEnv *env, jobjectArray array) 
     jsize len = env->GetArrayLength(array);
     if (env->ExceptionCheck())
         return result;
+    ScopedLocalRef stringClass(env, env->FindClass("java/lang/String"));
+    if (env->ExceptionCheck() || stringClass.get() == nullptr)
+        return {};
     result.reserve(len);
     for (jsize i = 0; i < len; i++) {
         ScopedLocalRef element_ref(env, env->GetObjectArrayElement(array, i));
-        if (env->ExceptionCheck() || element_ref.get() == nullptr)
+        if (env->ExceptionCheck() || element_ref.get() == nullptr ||
+            !env->IsInstanceOf(element_ref.get(), static_cast<jclass>(stringClass.get())))
             return {};
         jstring element = static_cast<jstring>(element_ref.get());
         ScopedUtfChars chars(env, element);
@@ -557,6 +696,7 @@ bool java2cpp_set(JNIEnv *env, jobject arrayList, std::set<std::string> &result)
 extern "C" {
 #endif
 
+// Never overwrites a pending JVM exception and uses only fixed, non-secret caller text.
 static void throwWalletOperationFailure(JNIEnv *env, const char *message) {
     if (env->ExceptionCheck())
         return;
@@ -579,36 +719,43 @@ static_assert(!supportedNetwork(-1) && supportedNetwork(0) && supportedNetwork(1
 /* WalletManager */
 // The wallet file password protects local storage. The seed passphrase is used
 // by wallet2 to derive the wallet from its Polyseed.
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring passpharse, jstring language,
     jint networkType) {
     if (!supportedNetwork(networkType))
         return 0;
-    (void)language; // wallet2 API no longer takes a language for Polyseed creation
-    if (path == nullptr || password == nullptr || passpharse == nullptr)
+    if (path == nullptr || password == nullptr || passpharse == nullptr || language == nullptr)
         return 0;
     ScopedUtfChars pathChars(env, path);
     ScopedUtfChars passwordChars(env, password);
     ScopedUtfChars passphraseChars(env, passpharse);
+    ScopedUtfChars languageChars(env, language);
     if (pathChars.get() == nullptr || passwordChars.get() == nullptr ||
-        passphraseChars.get() == nullptr) {
+        passphraseChars.get() == nullptr || languageChars.get() == nullptr) {
         return 0;
     }
 
     try {
         std::string seed_words;
         std::string err;
-        bool _polyseedCreate = Monero::Wallet::createPolyseed(seed_words, err);
+        bool _polyseedCreate =
+            Monero::Wallet::createPolyseed(seed_words, err, std::string(languageChars.get()));
         if (!_polyseedCreate) {
             LOGE("createWalletJ(): polyseed generation failed");
             return 0;
         }
 
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet =
-            Monero::WalletManagerFactory::getWalletManager()->createWalletFromPolyseed(
-                std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-                seed_words, std::string(passphraseChars.get()), true);
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGW("createWalletJ(): wallet manager unavailable");
+            wipeMemory(seed_words.data(), seed_words.size());
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->createWalletFromPolyseed(
+            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+            seed_words, std::string(passphraseChars.get()), true);
+        wipeMemory(seed_words.data(), seed_words.size());
         if (wallet == nullptr) {
             LOGE("createWalletJ(): wallet creation failed");
             return 0;
@@ -621,7 +768,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletJ(
 }
 
 // Opening only acquires ownership. The managed session checks its flavor before use.
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_openWalletJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_openWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jint networkType, jboolean viewOnly) {
     if (!supportedNetwork(networkType))
         return 0;
@@ -635,7 +782,12 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_openWalletJ(
     (void)viewOnly; // Retain the JNI signature. configureSessionJ verifies the actual wallet.
     try {
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->openWallet(
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("openWalletJ(): wallet manager unavailable");
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->openWallet(
             std::string(pathChars.get()), std::string(passwordChars.get()), _networkType);
         if (wallet == nullptr) {
             LOGE("openWalletJ(): wallet open failed");
@@ -648,7 +800,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_openWalletJ(
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_recoveryWalletJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring mnemonic, jstring offset,
     jint networkType, jlong restoreHeight) {
     if (!supportedNetwork(networkType) || restoreHeight < 0)
@@ -666,7 +818,12 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletJ(
 
     try {
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet = Monero::WalletManagerFactory::getWalletManager()->recoveryWallet(
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("recoveryWalletJ(): wallet manager unavailable");
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->recoveryWallet(
             std::string(pathChars.get()), std::string(passwordChars.get()),
             std::string(mnemonicChars.get()), _networkType, static_cast<uint64_t>(restoreHeight),
             1, // kdf_rounds
@@ -682,7 +839,9 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletJ(
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletPolyseedJ(
+// Polyseed recovery takes no explicit height and uses the embedded Polyseed birthday
+// (restoreHeight == 0). Negative legacy restore heights are rejected before unsigned casts.
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_recoveryWalletPolyseedJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring mnemonic, jstring offset,
     jint networkType) {
     if (!supportedNetwork(networkType))
@@ -700,10 +859,14 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletPolyse
 
     try {
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet =
-            Monero::WalletManagerFactory::getWalletManager()->createWalletFromPolyseed(
-                std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-                std::string(mnemonicChars.get()), std::string(offsetChars.get()), false);
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("recoveryWalletPolyseedJ(): wallet manager unavailable");
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->createWalletFromPolyseed(
+            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+            std::string(mnemonicChars.get()), std::string(offsetChars.get()), false);
         if (wallet == nullptr) {
             LOGE("recoveryWalletPolyseedJ(): wallet recovery failed");
             return 0;
@@ -715,7 +878,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_recoveryWalletPolyse
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeysJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletFromKeysJ(
     JNIEnv *env, jobject, jstring path, jstring password, jstring language, jint networkType,
     jlong restoreHeight, jstring addressString, jstring viewKeyString, jstring spendKeyString) {
     if (!supportedNetwork(networkType) || restoreHeight < 0)
@@ -738,12 +901,16 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeys
 
     try {
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet =
-            Monero::WalletManagerFactory::getWalletManager()->createWalletFromKeys(
-                std::string(pathChars.get()), std::string(passwordChars.get()),
-                std::string(languageChars.get()), _networkType,
-                static_cast<uint64_t>(restoreHeight), std::string(addressChars.get()),
-                std::string(viewKeyChars.get()), std::string(spendKeyChars.get()));
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("createWalletFromKeysJ(): wallet manager unavailable");
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->createWalletFromKeys(
+            std::string(pathChars.get()), std::string(passwordChars.get()),
+            std::string(languageChars.get()), _networkType, static_cast<uint64_t>(restoreHeight),
+            std::string(addressChars.get()), std::string(viewKeyChars.get()),
+            std::string(spendKeyChars.get()));
         if (wallet == nullptr) {
             LOGE("createWalletFromKeysJ(): wallet creation failed");
             return 0;
@@ -755,9 +922,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromKeys
     }
 }
 
-// virtual void setSubaddressLookahead(uint32_t major, uint32_t minor) = 0;
-
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromDeviceJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletFromDeviceJ(
     JNIEnv *env, jobject, jstring path, jstring password, jint networkType, jstring deviceName,
     jlong restoreHeight, jstring subaddressLookahead) {
     if (!supportedNetwork(networkType) || restoreHeight < 0)
@@ -777,11 +942,15 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromDevi
 
     try {
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
-        Monero::Wallet *wallet =
-            Monero::WalletManagerFactory::getWalletManager()->createWalletFromDevice(
-                std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-                std::string(deviceChars.get()), static_cast<uint64_t>(restoreHeight),
-                std::string(lookaheadChars.get()));
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("createWalletFromDeviceJ(): wallet manager unavailable");
+            return 0;
+        }
+        Monero::Wallet *wallet = manager->createWalletFromDevice(
+            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+            std::string(deviceChars.get()), static_cast<uint64_t>(restoreHeight),
+            std::string(lookaheadChars.get()));
         if (wallet == nullptr) {
             LOGE("createWalletFromDeviceJ(): wallet creation failed");
             return 0;
@@ -795,7 +964,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_createWalletFromDevi
 
 // Called only after Kotlin owns the handle. PRE_VALIDATE_BACKGROUND_SYNC in
 // wallet2 clears status, so never call it on an unsuccessful acquisition.
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_configureSessionJ(
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_configureSessionJ(
     JNIEnv *env, jobject, jobject instance, jstring password, jboolean viewOnly) {
     auto *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || password == nullptr)
@@ -818,19 +987,28 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_configureSessionJ
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_walletExists(JNIEnv *env, jobject,
-                                                                            jstring path) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_walletExists(JNIEnv *env, jobject,
+                                                                           jstring path) {
     if (path == nullptr)
         return JNI_FALSE;
-    ScopedUtfChars pathChars(env, path);
-    if (pathChars.get() == nullptr)
+    try {
+        ScopedUtfChars pathChars(env, path);
+        if (pathChars.get() == nullptr)
+            return JNI_FALSE;
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.walletExists: wallet manager unavailable");
+            return JNI_FALSE;
+        }
+        bool exists = manager->walletExists(std::string(pathChars.get()));
+        return static_cast<jboolean>(exists);
+    } catch (...) {
+        LOGE("WalletManager.walletExists failed");
         return JNI_FALSE;
-    bool exists = Monero::WalletManagerFactory::getWalletManager()->walletExists(
-        std::string(pathChars.get()));
-    return static_cast<jboolean>(exists);
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_verifyWalletPassword(
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_verifyWalletPassword(
     JNIEnv *env, jobject, jstring keys_file_name, jstring password, jboolean watch_only) {
     if (keys_file_name == nullptr || password == nullptr)
         return JNI_FALSE;
@@ -839,7 +1017,12 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_verifyWalletPassw
         ScopedUtfChars passwordChars(env, password);
         if (keysChars.get() == nullptr || passwordChars.get() == nullptr)
             return JNI_FALSE;
-        bool passwordOk = Monero::WalletManagerFactory::getWalletManager()->verifyWalletPassword(
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.verifyWalletPassword: wallet manager unavailable");
+            return JNI_FALSE;
+        }
+        bool passwordOk = manager->verifyWalletPassword(
             std::string(keysChars.get()), std::string(passwordChars.get()), watch_only);
         return static_cast<jboolean>(passwordOk);
     } catch (...) {
@@ -847,9 +1030,9 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_verifyWalletPassw
     }
 }
 
-//virtual int queryWalletHardware(const std::string &keys_file_name, const std::string &password) const = 0;
-JNIEXPORT jint JNICALL Java_io_anonero_model_WalletManager_queryWalletDeviceJ(
-    JNIEnv *env, jobject, jstring keys_file_name, jstring password) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_WalletManager_queryWalletDeviceJ(JNIEnv *env, jobject,
+                                                                             jstring keys_file_name,
+                                                                             jstring password) {
     if (keys_file_name == nullptr || password == nullptr)
         return -1;
     try {
@@ -858,8 +1041,13 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_WalletManager_queryWalletDeviceJ(
         if (keysChars.get() == nullptr || passwordChars.get() == nullptr)
             return -1;
         Monero::Wallet::Device device_type;
-        bool ok = Monero::WalletManagerFactory::getWalletManager()->queryWalletDevice(
-            device_type, std::string(keysChars.get()), std::string(passwordChars.get()));
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.queryWalletDeviceJ: wallet manager unavailable");
+            return -1;
+        }
+        bool ok = manager->queryWalletDevice(device_type, std::string(keysChars.get()),
+                                             std::string(passwordChars.get()));
         if (ok)
             return static_cast<jint>(device_type);
         else
@@ -869,10 +1057,8 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_WalletManager_queryWalletDeviceJ(
     }
 }
 
-//TODO virtual bool checkPayment(const std::string &address, const std::string &txid, const std::string &txkey, const std::string &daemon_address, uint64_t &received, uint64_t &height, std::string &error) const = 0;
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_setDaemonAddressJ(JNIEnv *env, jobject,
-                                                                             jstring address) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_WalletManager_setDaemonAddressJ(JNIEnv *env, jobject,
+                                                                            jstring address) {
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr || addressChars.get()[0] == '\0') {
         throwWalletOperationFailure(env, "Daemon address unavailable");
@@ -890,90 +1076,198 @@ JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_setDaemonAddressJ(JNI
     }
 }
 
-// returns whether the daemon can be reached, and its version number
-JNIEXPORT jint JNICALL Java_io_anonero_model_WalletManager_getDaemonVersion(JNIEnv *, jobject) {
-    uint32_t version;
-    bool isConnected = Monero::WalletManagerFactory::getWalletManager()->connected(&version);
-    if (!isConnected)
-        version = 0;
-    return version;
+// Returns the daemon version, or 0 when the daemon is unreachable or the query fails.
+// Manager-level RPC methods use wallet2's own autodetect HTTP client; do not use them
+// for HTTPS/LWS until that native path is patched and verified on both ABIs.
+JNIEXPORT jint JNICALL Java_dev_uhden_model_WalletManager_getDaemonVersion(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getDaemonVersion failed");
+            return 0;
+        }
+        uint32_t version = 0;
+        bool isConnected = manager->connected(&version);
+        if (!isConnected)
+            version = 0;
+        return static_cast<jint>(version);
+    } catch (...) {
+        LOGE("WalletManager.getDaemonVersion failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_getBlockchainHeight(JNIEnv *, jobject) {
-    return Monero::WalletManagerFactory::getWalletManager()->blockchainHeight();
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_getBlockchainHeight(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getBlockchainHeight failed");
+            return 0;
+        }
+        return static_cast<jlong>(manager->blockchainHeight());
+    } catch (...) {
+        LOGE("WalletManager.getBlockchainHeight failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_getBlockchainTargetHeight(JNIEnv *,
-                                                                                      jobject) {
-    return Monero::WalletManagerFactory::getWalletManager()->blockchainTargetHeight();
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_getBlockchainTargetHeight(JNIEnv *,
+                                                                                     jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getBlockchainTargetHeight failed");
+            return 0;
+        }
+        return static_cast<jlong>(manager->blockchainTargetHeight());
+    } catch (...) {
+        LOGE("WalletManager.getBlockchainTargetHeight failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_getNetworkDifficulty(JNIEnv *,
-                                                                                 jobject) {
-    return Monero::WalletManagerFactory::getWalletManager()->networkDifficulty();
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_getNetworkDifficulty(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getNetworkDifficulty failed");
+            return 0;
+        }
+        return static_cast<jlong>(manager->networkDifficulty());
+    } catch (...) {
+        LOGE("WalletManager.getNetworkDifficulty failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jdouble JNICALL Java_io_anonero_model_WalletManager_getMiningHashRate(JNIEnv *, jobject) {
-    return Monero::WalletManagerFactory::getWalletManager()->miningHashRate();
+JNIEXPORT jdouble JNICALL Java_dev_uhden_model_WalletManager_getMiningHashRate(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getMiningHashRate failed");
+            return 0.0;
+        }
+        return static_cast<jdouble>(manager->miningHashRate());
+    } catch (...) {
+        LOGE("WalletManager.getMiningHashRate failed");
+        return 0.0;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_WalletManager_getBlockTarget(JNIEnv *, jobject) {
-    return Monero::WalletManagerFactory::getWalletManager()->blockTarget();
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_getBlockTarget(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.getBlockTarget failed");
+            return 0;
+        }
+        return static_cast<jlong>(manager->blockTarget());
+    } catch (...) {
+        LOGE("WalletManager.getBlockTarget failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_isMining(JNIEnv *, jobject) {
-    return static_cast<jboolean>(Monero::WalletManagerFactory::getWalletManager()->isMining());
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_isMining(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.isMining failed");
+            return JNI_FALSE;
+        }
+        return static_cast<jboolean>(manager->isMining());
+    } catch (...) {
+        LOGE("WalletManager.isMining failed");
+        return JNI_FALSE;
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_startMining(
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_startMining(
     JNIEnv *env, jobject, jstring address, jboolean background_mining, jboolean ignore_battery) {
     if (address == nullptr)
         return JNI_FALSE;
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr)
         return JNI_FALSE;
-    bool success = Monero::WalletManagerFactory::getWalletManager()->startMining(
-        std::string(addressChars.get()), background_mining, ignore_battery);
-    return static_cast<jboolean>(success);
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.startMining failed");
+            return JNI_FALSE;
+        }
+        bool success = manager->startMining(std::string(addressChars.get()), background_mining,
+                                            ignore_battery);
+        return static_cast<jboolean>(success);
+    } catch (...) {
+        LOGE("WalletManager.startMining failed");
+        return JNI_FALSE;
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_stopMining(JNIEnv *, jobject) {
-    return static_cast<jboolean>(Monero::WalletManagerFactory::getWalletManager()->stopMining());
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_stopMining(JNIEnv *, jobject) {
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.stopMining failed");
+            return JNI_FALSE;
+        }
+        return static_cast<jboolean>(manager->stopMining());
+    } catch (...) {
+        LOGE("WalletManager.stopMining failed");
+        return JNI_FALSE;
+    }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_WalletManager_resolveOpenAlias(
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_WalletManager_resolveOpenAlias(
     JNIEnv *env, jobject, jstring address, jboolean dnssec_valid) {
     if (address == nullptr)
         return nullptr;
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr)
         return nullptr;
-    bool _dnssec_valid = (bool)dnssec_valid;
-    std::string resolvedAlias = Monero::WalletManagerFactory::getWalletManager()->resolveOpenAlias(
-        std::string(addressChars.get()), _dnssec_valid);
-    return env->NewStringUTF(resolvedAlias.c_str());
+    try {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.resolveOpenAlias failed");
+            return env->NewStringUTF("");
+        }
+        bool _dnssec_valid = (bool)dnssec_valid;
+        std::string resolvedAlias =
+            manager->resolveOpenAlias(std::string(addressChars.get()), _dnssec_valid);
+        return env->NewStringUTF(resolvedAlias.c_str());
+    } catch (...) {
+        LOGE("WalletManager.resolveOpenAlias failed");
+        return env->NewStringUTF("");
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_setProxyJ(JNIEnv *env, jobject,
-                                                                         jstring address) {
+// Empty proxy clears the configured proxy for system-VPN mode; otherwise pass an explicit
+// SOCKS URI. Return false on rejection; never fall back to a direct connection.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_setProxyJ(JNIEnv *env, jobject,
+                                                                        jstring address) {
     if (address == nullptr)
         return JNI_FALSE;
     ScopedUtfChars addressChars(env, address);
     if (addressChars.get() == nullptr)
         return JNI_FALSE;
     try {
-        return static_cast<jboolean>(
-            Monero::WalletManagerFactory::getWalletManager()->setProxy(addressChars.get()));
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("WalletManager.setProxy failed");
+            return JNI_FALSE;
+        }
+        return static_cast<jboolean>(manager->setProxy(addressChars.get()));
     } catch (...) {
         LOGE("WalletManager.setProxy failed");
         return JNI_FALSE;
     }
 }
 
-//TODO static std::tuple<bool, std::string, std::string, std::string, std::string> checkUpdates(const std::string &software, const std::string &subdir);
-
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_closeJ(JNIEnv *env, jobject,
-                                                                      jobject walletInstance) {
+// store=false does not implicitly write the wallet; callers must store first. A false
+// close preserves both native handles and the Java callback target. Only a successful
+// close releases the adapter and clears the Kotlin handles.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_closeJ(JNIEnv *env, jobject,
+                                                                     jobject walletInstance) {
     if (walletInstance == nullptr)
         return JNI_FALSE;
     const auto walletField = getHandleField(env, walletInstance);
@@ -988,7 +1282,12 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_WalletManager_closeJ(JNIEnv *en
         reinterpret_cast<MyWalletListener *>(env->GetLongField(walletInstance, listenerField));
 
     try {
-        if (!Monero::WalletManagerFactory::getWalletManager()->closeWallet(wallet, false)) {
+        auto *manager = Monero::WalletManagerFactory::getWalletManager();
+        if (manager == nullptr) {
+            LOGE("wallet close failed");
+            return JNI_FALSE;
+        }
+        if (!manager->closeWallet(wallet, false)) {
             LOGE("wallet close failed");
             return JNI_FALSE;
         }
@@ -1015,10 +1314,11 @@ static void throwWalletSeedFailure(JNIEnv *env) {
     throwWalletOperationFailure(env, "Native wallet seed or key operation failed");
 }
 
-// Prefer the wallet's Polyseed. When wallet2 cannot provide one, return its
-// legacy mnemonic so wallets created in the older format can still show a seed.
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSeed(JNIEnv *env, jobject instance,
-                                                               jstring seedOffset) {
+// Prefer the wallet's Polyseed. Only when getPolyseed returns false normally, fall back
+// to the legacy mnemonic so wallets created in the older format can still show a seed;
+// exceptions raise a fixed error. The result is secret material; wipe temporaries best-effort.
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSeed(JNIEnv *env, jobject instance,
+                                                              jstring seedOffset) {
     if (env->ExceptionCheck())
         return nullptr;
     try {
@@ -1037,15 +1337,18 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSeed(JNIEnv *env, jobj
         if (!wallet->getPolyseed(seed, offset)) {
             seed = wallet->seed(offset);
         }
-        return env->NewStringUTF(seed.c_str());
+        jstring result = env->NewStringUTF(seed.c_str());
+        wipeMemory(seed.data(), seed.size());
+        wipeMemory(offset.data(), offset.size());
+        return result;
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getLegacySeed(JNIEnv *env, jobject instance,
-                                                                     jstring seedOffset) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getLegacySeed(JNIEnv *env, jobject instance,
+                                                                    jstring seedOffset) {
     if (env->ExceptionCheck())
         return nullptr;
     try {
@@ -1060,16 +1363,19 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getLegacySeed(JNIEnv *env
         if (wallet == nullptr)
             return nullptr;
         std::string seed = wallet->seed(offset);
-        return env->NewStringUTF(seed.c_str());
+        jstring result = env->NewStringUTF(seed.c_str());
+        wipeMemory(seed.data(), seed.size());
+        wipeMemory(offset.data(), offset.size());
+        return result;
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPolyseedSupported(JNIEnv *env,
-                                                                            jobject instance,
-                                                                            jstring seedOffset) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isPolyseedSupported(JNIEnv *env,
+                                                                           jobject instance,
+                                                                           jstring seedOffset) {
     if (env->ExceptionCheck())
         return JNI_FALSE;
     try {
@@ -1084,15 +1390,18 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPolyseedSupported(JNIE
         if (wallet == nullptr)
             return JNI_FALSE;
         std::string seed;
-        return static_cast<jboolean>(wallet->getPolyseed(seed, offset));
+        const bool supported = wallet->getPolyseed(seed, offset);
+        wipeMemory(seed.data(), seed.size());
+        wipeMemory(offset.data(), offset.size());
+        return static_cast<jboolean>(supported);
     } catch (...) {
         throwWalletSeedFailure(env);
         return JNI_FALSE;
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSeedLanguage(JNIEnv *env,
-                                                                       jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSeedLanguage(JNIEnv *env,
+                                                                      jobject instance) {
     if (env->ExceptionCheck())
         return nullptr;
     try {
@@ -1106,8 +1415,8 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSeedLanguage(JNIEnv *e
     }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setSeedLanguage(JNIEnv *env, jobject instance,
-                                                                    jstring language) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_setSeedLanguage(JNIEnv *env, jobject instance,
+                                                                   jstring language) {
     if (env->ExceptionCheck())
         return;
     try {
@@ -1125,7 +1434,7 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setSeedLanguage(JNIEnv *env,
     }
 }
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getStatusJ(JNIEnv *env, jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getStatusJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return static_cast<jint>(Monero::Wallet::Status_Critical);
@@ -1152,8 +1461,10 @@ jobject newWalletStatusInstance(JNIEnv *env, int status, const char *errorString
     return instance;
 }
 
-JNIEXPORT jobject JNICALL Java_io_anonero_model_Wallet_statusWithErrorString(JNIEnv *env,
-                                                                             jobject instance) {
+// wallet2 errorString may contain wallet paths or node endpoints. Return it only through
+// the structured Kotlin status result; never log it.
+JNIEXPORT jobject JNICALL Java_dev_uhden_model_Wallet_statusWithErrorString(JNIEnv *env,
+                                                                            jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         return newWalletStatusInstance(env, Monero::Wallet::Status_Critical, "wallet unavailable");
@@ -1171,8 +1482,8 @@ JNIEXPORT jobject JNICALL Java_io_anonero_model_Wallet_statusWithErrorString(JNI
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setPassword(JNIEnv *env, jobject instance,
-                                                                    jstring password) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setPassword(JNIEnv *env, jobject instance,
+                                                                   jstring password) {
     if (password == nullptr)
         return JNI_FALSE;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -1188,9 +1499,9 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setPassword(JNIEnv *env,
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getAddressJ(JNIEnv *env, jobject instance,
-                                                                   jint accountIndex,
-                                                                   jint addressIndex) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getAddressJ(JNIEnv *env, jobject instance,
+                                                                  jint accountIndex,
+                                                                  jint addressIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0 || addressIndex < 0) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -1210,26 +1521,33 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getAddressJ(JNIEnv *env, 
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getPath(JNIEnv *env, jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getPath(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return env->NewStringUTF("");
-    return env->NewStringUTF(wallet->path().c_str());
+    try {
+        return env->NewStringUTF(wallet->path().c_str());
+    } catch (...) {
+        LOGE("Wallet.getPath failed");
+        return nullptr;
+    }
 }
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_nettype(JNIEnv *env, jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_nettype(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
-        return 0;
-    return wallet->nettype();
+        return -1;
+    try {
+        return wallet->nettype();
+    } catch (...) {
+        LOGE("Wallet.nettype failed");
+        return -1;
+    }
 }
 
-//TODO virtual void hardForkInfo(uint8_t &version, uint64_t &earliest_height) const = 0;
-//TODO virtual bool useForkRules(uint8_t version, int64_t early_blocks) const = 0;
-
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getIntegratedAddress(JNIEnv *env,
-                                                                            jobject instance,
-                                                                            jstring payment_id) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getIntegratedAddress(JNIEnv *env,
+                                                                           jobject instance,
+                                                                           jstring payment_id) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || payment_id == nullptr)
         return env->NewStringUTF("");
@@ -1244,38 +1562,50 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getIntegratedAddress(JNIE
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSecretViewKey(JNIEnv *env,
+// Secret key material: return only to the reviewed Kotlin flow, wipe temporaries
+// best-effort, and never log. The same rule applies to secretSpendKey and getTxKey.
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSecretViewKey(JNIEnv *env,
+                                                                       jobject instance) {
+    if (env->ExceptionCheck())
+        return nullptr;
+    try {
+        Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+        if (wallet == nullptr) {
+            throwWalletSeedFailure(env);
+            return nullptr;
+        }
+        std::string secret = wallet->secretViewKey();
+        jstring result = env->NewStringUTF(secret.c_str());
+        wipeMemory(secret.data(), secret.size());
+        return result;
+    } catch (...) {
+        throwWalletSeedFailure(env);
+        return nullptr;
+    }
+}
+
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSecretSpendKey(JNIEnv *env,
                                                                         jobject instance) {
     if (env->ExceptionCheck())
         return nullptr;
     try {
         Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-        if (wallet == nullptr)
+        if (wallet == nullptr) {
+            throwWalletSeedFailure(env);
             return nullptr;
-        return env->NewStringUTF(wallet->secretViewKey().c_str());
+        }
+        std::string secret = wallet->secretSpendKey();
+        jstring result = env->NewStringUTF(secret.c_str());
+        wipeMemory(secret.data(), secret.size());
+        return result;
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSecretSpendKey(JNIEnv *env,
-                                                                         jobject instance) {
-    if (env->ExceptionCheck())
-        return nullptr;
-    try {
-        Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-        if (wallet == nullptr)
-            return nullptr;
-        return env->NewStringUTF(wallet->secretSpendKey().c_str());
-    } catch (...) {
-        throwWalletSeedFailure(env);
-        return nullptr;
-    }
-}
-
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_store(JNIEnv *env, jobject instance,
-                                                              jstring path) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_store(JNIEnv *env, jobject instance,
+                                                             jstring path) {
     if (path == nullptr)
         return JNI_FALSE;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -1295,18 +1625,23 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_store(JNIEnv *env, jobje
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getFilename(JNIEnv *env, jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getFilename(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return env->NewStringUTF("");
-    return env->NewStringUTF(wallet->filename().c_str());
+    try {
+        return env->NewStringUTF(wallet->filename().c_str());
+    } catch (...) {
+        LOGE("Wallet.getFilename failed");
+        return env->NewStringUTF("");
+    }
 }
 
-//    virtual std::string keysFilename() const = 0;
-
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_initJ(
+// Forwards the explicit TLS flag and light-wallet mode to wallet2. The pinned TLS patch
+// forces TLS for https:// addresses; never log daemon credentials or proxy strings.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_initJ(
     JNIEnv *env, jobject instance, jstring daemon_address, jlong upper_transaction_size_limit,
-    jstring daemon_username, jstring daemon_password, jstring proxy_address,
+    jstring daemon_username, jstring daemon_password, jstring proxy_address, jboolean use_tls,
     jboolean light_wallet) {
     if (upper_transaction_size_limit < 0 || daemon_address == nullptr ||
         daemon_username == nullptr || daemon_password == nullptr || proxy_address == nullptr) {
@@ -1326,7 +1661,7 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_initJ(
     try {
         return static_cast<jboolean>(
             wallet->init(daemonChars.get(), static_cast<uint64_t>(upper_transaction_size_limit),
-                         usernameChars.get(), passwordChars.get(), false,
+                         usernameChars.get(), passwordChars.get(), static_cast<bool>(use_tls),
                          static_cast<bool>(light_wallet), proxyChars.get()));
     } catch (...) {
         LOGE("Wallet.init failed");
@@ -1334,8 +1669,8 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_initJ(
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_lightWalletLogin(JNIEnv *env,
-                                                                         jobject instance) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_lightWalletLogin(JNIEnv *env,
+                                                                        jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return JNI_FALSE;
@@ -1351,29 +1686,46 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_lightWalletLogin(JNIEnv 
     return JNI_FALSE;
 }
 
-//    virtual bool createWatchOnly(const std::string &path, const std::string &password, const std::string &language) const = 0;
-
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setRestoreHeight(JNIEnv *env, jobject instance,
-                                                                     jlong height) {
-    if (height < 0)
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_setRestoreHeight(JNIEnv *env, jobject instance,
+                                                                    jlong height) {
+    if (height < 0) {
+        throwWalletOperationFailure(env, "Restore height update failed");
         return;
+    }
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet == nullptr)
+    if (wallet == nullptr) {
+        throwWalletOperationFailure(env, "Wallet restore height unavailable");
         return;
-    wallet->setRefreshFromBlockHeight(static_cast<uint64_t>(height));
+    }
+    try {
+        wallet->setRefreshFromBlockHeight(static_cast<uint64_t>(height));
+        if (wallet->status() != Monero::Wallet::Status_Ok ||
+            static_cast<uint64_t>(wallet->getRefreshFromBlockHeight()) !=
+                static_cast<uint64_t>(height)) {
+            throwWalletOperationFailure(env, "Restore height update failed");
+        }
+    } catch (...) {
+        throwWalletOperationFailure(env, "Restore height update failed");
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getRestoreHeight(JNIEnv *env,
-                                                                      jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getRestoreHeight(JNIEnv *env,
+                                                                     jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : static_cast<jlong>(wallet->getRefreshFromBlockHeight());
+    if (wallet == nullptr) {
+        throwWalletOperationFailure(env, "Wallet restore height unavailable");
+        return 0;
+    }
+    try {
+        return static_cast<jlong>(wallet->getRefreshFromBlockHeight());
+    } catch (...) {
+        throwWalletOperationFailure(env, "Wallet restore height unavailable");
+        return 0;
+    }
 }
 
-//    virtual void setRecoveringFromSeed(bool recoveringFromSeed) = 0;
-//    virtual bool connectToDaemon() = 0;
-
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getConnectionStatusJ(JNIEnv *env,
-                                                                         jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getConnectionStatusJ(JNIEnv *env,
+                                                                        jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     try {
         return wallet == nullptr ? 0 : static_cast<jint>(wallet->connected());
@@ -1381,10 +1733,9 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getConnectionStatusJ(JNIEnv 
         return 0;
     }
 }
-//TODO virtual void setTrustedDaemon(bool arg) = 0;
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setTrustedDaemon(JNIEnv *env,
-                                                                         jobject instance,
-                                                                         jboolean arg) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setTrustedDaemon(JNIEnv *env,
+                                                                        jobject instance,
+                                                                        jboolean arg) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return JNI_FALSE;
@@ -1397,18 +1748,22 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setTrustedDaemon(JNIEnv 
     }
 }
 
-//virtual void setOffline(bool offline) = 0;
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setOffline(JNIEnv *env, jobject instance,
-                                                               jboolean offline) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_setOffline(JNIEnv *env, jobject instance,
+                                                              jboolean offline) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet != nullptr)
+    if (wallet == nullptr)
+        return;
+    try {
         wallet->setOffline(offline);
+    } catch (...) {
+        LOGE("Wallet.setOffline failed");
+    }
 }
 
-// TODO virtual bool trustedDaemon() const = 0;
-
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setProxyJ(JNIEnv *env, jobject instance,
-                                                                  jstring address) {
+// Empty proxy clears the live wallet proxy for system-VPN mode; otherwise pass the
+// validated socks5:// endpoint. Return false on rejection; never change routes implicitly.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setProxyJ(JNIEnv *env, jobject instance,
+                                                                 jstring address) {
     if (address == nullptr)
         return JNI_FALSE;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -1425,8 +1780,8 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setProxyJ(JNIEnv *env, j
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalance(JNIEnv *env, jobject instance,
-                                                                jint accountIndex) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBalance(JNIEnv *env, jobject instance,
+                                                               jint accountIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -1440,7 +1795,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalance(JNIEnv *env, job
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalanceAll(JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBalanceAll(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -1454,9 +1809,9 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalanceAll(JNIEnv *env, 
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getUnlockedBalance(JNIEnv *env,
-                                                                        jobject instance,
-                                                                        jint accountIndex) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getUnlockedBalance(JNIEnv *env,
+                                                                       jobject instance,
+                                                                       jint accountIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -1470,8 +1825,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getUnlockedBalance(JNIEnv *
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getUnlockedBalanceAll(JNIEnv *env,
-                                                                           jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getUnlockedBalanceAll(JNIEnv *env,
+                                                                          jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -1485,7 +1840,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getUnlockedBalanceAll(JNIEn
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isWatchOnly(JNIEnv *env, jobject instance) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isWatchOnly(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     try {
         if (wallet != nullptr)
@@ -1497,80 +1852,135 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isWatchOnly(JNIEnv *env,
     return JNI_FALSE;
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBlockChainHeight(JNIEnv *env,
-                                                                         jobject instance) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : static_cast<jlong>(wallet->blockChainHeight());
-}
-
-JNIEXPORT jlong JNICALL
-Java_io_anonero_model_Wallet_getApproximateBlockChainHeight(JNIEnv *env, jobject instance) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : static_cast<jlong>(wallet->approximateBlockChainHeight());
-}
-
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getDaemonBlockChainHeight(JNIEnv *env,
-                                                                               jobject instance) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : static_cast<jlong>(wallet->daemonBlockChainHeight());
-}
-
-JNIEXPORT jlong JNICALL
-Java_io_anonero_model_Wallet_getDaemonBlockChainTargetHeight(JNIEnv *env, jobject instance) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : static_cast<jlong>(wallet->daemonBlockChainTargetHeight());
-}
-
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isSynchronizedJ(JNIEnv *env,
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBlockChainHeight(JNIEnv *env,
                                                                         jobject instance) {
-    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return static_cast<jboolean>(wallet != nullptr && wallet->synchronized());
-}
-
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getDeviceTypeJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return 0;
-    Monero::Wallet::Device device_type = wallet->getDeviceType();
-    return static_cast<jint>(device_type);
+    try {
+        return static_cast<jlong>(wallet->blockChainHeight());
+    } catch (...) {
+        LOGE("Wallet.getBlockChainHeight failed");
+        return 0;
+    }
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_uhden_model_Wallet_getApproximateBlockChainHeight(JNIEnv *env, jobject instance) {
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return 0;
+    try {
+        return static_cast<jlong>(wallet->approximateBlockChainHeight());
+    } catch (...) {
+        LOGE("Wallet.getApproximateBlockChainHeight failed");
+        return 0;
+    }
+}
+
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getDaemonBlockChainHeight(JNIEnv *env,
+                                                                              jobject instance) {
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return 0;
+    try {
+        return static_cast<jlong>(wallet->daemonBlockChainHeight());
+    } catch (...) {
+        LOGE("Wallet.getDaemonBlockChainHeight failed");
+        return 0;
+    }
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_uhden_model_Wallet_getDaemonBlockChainTargetHeight(JNIEnv *env, jobject instance) {
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return 0;
+    try {
+        return static_cast<jlong>(wallet->daemonBlockChainTargetHeight());
+    } catch (...) {
+        LOGE("Wallet.getDaemonBlockChainTargetHeight failed");
+        return 0;
+    }
+}
+
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isSynchronizedJ(JNIEnv *env,
+                                                                       jobject instance) {
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return JNI_FALSE;
+    try {
+        return static_cast<jboolean>(wallet->synchronized());
+    } catch (...) {
+        LOGE("Wallet.isSynchronized failed");
+        return JNI_FALSE;
+    }
+}
+
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getDeviceTypeJ(JNIEnv *env, jobject instance) {
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return -1;
+    try {
+        Monero::Wallet::Device device_type = wallet->getDeviceType();
+        const int value = static_cast<int>(device_type);
+        return value >= 0 && value <= 2 ? value : -1;
+    } catch (...) {
+        LOGE("Wallet.getDeviceType failed");
+        return -1;
+    }
 }
 
 // The two legacy modes treat the input as a prehashed state. Check for the
 // full state before borrowing the array, and leave the Java input unchanged.
-JNIEXPORT jbyteArray JNICALL Java_io_anonero_util_KeyStoreHelper_slowHash(JNIEnv *env, jobject,
-                                                                          jbyteArray data,
-                                                                          jint brokenVariant) {
-    if (data == nullptr)
+JNIEXPORT jbyteArray JNICALL Java_dev_uhden_util_KeyStoreHelper_slowHash(JNIEnv *env, jobject,
+                                                                         jbyteArray data,
+                                                                         jint brokenVariant) {
+    if (data == nullptr || env->ExceptionCheck())
         return nullptr;
-    char hash[HASH_SIZE];
-    jsize size = env->GetArrayLength(data);
-    if ((brokenVariant > 0) && (size < 200 /*sizeof(union hash_state)*/)) {
+    if (brokenVariant < 0 || brokenVariant > 2)
         return nullptr;
-    }
+    jsize size = 0;
+    try {
+        size = env->GetArrayLength(data);
+        if (env->ExceptionCheck())
+            return nullptr;
+        if (brokenVariant > 0 && size < 200 /*sizeof(union hash_state)*/)
+            return nullptr;
 
-    jbyte *buffer = env->GetByteArrayElements(data, nullptr);
-    if (buffer == nullptr)
+        jbyte *buffer = env->GetByteArrayElements(data, nullptr);
+        if (buffer == nullptr)
+            return nullptr;
+        ScopedByteArrayElements input(env, data, buffer, JNI_ABORT);
+        char hash[HASH_SIZE];
+        switch (brokenVariant) {
+        case 1:
+            slow_hash_broken(buffer, hash, 1);
+            break;
+        case 2:
+            slow_hash_broken(buffer, hash, 0);
+            break;
+        default: // not broken
+            slow_hash(buffer, static_cast<size_t>(size), hash);
+        }
+        jbyteArray result = env->NewByteArray(HASH_SIZE);
+        if (result == nullptr || env->ExceptionCheck())
+            return nullptr;
+        env->SetByteArrayRegion(result, 0, HASH_SIZE, (jbyte *)hash);
+        wipeMemory(hash, sizeof(hash));
+        if (env->ExceptionCheck()) {
+            env->DeleteLocalRef(result);
+            return nullptr;
+        }
+        return result;
+    } catch (...) {
+        LOGE("KeyStoreHelper.slowHash failed");
         return nullptr;
-    switch (brokenVariant) {
-    case 1:
-        slow_hash_broken(buffer, hash, 1);
-        break;
-    case 2:
-        slow_hash_broken(buffer, hash, 0);
-        break;
-    default: // not broken
-        slow_hash(buffer, (size_t)size, hash);
     }
-    env->ReleaseByteArrayElements(data, buffer, JNI_ABORT); // do not update java byte[]
-    jbyteArray result = env->NewByteArray(HASH_SIZE);
-    if (result == nullptr)
-        return nullptr;
-    env->SetByteArrayRegion(result, 0, HASH_SIZE, (jbyte *)hash);
-    return result;
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getDisplayAmount(JNIEnv *env, jclass,
-                                                                        jlong amount) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getDisplayAmount(JNIEnv *env, jclass,
+                                                                       jlong amount) {
     if (amount < 0) {
         throwWalletOperationFailure(env, "Negative wallet amount");
         return nullptr;
@@ -1584,7 +1994,7 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getDisplayAmount(JNIEnv *
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_generatePaymentId(JNIEnv *env, jclass) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_generatePaymentId(JNIEnv *env, jclass) {
     try {
         return env->NewStringUTF(Monero::Wallet::genPaymentId().c_str());
     } catch (...) {
@@ -1593,8 +2003,10 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_generatePaymentId(JNIEnv 
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPaymentIdValid(JNIEnv *env, jclass,
-                                                                         jstring payment_id) {
+// Validation helpers return false/null on native parse failure. Never log the supplied
+// address or payment ID; doing so can link payment attempts.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isPaymentIdValid(JNIEnv *env, jclass,
+                                                                        jstring payment_id) {
     if (payment_id == nullptr)
         return JNI_FALSE;
     ScopedUtfChars paymentChars(env, payment_id);
@@ -1607,9 +2019,9 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isPaymentIdValid(JNIEnv 
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isAddressValid(JNIEnv *env, jclass,
-                                                                       jstring address,
-                                                                       jint networkType) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isAddressValid(JNIEnv *env, jclass,
+                                                                      jstring address,
+                                                                      jint networkType) {
     if (address == nullptr || !supportedNetwork(networkType))
         return JNI_FALSE;
     ScopedUtfChars addressChars(env, address);
@@ -1623,9 +2035,9 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_isAddressValid(JNIEnv *e
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getPaymentIdFromAddress(JNIEnv *env, jclass,
-                                                                               jstring address,
-                                                                               jint networkType) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getPaymentIdFromAddress(JNIEnv *env, jclass,
+                                                                              jstring address,
+                                                                              jint networkType) {
     if (address == nullptr || !supportedNetwork(networkType))
         return nullptr;
     ScopedUtfChars addressChars(env, address);
@@ -1640,25 +2052,41 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getPaymentIdFromAddress(J
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getMaximumAllowedAmount(JNIEnv *env, jclass) {
-    (void)env;
-    return Monero::Wallet::maximumAllowedAmount();
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getMaximumAllowedAmount(JNIEnv *env, jclass) {
+    try {
+        const uint64_t maximum = Monero::Wallet::maximumAllowedAmount();
+        // The pinned wallet2 limit is UINT64_MAX; Kotlin amounts are signed jlong.
+        return static_cast<jlong>(maximum > maxAndroidAmount ? maxAndroidAmount : maximum);
+    } catch (...) {
+        throwWalletOperationFailure(env, "Wallet amount limit unavailable");
+        return 0;
+    }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_startRefresh(JNIEnv *env, jobject instance) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_startRefresh(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet != nullptr)
+    if (wallet == nullptr)
+        return;
+    try {
         wallet->startRefresh();
+    } catch (...) {
+        LOGE("Wallet.startRefresh failed");
+    }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_pauseRefresh(JNIEnv *env, jobject instance) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_pauseRefresh(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet != nullptr)
+    if (wallet == nullptr)
+        return;
+    try {
         wallet->pauseRefresh();
+    } catch (...) {
+        LOGE("Wallet.pauseRefresh failed");
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_startBackgroundSync(JNIEnv *env,
-                                                                            jobject instance) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_startBackgroundSync(JNIEnv *env,
+                                                                           jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return JNI_FALSE;
@@ -1671,9 +2099,9 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_startBackgroundSync(JNIE
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_stopBackgroundSync(JNIEnv *env,
-                                                                           jobject instance,
-                                                                           jstring password) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_stopBackgroundSync(JNIEnv *env,
+                                                                          jobject instance,
+                                                                          jstring password) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || password == nullptr)
         return JNI_FALSE;
@@ -1688,33 +2116,42 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_stopBackgroundSync(JNIEn
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_refresh(JNIEnv *env, jobject instance) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_refresh(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return JNI_FALSE;
-    return static_cast<jboolean>(wallet->refresh());
+    try {
+        return static_cast<jboolean>(wallet->refresh());
+    } catch (...) {
+        LOGE("Wallet.refresh failed");
+        return JNI_FALSE;
+    }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_refreshAsync(JNIEnv *env, jobject instance) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_refreshAsync(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet != nullptr)
+    if (wallet == nullptr)
+        return;
+    try {
         wallet->refreshAsync();
+    } catch (...) {
+        LOGE("Wallet.refreshAsync failed");
+    }
 }
 
-//TODO virtual bool rescanBlockchain() = 0;
-
-//virtual void rescanBlockchainAsync() = 0;
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_rescanBlockchainAsyncJ(JNIEnv *env,
-                                                                           jobject instance) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_rescanBlockchainAsyncJ(JNIEnv *env,
+                                                                          jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet != nullptr)
+    if (wallet == nullptr)
+        return;
+    try {
         wallet->rescanBlockchainAsync();
+    } catch (...) {
+        LOGE("Wallet.rescanBlockchainAsync failed");
+    }
 }
 
-//TODO virtual void setAutoRefreshInterval(int millis) = 0;
-//TODO virtual int autoRefreshInterval() const = 0;
-
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createTransactionJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_createTransactionJ(
     JNIEnv *env, jobject instance, jstring dst_addr, jstring payment_id, jlong amount,
     jint mixin_count, jint priority, jint accountIndex, jobject key_images) {
     if (dst_addr == nullptr || payment_id == nullptr)
@@ -1753,7 +2190,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createTransactionJ(
 
 // Destination and atomic-unit amount arrays are paired by index. Both must
 // convert completely before wallet2 receives the batch.
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createTransactionMultDestJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_createTransactionMultDestJ(
     JNIEnv *env, jobject instance, jobjectArray dst_addr, jlongArray amounts, jint mixin_count,
     jint priority, jint accountIndex, jobject key_images) {
     if (mixin_count < 0 || accountIndex < 0 || priority < 0 || priority > 3)
@@ -1790,7 +2227,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createTransactionMultDestJ(
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_estimateTransactionFeeJ(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_estimateTransactionFeeJ(
     JNIEnv *env, jobject instance, jobjectArray destinations, jlongArray amounts, jint priority) {
     if (priority < 0 || priority > 3)
         return 0;
@@ -1820,7 +2257,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_estimateTransactionFeeJ(
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createSweepTransaction(
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_createSweepTransaction(
     JNIEnv *env, jobject instance, jstring dst_addr, jstring payment_id, jint mixin_count,
     jint priority, jint accountIndex, jobject key_images) {
     if (dst_addr == nullptr || payment_id == nullptr)
@@ -1858,7 +2295,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_createSweepTransaction(
 }
 
 JNIEXPORT jlong JNICALL
-Java_io_anonero_model_Wallet_createSweepUnmixableTransactionJ(JNIEnv *env, jobject instance) {
+Java_dev_uhden_model_Wallet_createSweepUnmixableTransactionJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return 0;
@@ -1871,28 +2308,34 @@ Java_io_anonero_model_Wallet_createSweepUnmixableTransactionJ(JNIEnv *env, jobje
     }
 }
 
-//virtual UnsignedTransaction * loadUnsignedTx(const std::string &unsigned_filename) = 0;
-//virtual bool submitTransaction(const std::string &fileName) = 0;
-
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_disposeTransaction(JNIEnv *env,
-                                                                       jobject instance,
-                                                                       jobject pendingTransaction) {
+// PendingTransaction is owned by wallet2 and disposed through wallet->disposeTransaction.
+// Return true only after native disposal succeeded; Kotlin clears its wrapper only then.
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_disposeTransaction(
+    JNIEnv *env, jobject instance, jobject pendingTransaction) {
     if (pendingTransaction == nullptr)
-        return;
+        return JNI_TRUE;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
-        return;
+        return JNI_FALSE;
     Monero::PendingTransaction *_pendingTransaction =
         getHandle<Monero::PendingTransaction>(env, pendingTransaction);
-    if (_pendingTransaction != nullptr)
+    if (_pendingTransaction == nullptr)
+        return JNI_TRUE;
+    try {
         wallet->disposeTransaction(_pendingTransaction);
+        if (!setHandleFromLong(env, pendingTransaction, 0))
+            LOGE("Wallet.disposeTransaction handle invalidation failed");
+        return JNI_TRUE;
+    } catch (...) {
+        LOGE("Wallet.disposeTransaction failed");
+        return JNI_FALSE;
+    }
 }
 
-//virtual bool exportKeyIexportKeyImagesmages(const std::string &filename, bool all = false) = 0;
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_exportKeyImages(JNIEnv *env,
-                                                                        jobject instance,
-                                                                        jstring filename,
-                                                                        jboolean all) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_exportKeyImages(JNIEnv *env,
+                                                                       jobject instance,
+                                                                       jstring filename,
+                                                                       jboolean all) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || filename == nullptr)
         return JNI_FALSE;
@@ -1908,14 +2351,14 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_exportKeyImages(JNIEnv *
     return static_cast<jboolean>(result);
 }
 
-//virtual bool importKeyImages(const std::string &filename) = 0;
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_importKeyImages(JNIEnv *env,
-                                                                       jobject instance,
-                                                                       jstring filename) {
+// Reject concurrent key-image imports so wallet2 is never re-entered; the atomic guard
+// is reset on every exit path. Status strings are matched as fixed tokens by Kotlin.
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importKeyImages(JNIEnv *env, jobject instance,
+                                                                      jstring filename) {
     static std::atomic<bool> isImportKeyImagesLocked{false};
     bool expected = false;
     if (!isImportKeyImagesLocked.compare_exchange_strong(expected, true)) {
-        return env->NewStringUTF("Import request ignored. This is a Bug. Please report it.");
+        return env->NewStringUTF("A key image import is already running.");
     }
     ScopedAtomicFlagReset resetImportLock(isImportKeyImagesLocked);
     if (filename == nullptr) {
@@ -1932,14 +2375,13 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_importKeyImages(JNIEnv *e
         const bool success = wallet->importKeyImages(inputFile.get());
         return env->NewStringUTF(success ? "Imported" : "Key image import failed");
     } catch (...) {
-        return env->NewStringUTF("Import file is unavailable");
+        return env->NewStringUTF("Key image import failed");
     }
 }
 
-// virtual bool submitTransaction(const std::string &fileName) = 0;
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_submitTransaction(JNIEnv *env,
-                                                                         jobject instance,
-                                                                         jstring filename) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_submitTransaction(JNIEnv *env,
+                                                                        jobject instance,
+                                                                        jstring filename) {
     if (filename == nullptr)
         return env->NewStringUTF("Transaction file is missing");
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -1959,10 +2401,9 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_submitTransaction(JNIEnv 
     return env->NewStringUTF(success ? "Transaction submitted!" : "Transaction submission failed");
 }
 
-//virtual bool exportOutputs(const std::string &filename, bool all = false) = 0;
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_exportOutputs(JNIEnv *env, jobject instance,
-                                                                      jstring filename,
-                                                                      jboolean all) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_exportOutputs(JNIEnv *env, jobject instance,
+                                                                     jstring filename,
+                                                                     jboolean all) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || filename == nullptr)
         return JNI_FALSE;
@@ -1978,16 +2419,22 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_exportOutputs(JNIEnv *en
     return static_cast<jboolean>(result);
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_hasUnknownKeyImages(JNIEnv *env,
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_hasUnknownKeyImagesJ(JNIEnv *env,
                                                                             jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet == nullptr)
+    if (wallet == nullptr) {
+        throwWalletOperationFailure(env, "Wallet key images unavailable");
         return JNI_FALSE;
-    return static_cast<jboolean>(wallet->hasUnknownKeyImages());
+    }
+    try {
+        return static_cast<jboolean>(wallet->hasUnknownKeyImages());
+    } catch (...) {
+        throwWalletOperationFailure(env, "Wallet key images unavailable");
+        return JNI_FALSE;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_viewOnlyBalance(JNIEnv *env,
-                                                                     jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_viewOnlyBalance(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -2001,9 +2448,9 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_viewOnlyBalance(JNIEnv *env
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_viewOnlyBalanceFor(JNIEnv *env,
-                                                                        jobject instance,
-                                                                        jint accountIndex) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_viewOnlyBalanceFor(JNIEnv *env,
+                                                                       jobject instance,
+                                                                       jint accountIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0) {
         throwWalletOperationFailure(env, "Wallet balance unavailable");
@@ -2017,9 +2464,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_viewOnlyBalanceFor(JNIEnv *
     }
 }
 
-//virtual bool importOutputs(const std::string &filename) = 0;
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_importOutputs(JNIEnv *env, jobject instance,
-                                                                     jstring filename) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importOutputs(JNIEnv *env, jobject instance,
+                                                                    jstring filename) {
     if (filename == nullptr)
         return env->NewStringUTF("Outputs file is missing");
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -2038,11 +2484,12 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_importOutputs(JNIEnv *env
     return env->NewStringUTF(success ? "Imported" : "Outputs import failed");
 }
 
-// Reloads the unsigned file from disk and signs whatever is there now. The reviewed-object
-// path is UnsignedTransaction.signJ, which signs the object the user actually saw.
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_signAndExportJ(JNIEnv *env, jobject instance,
-                                                                      jstring input_file,
-                                                                      jstring output_file) {
+// Reloads the unsigned file from disk and signs whatever is there now. The JNI
+// reviewed-object path is UnsignedTransaction.signJ, which signs the object the user
+// actually saw. This export remains private and unreferenced outside Wallet.kt.
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_signAndExportJ(JNIEnv *env, jobject instance,
+                                                                     jstring input_file,
+                                                                     jstring output_file) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         return env->NewStringUTF("Wallet is unavailable");
@@ -2072,8 +2519,10 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_signAndExportJ(JNIEnv *en
     }
     return env->NewStringUTF(success ? "Signed" : error);
 }
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_loadUnsignedTx(JNIEnv *env, jobject instance,
-                                                                    jstring input_file) {
+// Transfers ownership of the loaded UnsignedTransaction to Kotlin. Release it only
+// through disposeUnsignedTransaction and never retain it across wallet close.
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_loadUnsignedTx(JNIEnv *env, jobject instance,
+                                                                   jstring input_file) {
     if (input_file == nullptr)
         return 0;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
@@ -2091,20 +2540,30 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_loadUnsignedTx(JNIEnv *env,
     return reinterpret_cast<jlong>(tx);
 }
 
-// History and coins are borrowed from the live wallet. Kotlin materializes
-// snapshots through the refresh exports while the owning wallet is still open.
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getHistoryJ(JNIEnv *env, jobject instance) {
+// History and coins are borrowed non-owning pointers from the live wallet; never delete
+// them. Kotlin materializes snapshots through the refresh exports while that wallet is open.
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getHistoryJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return 0;
-    return reinterpret_cast<jlong>(wallet->history());
+    try {
+        return reinterpret_cast<jlong>(wallet->history());
+    } catch (...) {
+        LOGE("Wallet.getHistoryJ failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getCoinsJ(JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getCoinsJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return 0;
-    return reinterpret_cast<jlong>(wallet->coins());
+    try {
+        return reinterpret_cast<jlong>(wallet->coins());
+    } catch (...) {
+        LOGE("Wallet.getCoinsJ failed");
+        return 0;
+    }
 }
 
 // Snapshot conversion is atomic: never publish an apparently complete partial list.
@@ -2121,7 +2580,7 @@ static void throwSnapshotFailure(JNIEnv *env) {
 jobject newCoinsInfo(JNIEnv *env, Monero::CoinsInfo *info) {
     if (info == nullptr)
         return nullptr;
-    // Keep this signature in sync with io.anonero.model.CoinsInfo's primary constructor.
+    // Keep this signature in sync with dev.uhden.model.CoinsInfo's primary constructor.
     // clang-format off
     jmethodID c = env->GetMethodID(class_CoinsInfo, "<init>", "(JZLjava/lang/String;JLjava/lang/String;Ljava/lang/String;ZJZIIJLjava/lang/String;Ljava/lang/String;Z)V");
     // clang-format on
@@ -2148,11 +2607,11 @@ jobject newCoinsInfo(JNIEnv *env, Monero::CoinsInfo *info) {
     if (_address_label == nullptr || env->ExceptionCheck())
         return nullptr;
     jobject result = env->NewObject(
-        class_CoinsInfo, c, static_cast<jlong>(info->globalOutputIndex()), info->spent(),
-        _key_image, checkedAtomicAmount(info->amount()), _hash, _pub_key, info->frozen(),
-        static_cast<jlong>(info->internalOutputIndex()), info->unlocked(),
-        static_cast<jint>(info->subaddrAccount()), static_cast<jint>(info->subaddrIndex()),
-        static_cast<jlong>(info->blockHeight()), _address, _address_label, info->keyImageKnown());
+        class_CoinsInfo, c, checkedNativeLong(info->globalOutputIndex()), info->spent(), _key_image,
+        checkedAtomicAmount(info->amount()), _hash, _pub_key, info->frozen(),
+        checkedNativeLong(info->internalOutputIndex()), info->unlocked(),
+        checkedNativeInt(info->subaddrAccount()), checkedNativeInt(info->subaddrIndex()),
+        checkedNativeLong(info->blockHeight()), _address, _address_label, info->keyImageKnown());
     if (env->ExceptionCheck())
         return nullptr;
     return result;
@@ -2169,32 +2628,34 @@ jobject coins_cpp2java(JNIEnv *env, const std::vector<Monero::CoinsInfo *> &vect
         env->ExceptionCheck())
         return nullptr;
 
-    jobject arrayList =
-        env->NewObject(class_ArrayList, java_util_ArrayList_, static_cast<jint>(vector.size()));
-    if (arrayList == nullptr || env->ExceptionCheck())
+    ScopedLocalRef arrayList(env, env->NewObject(class_ArrayList, java_util_ArrayList_,
+                                                 checkedCollectionSize(vector.size())));
+    if (arrayList.get() == nullptr || env->ExceptionCheck())
         return nullptr;
     for (Monero::CoinsInfo *s : vector) {
-        jobject info = newCoinsInfo(env, s);
-        if (info == nullptr || env->ExceptionCheck()) {
-            env->DeleteLocalRef(arrayList);
+        ScopedLocalRef info(env, newCoinsInfo(env, s));
+        if (info.get() == nullptr || env->ExceptionCheck())
             return nullptr;
-        }
-        env->CallBooleanMethod(arrayList, java_util_ArrayList_add, info);
-        env->DeleteLocalRef(info);
-        if (env->ExceptionCheck()) {
-            env->DeleteLocalRef(arrayList);
+        env->CallBooleanMethod(arrayList.get(), java_util_ArrayList_add, info.get());
+        if (env->ExceptionCheck())
             return nullptr;
-        }
     }
-    return arrayList;
+    return arrayList.release();
 }
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_Coins_getCount(JNIEnv *env, jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Coins_getCount(JNIEnv *env, jobject instance) {
     Monero::Coins *coins = getHandle<Monero::Coins>(env, instance);
-    return coins == nullptr ? 0 : coins->count();
+    if (coins == nullptr)
+        return 0;
+    try {
+        return coins->count();
+    } catch (...) {
+        LOGE("Coins.getCount failed");
+        return 0;
+    }
 }
 
-JNIEXPORT jobject JNICALL Java_io_anonero_model_Coins_refreshJ(JNIEnv *env, jobject instance) {
+JNIEXPORT jobject JNICALL Java_dev_uhden_model_Coins_refreshJ(JNIEnv *env, jobject instance) {
     Monero::Coins *coins = getHandle<Monero::Coins>(env, instance);
     if (coins == nullptr) {
         throwSnapshotFailure(env);
@@ -2212,8 +2673,10 @@ JNIEXPORT jobject JNICALL Java_io_anonero_model_Coins_refreshJ(JNIEnv *env, jobj
     }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Coins_setFrozenJ(JNIEnv *env, jobject instance,
-                                                              jstring public_key) {
+// Freeze/thaw identify outputs by public key and return no result; Kotlin must refresh
+// and confirm the flag. Fixed log text avoids recording key/image details.
+JNIEXPORT void JNICALL Java_dev_uhden_model_Coins_setFrozenJ(JNIEnv *env, jobject instance,
+                                                             jstring public_key) {
     if (public_key == nullptr)
         return;
     Monero::Coins *coins = getHandle<Monero::Coins>(env, instance);
@@ -2229,8 +2692,8 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Coins_setFrozenJ(JNIEnv *env, jobje
     }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Coins_thawJ(JNIEnv *env, jobject instance,
-                                                         jstring public_key) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Coins_thawJ(JNIEnv *env, jobject instance,
+                                                        jstring public_key) {
     if (public_key == nullptr)
         return;
     Monero::Coins *coins = getHandle<Monero::Coins>(env, instance);
@@ -2246,10 +2709,12 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Coins_thawJ(JNIEnv *env, jobject in
     }
 }
 
-//virtual AddressBook * addressBook() const = 0;
-
-JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_setListenerJ(JNIEnv *env, jobject instance,
-                                                                  jobject javaListener) {
+// First call installs the adapter before refresh starts because the pinned wallet2 setter
+// only stores the pointer. Later calls replace only the global Java target under
+// _listenerMutex. Returns the existing adapter pointer on replacement, or 0 on failure;
+// closeJ owns deletion after confirmed wallet close.
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_setListenerJ(JNIEnv *env, jobject instance,
+                                                                 jobject javaListener) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return 0;
@@ -2282,23 +2747,34 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_setListenerJ(JNIEnv *env, j
     }
 }
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getDefaultMixin(JNIEnv *env, jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getDefaultMixin(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    return wallet == nullptr ? 0 : wallet->defaultMixin();
+    if (wallet == nullptr)
+        return 0;
+    try {
+        return wallet->defaultMixin();
+    } catch (...) {
+        LOGE("Wallet.getDefaultMixin failed");
+        return 0;
+    }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setDefaultMixin(JNIEnv *env, jobject instance,
-                                                                    jint mixin) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_setDefaultMixin(JNIEnv *env, jobject instance,
+                                                                   jint mixin) {
     if (mixin < 0)
         return;
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return;
-    wallet->setDefaultMixin(mixin);
+    try {
+        wallet->setDefaultMixin(mixin);
+    } catch (...) {
+        LOGE("Wallet.setDefaultMixin failed");
+    }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setUserNote(JNIEnv *env, jobject instance,
-                                                                    jstring txid, jstring note) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setUserNote(JNIEnv *env, jobject instance,
+                                                                   jstring txid, jstring note) {
     if (txid == nullptr || note == nullptr)
         return JNI_FALSE;
     ScopedUtfChars txidChars(env, txid);
@@ -2315,8 +2791,8 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_setUserNote(JNIEnv *env,
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getUserNote(JNIEnv *env, jobject instance,
-                                                                   jstring txid) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getUserNote(JNIEnv *env, jobject instance,
+                                                                  jstring txid) {
     if (txid == nullptr)
         return nullptr;
     ScopedUtfChars txidChars(env, txid);
@@ -2332,8 +2808,8 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getUserNote(JNIEnv *env, 
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getTxKey(JNIEnv *env, jobject instance,
-                                                                jstring txid) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getTxKey(JNIEnv *env, jobject instance,
+                                                               jstring txid) {
     if (txid == nullptr)
         return nullptr;
     ScopedUtfChars txidChars(env, txid);
@@ -2349,9 +2825,8 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getTxKey(JNIEnv *env, job
     }
 }
 
-//virtual void addSubaddressAccount(const std::string& label) = 0;
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_addAccount(JNIEnv *env, jobject instance,
-                                                               jstring label) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_addAccount(JNIEnv *env, jobject instance,
+                                                              jstring label) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2377,11 +2852,10 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_addAccount(JNIEnv *env, jobj
     }
 }
 
-//virtual std::string getSubaddressLabel(uint32_t accountIndex, uint32_t addressIndex) const = 0;
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSubaddressLabel(JNIEnv *env,
-                                                                          jobject instance,
-                                                                          jint accountIndex,
-                                                                          jint addressIndex) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSubaddressLabel(JNIEnv *env,
+                                                                         jobject instance,
+                                                                         jint accountIndex,
+                                                                         jint addressIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0 || addressIndex < 0) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2401,9 +2875,10 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_getSubaddressLabel(JNIEnv
     }
 }
 
-//virtual void setSubaddressLabel(uint32_t accountIndex, uint32_t addressIndex, const std::string &label) = 0;
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setSubaddressLabel(
-    JNIEnv *env, jobject instance, jint accountIndex, jint addressIndex, jstring label) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_setSubaddressLabel(JNIEnv *env, jobject instance,
+                                                                      jint accountIndex,
+                                                                      jint addressIndex,
+                                                                      jstring label) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0 || addressIndex < 0) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2429,8 +2904,7 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_setSubaddressLabel(
     }
 }
 
-// virtual size_t numSubaddressAccounts() const = 0;
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getNumAccounts(JNIEnv *env, jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getNumAccounts(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2449,10 +2923,8 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getNumAccounts(JNIEnv *env, 
     }
 }
 
-//virtual size_t numSubaddresses(uint32_t accountIndex) const = 0;
-JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getNumSubaddresses(JNIEnv *env,
-                                                                       jobject instance,
-                                                                       jint accountIndex) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_Wallet_getNumSubaddresses(JNIEnv *env, jobject instance,
+                                                                      jint accountIndex) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2471,10 +2943,8 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_Wallet_getNumSubaddresses(JNIEnv *e
     }
 }
 
-//virtual void addSubaddress(uint32_t accountIndex, const std::string &label) = 0;
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_addSubaddress(JNIEnv *env, jobject instance,
-                                                                  jint accountIndex,
-                                                                  jstring label) {
+JNIEXPORT void JNICALL Java_dev_uhden_model_Wallet_addSubaddress(JNIEnv *env, jobject instance,
+                                                                 jint accountIndex, jstring label) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr || accountIndex < 0) {
         throwWalletOperationFailure(env, "Wallet address operation unavailable");
@@ -2487,15 +2957,26 @@ JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_addSubaddress(JNIEnv *env, j
     }
     try {
         const std::string text(label == nullptr ? "" : labelChars.get());
-        wallet->addSubaddress(static_cast<uint32_t>(accountIndex), text);
+        const auto major = static_cast<uint32_t>(accountIndex);
+        const auto before = wallet->numSubaddresses(major);
+        if (before >= static_cast<size_t>(std::numeric_limits<jint>::max())) {
+            throwWalletOperationFailure(env, "Wallet subaddress count exceeds Android range");
+            return;
+        }
+        wallet->addSubaddress(major, text);
+        if (wallet->status() != Monero::Wallet::Status_Ok ||
+            wallet->numSubaddresses(major) != before + 1)
+            throwWalletOperationFailure(env, "Wallet subaddress creation failed");
     } catch (...) {
         throwWalletOperationFailure(env, "Wallet address operation failed");
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_signMessageJ(JNIEnv *env, jobject instance,
-                                                                    jbyteArray message,
-                                                                    jbyteArray address) {
+// Signing rejects watch-only wallets and an empty address (wallet2 would default to
+// account zero). Never log message bytes, addresses, or signatures.
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_signMessageJ(JNIEnv *env, jobject instance,
+                                                                   jbyteArray message,
+                                                                   jbyteArray address) {
     auto *wallet = getHandle<Monero::Wallet>(env, instance);
     if (env->ExceptionCheck())
         return nullptr;
@@ -2514,7 +2995,7 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_Wallet_signMessageJ(JNIEnv *env,
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_verifySignedMessageJ(
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_verifySignedMessageJ(
     JNIEnv *env, jobject instance, jbyteArray message, jbyteArray address, jbyteArray signature) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
@@ -2527,6 +3008,8 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_verifySignedMessageJ(
             !java2cpp_bytes(env, address, addressBytes) ||
             !java2cpp_bytes(env, signature, signatureBytes))
             return JNI_FALSE;
+        if (messageBytes.empty() || addressBytes.empty() || signatureBytes.empty())
+            return JNI_FALSE;
         return static_cast<jboolean>(
             wallet->verifySignedMessage(messageBytes, addressBytes, signatureBytes));
     } catch (...) {
@@ -2535,13 +3018,17 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_Wallet_verifySignedMessageJ(
     }
 }
 
-//virtual bool parse_uri(const std::string &uri, std::string &address, std::string &payment_id, uint64_t &tvAmount, std::string &tx_description, std::string &recipient_name, std::vector<std::string> &unknown_parameters, std::string &error) = 0;
-//virtual bool rescanSpent() = 0;
-
-JNIEXPORT jint JNICALL Java_io_anonero_model_TransactionHistory_getCount(JNIEnv *env,
-                                                                         jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_TransactionHistory_getCount(JNIEnv *env,
+                                                                        jobject instance) {
     Monero::TransactionHistory *history = getHandle<Monero::TransactionHistory>(env, instance);
-    return history == nullptr ? 0 : history->count();
+    if (history == nullptr)
+        return 0;
+    try {
+        return history->count();
+    } catch (...) {
+        LOGE("TransactionHistory.getCount failed");
+        return 0;
+    }
 }
 
 // Keep in sync with Transfer(Long amount, String? address).
@@ -2575,25 +3062,20 @@ jobject newTransferList(JNIEnv *env, Monero::TransactionInfo *info) {
     if (java_util_ArrayList_ == nullptr || java_util_ArrayList_add == nullptr ||
         env->ExceptionCheck())
         return nullptr;
-    jobject result =
-        env->NewObject(class_ArrayList, java_util_ArrayList_, static_cast<jint>(transfers.size()));
-    if (result == nullptr || env->ExceptionCheck())
+    ScopedLocalRef result(env, env->NewObject(class_ArrayList, java_util_ArrayList_,
+                                              checkedCollectionSize(transfers.size())));
+    if (result.get() == nullptr || env->ExceptionCheck())
         return nullptr;
     // create Transfer objects and stick them in the List
     for (const Monero::TransactionInfo::Transfer &s : transfers) {
-        jobject element = newTransferInstance(env, s.amount, s.address);
-        if (element == nullptr || env->ExceptionCheck()) {
-            env->DeleteLocalRef(result);
+        ScopedLocalRef element(env, newTransferInstance(env, s.amount, s.address));
+        if (element.get() == nullptr || env->ExceptionCheck())
             return nullptr;
-        }
-        env->CallBooleanMethod(result, java_util_ArrayList_add, element);
-        env->DeleteLocalRef(element);
-        if (env->ExceptionCheck()) {
-            env->DeleteLocalRef(result);
+        env->CallBooleanMethod(result.get(), java_util_ArrayList_add, element.get());
+        if (env->ExceptionCheck())
             return nullptr;
-        }
     }
-    return result;
+    return result.release();
 }
 
 // Keep this signature and argument order in sync with TransactionInfo's primary constructor.
@@ -2630,9 +3112,9 @@ jobject newTransactionInfo(JNIEnv *env, Monero::TransactionInfo *info) {
     jobject result = env->NewObject(
         class_TransactionInfo, c, info->direction(), info->isPending(), info->isFailed(),
         checkedAtomicAmount(info->amount()), checkedAtomicAmount(info->fee()),
-        static_cast<jlong>(info->blockHeight()), _hash, static_cast<jlong>(info->timestamp()),
-        _paymentId, static_cast<jint>(info->subaddrAccount()), static_cast<jint>(subaddrIndex),
-        static_cast<jlong>(info->confirmations()), _label, transfers);
+        checkedNativeLong(info->blockHeight()), _hash, checkedNativeLong(info->timestamp()),
+        _paymentId, checkedNativeInt(info->subaddrAccount()), checkedNativeInt(subaddrIndex),
+        checkedNativeLong(info->confirmations()), _label, transfers);
     if (env->ExceptionCheck())
         return nullptr;
     return result;
@@ -2649,28 +3131,23 @@ jobject cpp2java(JNIEnv *env, const std::vector<Monero::TransactionInfo *> &vect
         env->ExceptionCheck())
         return nullptr;
 
-    jobject arrayList =
-        env->NewObject(class_ArrayList, java_util_ArrayList_, static_cast<jint>(vector.size()));
-    if (arrayList == nullptr || env->ExceptionCheck())
+    ScopedLocalRef arrayList(env, env->NewObject(class_ArrayList, java_util_ArrayList_,
+                                                 checkedCollectionSize(vector.size())));
+    if (arrayList.get() == nullptr || env->ExceptionCheck())
         return nullptr;
     for (Monero::TransactionInfo *s : vector) {
-        jobject info = newTransactionInfo(env, s);
-        if (info == nullptr || env->ExceptionCheck()) {
-            env->DeleteLocalRef(arrayList);
+        ScopedLocalRef info(env, newTransactionInfo(env, s));
+        if (info.get() == nullptr || env->ExceptionCheck())
             return nullptr;
-        }
-        env->CallBooleanMethod(arrayList, java_util_ArrayList_add, info);
-        env->DeleteLocalRef(info);
-        if (env->ExceptionCheck()) {
-            env->DeleteLocalRef(arrayList);
+        env->CallBooleanMethod(arrayList.get(), java_util_ArrayList_add, info.get());
+        if (env->ExceptionCheck())
             return nullptr;
-        }
     }
-    return arrayList;
+    return arrayList.release();
 }
 
-JNIEXPORT jobject JNICALL Java_io_anonero_model_TransactionHistory_refreshJ(JNIEnv *env,
-                                                                            jobject instance) {
+JNIEXPORT jobject JNICALL Java_dev_uhden_model_TransactionHistory_refreshJ(JNIEnv *env,
+                                                                           jobject instance) {
     Monero::TransactionHistory *history = getHandle<Monero::TransactionHistory>(env, instance);
     if (history == nullptr) {
         throwSnapshotFailure(env);
@@ -2692,8 +3169,8 @@ static void throwTransactionReviewFailure(JNIEnv *env) {
     throwWalletOperationFailure(env, "Native transaction review failed");
 }
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_PendingTransaction_getStatusJ(JNIEnv *env,
-                                                                           jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_PendingTransaction_getStatusJ(JNIEnv *env,
+                                                                          jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     if (tx == nullptr)
         return static_cast<jint>(Monero::PendingTransaction::Status_Error);
@@ -2704,8 +3181,8 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_PendingTransaction_getStatusJ(JNIEn
     }
 }
 
-JNIEXPORT jstring JNICALL
-Java_io_anonero_model_PendingTransaction_getErrorString(JNIEnv *env, jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_PendingTransaction_getErrorString(JNIEnv *env,
+                                                                                 jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     if (tx == nullptr)
         return nullptr;
@@ -2718,10 +3195,10 @@ Java_io_anonero_model_PendingTransaction_getErrorString(JNIEnv *env, jobject ins
 }
 
 // commit transaction or save to file if filename is provided.
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_PendingTransaction_commit(JNIEnv *env,
-                                                                           jobject instance,
-                                                                           jstring filename,
-                                                                           jboolean overwrite) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_PendingTransaction_commit(JNIEnv *env,
+                                                                          jobject instance,
+                                                                          jstring filename,
+                                                                          jboolean overwrite) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     if (tx == nullptr || filename == nullptr)
         return JNI_FALSE;
@@ -2736,8 +3213,8 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_PendingTransaction_commit(JNIEn
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getAmount(JNIEnv *env,
-                                                                           jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_PendingTransaction_getAmount(JNIEnv *env,
+                                                                          jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     try {
         return tx == nullptr ? 0 : checkedAtomicAmount(tx->amount());
@@ -2747,8 +3224,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getAmount(JNIEn
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getDust(JNIEnv *env,
-                                                                         jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_PendingTransaction_getDust(JNIEnv *env,
+                                                                        jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     try {
         return tx == nullptr ? 0 : checkedAtomicAmount(tx->dust());
@@ -2758,8 +3235,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getDust(JNIEnv 
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getFee(JNIEnv *env,
-                                                                        jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_PendingTransaction_getFee(JNIEnv *env,
+                                                                       jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     try {
         return tx == nullptr ? 0 : checkedAtomicAmount(tx->fee());
@@ -2772,8 +3249,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getFee(JNIEnv *
 // Unsigned transaction objects are loaded for review and released through
 // Wallet.disposeUnsignedTransaction after signing or abandoning the review.
 
-JNIEXPORT jint JNICALL Java_io_anonero_model_UnsignedTransaction_getStatusJ(JNIEnv *env,
-                                                                            jobject instance) {
+JNIEXPORT jint JNICALL Java_dev_uhden_model_UnsignedTransaction_getStatusJ(JNIEnv *env,
+                                                                           jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return static_cast<jint>(Monero::UnsignedTransaction::Status_Critical);
@@ -2785,7 +3262,7 @@ JNIEXPORT jint JNICALL Java_io_anonero_model_UnsignedTransaction_getStatusJ(JNIE
 }
 
 JNIEXPORT jstring JNICALL
-Java_io_anonero_model_UnsignedTransaction_getErrorString(JNIEnv *env, jobject instance) {
+Java_dev_uhden_model_UnsignedTransaction_getErrorString(JNIEnv *env, jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return nullptr;
@@ -2797,8 +3274,8 @@ Java_io_anonero_model_UnsignedTransaction_getErrorString(JNIEnv *env, jobject in
     }
 }
 
-JNIEXPORT jstring JNICALL Java_io_anonero_model_UnsignedTransaction_getAddress(JNIEnv *env,
-                                                                               jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_UnsignedTransaction_getAddress(JNIEnv *env,
+                                                                              jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return env->NewStringUTF("");
@@ -2815,8 +3292,8 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_UnsignedTransaction_getAddress(J
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getAmount(JNIEnv *env,
-                                                                            jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_UnsignedTransaction_getAmount(JNIEnv *env,
+                                                                           jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return 0;
@@ -2831,8 +3308,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getAmount(JNIE
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getFee(JNIEnv *env,
-                                                                         jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_UnsignedTransaction_getFee(JNIEnv *env,
+                                                                        jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return 0;
@@ -2848,8 +3325,8 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getFee(JNIEnv 
 }
 
 // Despite the historical JNI name, this accessor returns the first payment ID.
-JNIEXPORT jstring JNICALL
-Java_io_anonero_model_UnsignedTransaction_getFirstTxIdJ(JNIEnv *env, jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_UnsignedTransaction_getFirstTxIdJ(JNIEnv *env,
+                                                                                 jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return nullptr;
@@ -2865,8 +3342,8 @@ Java_io_anonero_model_UnsignedTransaction_getFirstTxIdJ(JNIEnv *env, jobject ins
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getTxCount(JNIEnv *env,
-                                                                             jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_UnsignedTransaction_getTxCount(JNIEnv *env,
+                                                                            jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     try {
         return tx == nullptr ? 0 : static_cast<jlong>(tx->txCount());
@@ -2879,7 +3356,7 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_UnsignedTransaction_getTxCount(JNI
 // wallet2 builds this summary at load time from splitted_dsts, the outputs
 // used by sign(). The review screen uses this summary for the full loaded set.
 JNIEXPORT jstring JNICALL
-Java_io_anonero_model_UnsignedTransaction_confirmationMessageJ(JNIEnv *env, jobject instance) {
+Java_dev_uhden_model_UnsignedTransaction_confirmationMessageJ(JNIEnv *env, jobject instance) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr)
         return env->NewStringUTF("");
@@ -2893,9 +3370,9 @@ Java_io_anonero_model_UnsignedTransaction_confirmationMessageJ(JNIEnv *env, jobj
 
 // Sign the object retained for review. Reloading the path at confirmation
 // time could sign a different file from the one shown to the user.
-JNIEXPORT jboolean JNICALL Java_io_anonero_model_UnsignedTransaction_signJ(JNIEnv *env,
-                                                                           jobject instance,
-                                                                           jstring output_file) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_UnsignedTransaction_signJ(JNIEnv *env,
+                                                                          jobject instance,
+                                                                          jstring output_file) {
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, instance);
     if (tx == nullptr || output_file == nullptr)
         return JNI_FALSE;
@@ -2910,18 +3387,29 @@ JNIEXPORT jboolean JNICALL Java_io_anonero_model_UnsignedTransaction_signJ(JNIEn
     }
 }
 
-JNIEXPORT void JNICALL Java_io_anonero_model_Wallet_disposeUnsignedTransaction(JNIEnv *env, jobject,
-                                                                               jobject unsignedTx) {
+// UnsignedTransaction ownership transfers from loadUnsignedTx to this direct delete path.
+// Return true only after deletion succeeded; Kotlin clears its wrapper only then.
+JNIEXPORT jboolean JNICALL
+Java_dev_uhden_model_Wallet_disposeUnsignedTransaction(JNIEnv *env, jobject, jobject unsignedTx) {
     if (unsignedTx == nullptr)
-        return;
+        return JNI_TRUE;
     Monero::UnsignedTransaction *tx = getHandle<Monero::UnsignedTransaction>(env, unsignedTx);
-    if (tx != nullptr)
+    if (tx == nullptr)
+        return JNI_TRUE;
+    try {
         delete tx;
+        if (!setHandleFromLong(env, unsignedTx, 0))
+            LOGE("Wallet.disposeUnsignedTransaction handle invalidation failed");
+        return JNI_TRUE;
+    } catch (...) {
+        LOGE("Wallet.disposeUnsignedTransaction failed");
+        return JNI_FALSE;
+    }
 }
 
 // This accessor exposes a single ID. Use getTxCount to identify a split transaction.
-JNIEXPORT jstring JNICALL Java_io_anonero_model_PendingTransaction_getFirstTxIdJ(JNIEnv *env,
-                                                                                 jobject instance) {
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_PendingTransaction_getFirstTxIdJ(JNIEnv *env,
+                                                                                jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     if (tx == nullptr)
         return nullptr;
@@ -2937,8 +3425,8 @@ JNIEXPORT jstring JNICALL Java_io_anonero_model_PendingTransaction_getFirstTxIdJ
     }
 }
 
-JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getTxCount(JNIEnv *env,
-                                                                            jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_PendingTransaction_getTxCount(JNIEnv *env,
+                                                                           jobject instance) {
     Monero::PendingTransaction *tx = getHandle<Monero::PendingTransaction>(env, instance);
     try {
         return tx == nullptr ? 0 : static_cast<jlong>(tx->txCount());
@@ -2948,79 +3436,13 @@ JNIEXPORT jlong JNICALL Java_io_anonero_model_PendingTransaction_getTxCount(JNIE
     }
 }
 
-// Kotlin groups process-wide wallet2 logging controls under WalletManager.
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_initLogger(
-    JNIEnv *env, jclass, jstring argv0, jstring default_log_base_name) {
-    if (argv0 == nullptr || default_log_base_name == nullptr)
-        return;
-    ScopedUtfChars argv0Chars(env, argv0);
-    ScopedUtfChars baseChars(env, default_log_base_name);
-    if (argv0Chars.get() == nullptr || baseChars.get() == nullptr)
-        return;
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_WalletManager_moneroVersion(JNIEnv *env, jclass) {
     try {
-        Monero::Wallet::init(argv0Chars.get(), baseChars.get());
-        Monero::WalletManagerFactory::setLogLevel(-1);
+        return env->NewStringUTF(MONERO_VERSION);
     } catch (...) {
-        LOGE("Native logger initialization failed");
+        LOGE("WalletManager.moneroVersion failed");
+        return nullptr;
     }
-}
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_logDebug(JNIEnv *env, jclass,
-                                                                    jstring category,
-                                                                    jstring message) {
-    if (category == nullptr || message == nullptr)
-        return;
-    ScopedUtfChars categoryChars(env, category);
-    ScopedUtfChars messageChars(env, message);
-    if (categoryChars.get() == nullptr || messageChars.get() == nullptr)
-        return;
-    Monero::Wallet::debug(categoryChars.get(), messageChars.get());
-}
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_logInfo(JNIEnv *env, jclass,
-                                                                   jstring category,
-                                                                   jstring message) {
-    if (category == nullptr || message == nullptr)
-        return;
-    ScopedUtfChars categoryChars(env, category);
-    ScopedUtfChars messageChars(env, message);
-    if (categoryChars.get() == nullptr || messageChars.get() == nullptr)
-        return;
-    Monero::Wallet::info(categoryChars.get(), messageChars.get());
-}
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_logWarning(JNIEnv *env, jclass,
-                                                                      jstring category,
-                                                                      jstring message) {
-    if (category == nullptr || message == nullptr)
-        return;
-    ScopedUtfChars categoryChars(env, category);
-    ScopedUtfChars messageChars(env, message);
-    if (categoryChars.get() == nullptr || messageChars.get() == nullptr)
-        return;
-    Monero::Wallet::warning(categoryChars.get(), messageChars.get());
-}
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_logError(JNIEnv *env, jclass,
-                                                                    jstring category,
-                                                                    jstring message) {
-    if (category == nullptr || message == nullptr)
-        return;
-    ScopedUtfChars categoryChars(env, category);
-    ScopedUtfChars messageChars(env, message);
-    if (categoryChars.get() == nullptr || messageChars.get() == nullptr)
-        return;
-    Monero::Wallet::error(categoryChars.get(), messageChars.get());
-}
-
-JNIEXPORT void JNICALL Java_io_anonero_model_WalletManager_setLogLevel(JNIEnv *env, jclass,
-                                                                       jint level) {
-    (void)env;
-    Monero::WalletManagerFactory::setLogLevel(level);
-}
-
-JNIEXPORT jstring JNICALL Java_io_anonero_model_WalletManager_moneroVersion(JNIEnv *env, jclass) {
-    return env->NewStringUTF(MONERO_VERSION);
 }
 
 #ifdef __cplusplus
