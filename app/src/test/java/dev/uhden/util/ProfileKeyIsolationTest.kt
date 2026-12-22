@@ -18,6 +18,7 @@
 package dev.uhden.util
 
 import dev.uhden.model.node.NodeFields
+import dev.uhden.network.PREFS_TRANSPORT_MODE
 import dev.uhden.network.TransportConfig
 import dev.uhden.testutil.FakeSharedPreferences
 import kotlinx.coroutines.CancellationException

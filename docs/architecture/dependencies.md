@@ -36,7 +36,9 @@ Group the compatibility checks by the behavior each dependency controls.
 - **Stored formats.** Kotlin serialization, DataStore and Bouncy Castle affect
   persisted data or credential handling. Keep fixtures for older backups,
   profile settings and failure cases. Review changes in exception behavior
-  as well as serialized bytes.
+  as well as serialized bytes. The root buildscript forces Bouncy Castle 1.87
+  for the Android Gradle Plugin classpath so build-time transitive artifacts match
+  the reviewed app dependency; recheck this override when updating AGP.
 - **Network access.** Review the kmp-tor runtime alongside the packaged Tor
   executable. Check startup, listener loss, restart and offline behavior
   through the [transport policy](network-transport.md).

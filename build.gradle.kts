@@ -22,6 +22,15 @@ buildscript {
         mavenCentral()
         gradlePluginPortal()
     }
+    configurations.all {
+        // AGP 9.5.3 brings Bouncy Castle 1.80.2 onto the buildscript classpath.
+        // Keep the build-time graph aligned with the reviewed app dependency 1.87.
+        resolutionStrategy.force(
+            "org.bouncycastle:bcprov-jdk18on:1.87",
+            "org.bouncycastle:bcpkix-jdk18on:1.87",
+            "org.bouncycastle:bcutil-jdk18on:1.87",
+        )
+    }
     dependencies {
         // Keep this literal in sync with `kotlin` in gradle/libs.versions.toml;
         // the version catalog accessor is not available inside buildscript{}.
