@@ -123,16 +123,17 @@ when an applied transport route is available.
 After PIN verification, `stopBackgroundSync` uses the Keystore-bound secret or
 the legacy wallet PIN. If that call fails, the wallet stays locked.
 
-**If background sync fails to start or the route is unavailable**, the app keeps
-the lock screen visible, marks the wallet offline, and attempts to pause native
-refresh. The native wallet may still hold the spend key. Unlocking cannot clear
-this fault in the same session. A fresh wallet session is required.
+**If background sync fails to start or the app cannot close the wallet**, the app
+keeps the lock screen visible, marks the wallet offline, and attempts to pause
+native refresh. The native wallet may still hold the spend key. Unlocking cannot
+clear this fault in the same session. A fresh wallet session is required.
 
-**Light-wallet sessions** cannot use wallet2 background sync because LWS refresh
-still requires spend capability. Locking pauses refresh, marks the wallet
-offline, closes the native wallet, and requires a fresh PIN-authenticated open
-before the lock overlay clears. If native close fails, the session stays faulted,
-locked, and offline until a fresh session succeeds. Pending transaction objects,
+**Light-wallet, offline, or unapplied-route sessions** cannot use wallet2
+background sync because LWS refresh still requires spend capability or no
+current route is available. Locking pauses refresh, marks the wallet offline,
+closes the native wallet, and requires a fresh PIN-authenticated open before the
+lock overlay clears. If native close fails, the session stays faulted, locked,
+and offline until a fresh session succeeds. Pending transaction objects,
 clipboard data, route payloads, and spend cache files are cleared on lock.
 
 The managed wallet slot stays reserved during close. A failed close also
