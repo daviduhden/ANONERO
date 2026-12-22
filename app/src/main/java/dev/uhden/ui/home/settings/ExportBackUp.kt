@@ -142,7 +142,6 @@ class ExportBackUpViewModel : ViewModel() {
 
     override fun onCleared() {
         discardBackup()
-        super.onCleared()
     }
 
     // Button and IME callbacks run on Main. Claim the request before dispatching

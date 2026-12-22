@@ -617,6 +617,7 @@ class TransportController(
         release()
         torService.stop()
         torService.clearEventLogs()
+        activeProfile = WalletSession.profile
         _config.value = TransportConfig()
         _state.value =
             TransportState(

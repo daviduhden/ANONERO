@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -378,7 +379,7 @@ fun NavGraphBuilder.onboardingGraph(
         }
         composable<OnboardSeedScreen> {
             var seedLoadFailed by remember { mutableStateOf(false) }
-            var seedAttempt by remember { mutableStateOf(0) }
+            var seedAttempt by remember { mutableIntStateOf(0) }
             val seed by produceState(initialValue = emptyList<String>(), seedAttempt) {
                 value = emptyList()
                 seedLoadFailed = false

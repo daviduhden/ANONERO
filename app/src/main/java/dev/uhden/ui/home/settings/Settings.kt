@@ -327,6 +327,7 @@ fun SettingsPage(
         darkTheme = true,
     )
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 navigationIcon = {

@@ -65,7 +65,6 @@
     <string name="constructing_transaction">正在构建交易…</string>
     <string name="invalid_address">地址无效</string>
     <string name="amount">金额</string>
-    <string name="available_balance">可用余额：</string>
     <string name="scan_key_images">扫描密钥映像</string>
     <string name="key_images">密钥映像</string>
     <string name="scan_unsigned_tx">扫描未签名交易</string>
@@ -92,10 +91,8 @@
     <string name="restoring_wallet">正在恢复钱包…</string>
     <string name="close">关闭</string>
     <string name="logs">日志</string>
-    <string name="unable_to">无法</string>
     <string name="restore">恢复</string>
     <string name="create">创建</string>
-    <string name="wallet">%1$s %2$s 钱包</string>
     <string name="restore_height">恢复高度</string>
     <string name="private_view_key">私有查看密钥</string>
     <string name="primary_address">主地址</string>
@@ -119,6 +116,7 @@
     <string name="securely_wipe_title">安全擦除</string>
     <string name="securely_wipe_warning">此操作将使用安全删除方法永久擦除当前钱包的数据和加密密钥。其他钱包配置及其密钥不会受到影响。此过程无法撤销。</string>
     <string name="securely_wipe_passphrase_prompt">输入钱包口令以继续</string>
+    <string name="securely_wipe_view_only_hint">NERO 钱包不使用助记词口令。确认后将清除此只读钱包。</string>
     <string name="wipe">擦除</string>
     <string name="nero_keys">[ИΞR0] 密钥</string>
     <string name="view">查看</string>
@@ -268,7 +266,6 @@
     <string name="wrong_version">版本错误</string>
     <string name="synced_height">已同步</string>
     <string name="syncing">正在同步…</string>
-    <string name="syncing_blocks_left">正在同步：剩余 %1$s 个区块</string>
     <string name="syncing_completed">区块同步完成</string>
     <string name="transaction_received">已收到交易</string>
     <string name="notification_channel_wallet">钱包服务</string>
@@ -298,9 +295,7 @@
     <string name="invalid_seed">助记词无效</string>
     <string name="restore_height_required">25 个单词的助记词需要恢复高度</string>
     <string name="view_logs">查看日志</string>
-    <string name="seed">助记词</string>
     <string name="primary_address_title">主地址</string>
-    <string name="balance">余额</string>
     <string name="restore_height_title">恢复高度</string>
     <string name="extracting_backup">正在提取备份…</string>
     <string name="invalid_network">网络无效</string>
@@ -337,7 +332,6 @@
     <string name="clear_logs">清除日志</string>
     <string name="wallet_wiped_successfully">钱包已成功擦除</string>
     <string name="wipe_failed">无法擦除钱包</string>
-    <string name="multi">多目标</string>
     <string name="edit">编辑</string>
     <string name="copy">复制</string>
     <string name="clear">清除</string>

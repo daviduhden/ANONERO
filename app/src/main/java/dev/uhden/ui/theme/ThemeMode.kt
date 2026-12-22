@@ -18,6 +18,7 @@
 
 package dev.uhden.ui.theme
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import dev.uhden.util.PREFS_THEME_MODE
 import dev.uhden.util.safeString
@@ -47,6 +48,8 @@ object ThemeStore {
         _mode.value = ThemeMode.fromStored(prefs.safeString(PREFS_THEME_MODE, null))
     }
 
+    // Synchronous persistence lets a failed write roll the visible theme back immediately.
+    @SuppressLint("ApplySharedPref", "UseKtx")
     fun set(
         prefs: SharedPreferences,
         mode: ThemeMode,

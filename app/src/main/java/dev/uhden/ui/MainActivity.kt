@@ -103,7 +103,8 @@ private const val TAG = "MainActivity"
  * - installing the splash screen before `super.onCreate`;
  * - setting `FLAG_SECURE` for every window content;
  * - deciding whether the lock overlay is shown from [WalletState.backgroundSyncFlow];
- * - entering background sync when the user leaves the app or the screen turns off;
+ * - entering background sync when the user leaves the app, and on screen-off when
+ *   stealth auto-lock is enabled;
  * - closing the wallet, stopping Tor and the foreground service, and killing the process
  *   on a real finish.
  *
@@ -188,7 +189,10 @@ class MainActivity : ComponentActivity() {
                         ThemeMode.DARK -> false
                     }
                 LaunchedEffect(lightBars) { applySystemBars(lightBars) }
-                val startAtHome = remember { walletState.walletStatusValue?.isOk == true }
+                val startAtHome =
+                    remember {
+                        WalletManager.instance?.wallet != null && !walletState.backgroundSync
+                    }
                 AnonNeroTheme(mode = themeMode) {
                     val navController = rememberNavController()
                     DisposableEffect(navController) {
@@ -337,8 +341,9 @@ class MainActivity : ComponentActivity() {
         stopService(Intent(applicationContext, AnonNeroService::class.java))
     }
 
-    // set while a permission prompt opened by the app is on screen
+    // set while a permission prompt or app-initiated external activity is in flight
     private var permissionPrompt = false
+    private var externalActivityInFlight = false
 
     internal fun beginPermissionPrompt() {
         permissionPrompt = true
@@ -361,14 +366,14 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
         // Keep the guard armed until the prompt result/cancel/teardown clears it, so a
         // following onStop from the same permission activity is not treated as leaving.
-        if (permissionPrompt) return
+        if (permissionPrompt || externalActivityInFlight) return
         torService.clearEventLogs()
         walletHandler.scope.launch { walletState.enterBackgroundSync() }
     }
 
     override fun onStop() {
         super.onStop()
-        if (isChangingConfigurations || isFinishing || permissionPrompt) return
+        if (isChangingConfigurations || isFinishing || permissionPrompt || externalActivityInFlight) return
         // onUserLeaveHint covers Home/Recents; screen-off and some OEM app switches go
         // straight to onStop. Stealth mode opts into the stricter lock.
         if (StealthMode.isEnabled(anonPrefs) && StealthMode.autoLock(anonPrefs)) {
@@ -378,8 +383,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Intercepts every external activity start so a system screen is not treated as
-    // leaving the app. The Activity Result API cannot provide a global override.
+    // Intercepts every app-initiated external activity (document pickers, permission
+    // and settings screens) so an in-flight picker is not treated as leaving the app.
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun startActivityForResult(
         intent: Intent,
@@ -387,11 +392,28 @@ class MainActivity : ComponentActivity() {
         options: Bundle?,
     ) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        super.startActivityForResult(intent, requestCode, options)
+        externalActivityInFlight = true
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (failure: RuntimeException) {
+            externalActivityInFlight = false
+            throw failure
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        externalActivityInFlight = false
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {
         permissionPrompt = false
+        externalActivityInFlight = false
         // A language change recreates the activity. Do not close the wallet, stop Tor
         // or kill the process for that internal configuration change.
         if (isChangingConfigurations) {

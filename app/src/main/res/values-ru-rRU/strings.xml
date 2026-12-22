@@ -65,7 +65,6 @@
     <string name="constructing_transaction">СОЗДАНИЕ ТРАНЗАКЦИИ…</string>
     <string name="invalid_address">Неверный адрес</string>
     <string name="amount">Сумма</string>
-    <string name="available_balance">Доступный баланс:</string>
     <string name="scan_key_images">СКАНИРОВАТЬ ОБРАЗЫ КЛЮЧЕЙ</string>
     <string name="key_images">ОБРАЗЫ КЛЮЧЕЙ</string>
     <string name="scan_unsigned_tx">СКАНИРОВАТЬ НЕПОДПИСАННУЮ ТРАНЗАКЦИЮ</string>
@@ -92,10 +91,8 @@
     <string name="restoring_wallet">Восстановление кошелька…</string>
     <string name="close">Закрыть</string>
     <string name="logs">Журналы</string>
-    <string name="unable_to">Не удалось</string>
     <string name="restore">Восстановить</string>
     <string name="create">Создать</string>
-    <string name="wallet">%1$s %2$s кошелёк</string>
     <string name="restore_height">ВЫСОТА ВОССТАНОВЛЕНИЯ</string>
     <string name="private_view_key">СЕКРЕТНЫЙ КЛЮЧ ПРОСМОТРА</string>
     <string name="primary_address">ОСНОВНОЙ АДРЕС</string>
@@ -119,6 +116,7 @@
     <string name="securely_wipe_title">Безопасное удаление</string>
     <string name="securely_wipe_warning">Это действие безвозвратно удалит данные и ключи шифрования активного кошелька методами безопасного удаления. Другие профили кошелька и их ключи не затрагиваются. Отменить это действие невозможно.</string>
     <string name="securely_wipe_passphrase_prompt">Введите парольную фразу кошелька, чтобы продолжить</string>
+    <string name="securely_wipe_view_only_hint">В кошельках NERO нет парольной фразы для seed-фразы. Подтвердите удаление этого кошелька только для просмотра.</string>
     <string name="wipe">Удалить</string>
     <string name="nero_keys">ключи [ИΞR0]</string>
     <string name="view">Показать</string>
@@ -268,7 +266,6 @@
     <string name="wrong_version">Неверная версия</string>
     <string name="synced_height">Синхронизировано</string>
     <string name="syncing">Синхронизация…</string>
-    <string name="syncing_blocks_left">Синхронизация: осталось блоков — %1$s</string>
     <string name="syncing_completed">Синхронизация блоков завершена</string>
     <string name="transaction_received">Транзакция получена</string>
     <string name="notification_channel_wallet">Служба кошелька</string>
@@ -298,9 +295,7 @@
     <string name="invalid_seed">Неверная seed-фраза</string>
     <string name="restore_height_required">Для seed-фразы из 25 слов требуется высота восстановления</string>
     <string name="view_logs">Просмотреть журналы</string>
-    <string name="seed">Seed-фраза</string>
     <string name="primary_address_title">Основной адрес</string>
-    <string name="balance">Баланс</string>
     <string name="restore_height_title">Высота восстановления</string>
     <string name="extracting_backup">Извлечение резервной копии…</string>
     <string name="invalid_network">Неверная сеть</string>
@@ -337,7 +332,6 @@
     <string name="clear_logs">Очистить журналы</string>
     <string name="wallet_wiped_successfully">Кошелёк успешно удалён</string>
     <string name="wipe_failed">Не удалось удалить кошелёк</string>
-    <string name="multi">МУЛЬТИПЛАТЕЖ</string>
     <string name="edit">Изменить</string>
     <string name="copy">Копировать</string>
     <string name="clear">Очистить</string>

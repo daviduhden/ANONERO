@@ -293,7 +293,7 @@ fun SecureWipe(
     }
 
     LaunchedEffect(passPhraseDialog, wipeStarted) {
-        if (passPhraseDialog && !wipeStarted && !locked) {
+        if (passPhraseDialog && !wipeStarted && !locked && !AnonConfig.viewOnly) {
             delay(100)
             focusRequester.requestFocus()
         }
@@ -304,7 +304,7 @@ fun SecureWipe(
         if (activity == null) return
         val wallet = WalletManager.instance?.wallet ?: return
         val profile = WalletSession.profile
-        val candidate = passPhraseState.text.toString()
+        val candidate = if (AnonConfig.viewOnly) "" else passPhraseState.text.toString()
         wipeStarted = true
         errorRes = null
         requestClearScreen(false)
@@ -383,35 +383,45 @@ fun SecureWipe(
                     )
                     Spacer(Modifier.padding(8.dp))
                     Text(
-                        text = stringResource(id = R.string.securely_wipe_passphrase_prompt),
+                        text =
+                            stringResource(
+                                id =
+                                    if (AnonConfig.viewOnly) {
+                                        R.string.securely_wipe_view_only_hint
+                                    } else {
+                                        R.string.securely_wipe_passphrase_prompt
+                                    },
+                            ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Light,
                     )
                 }
             },
             text = {
-                OutlinedSecureTextField(
-                    state = passPhraseState,
-                    label = { Text(stringResource(R.string.passphrase)) },
-                    shape = MaterialTheme.shapes.small,
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    textObfuscationMode = TextObfuscationMode.Hidden,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                        ),
-                    onKeyboardAction = { clearWallet() },
-                )
+                if (!AnonConfig.viewOnly) {
+                    OutlinedSecureTextField(
+                        state = passPhraseState,
+                        label = { Text(stringResource(R.string.passphrase)) },
+                        shape = MaterialTheme.shapes.small,
+                        colors =
+                            OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                            ),
+                        textObfuscationMode = TextObfuscationMode.Hidden,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Done,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
+                        onKeyboardAction = { clearWallet() },
+                    )
+                }
             },
             onDismissRequest = {
                 passPhraseDialog = false

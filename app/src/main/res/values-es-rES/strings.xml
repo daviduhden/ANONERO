@@ -65,7 +65,6 @@
     <string name="constructing_transaction">CONSTRUYENDO TRANSACCIÓN…</string>
     <string name="invalid_address">Dirección no válida</string>
     <string name="amount">Cantidad</string>
-    <string name="available_balance">Saldo disponible:</string>
     <string name="scan_key_images">ESCANEAR IMÁGENES DE CLAVE</string>
     <string name="key_images">IMÁGENES DE CLAVE</string>
     <string name="scan_unsigned_tx">ESCANEAR TRANSACCIÓN SIN FIRMAR</string>
@@ -92,10 +91,8 @@
     <string name="restoring_wallet">Restaurando monedero…</string>
     <string name="close">Cerrar</string>
     <string name="logs">Registros</string>
-    <string name="unable_to">No se puede</string>
     <string name="restore">Restaurar</string>
     <string name="create">Crear</string>
-    <string name="wallet">%1$s %2$s monedero</string>
     <string name="restore_height">ALTURA DE RESTAURACIÓN</string>
     <string name="private_view_key">CLAVE PRIVADA DE VISUALIZACIÓN</string>
     <string name="primary_address">DIRECCIÓN PRINCIPAL</string>
@@ -119,6 +116,7 @@
     <string name="securely_wipe_title">Borrado seguro</string>
     <string name="securely_wipe_warning">Esta acción borrará de forma permanente los datos y las claves de cifrado del monedero activo mediante métodos de eliminación segura. Los demás perfiles de monedero y sus claves no se modifican. Este proceso no se puede deshacer.</string>
     <string name="securely_wipe_passphrase_prompt">Introduce la frase de paso del monedero para continuar</string>
+    <string name="securely_wipe_view_only_hint">Los monederos NERO no usan frase de paso de semilla. Confirma para borrar este monedero de solo lectura.</string>
     <string name="wipe">Borrar</string>
     <string name="nero_keys">Claves de [ИΞR0]</string>
     <string name="view">Ver</string>

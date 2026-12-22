@@ -68,6 +68,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
@@ -237,6 +238,15 @@ class SendViewModel : ViewModel() {
                     if (wallet.getPendingTx() === current) wallet.disposePendingTransaction()
                     pendingForCleanup = null
                 }
+
+                fun requireTransport(): Boolean =
+                    try {
+                        walletHandler.requireAppliedTransport(wallet)
+                        true
+                    } catch (_: IllegalStateException) {
+                        _txComposeError.postValue(SendError.NOT_CONNECTED)
+                        false
+                    }
                 try {
                     if (!current() || !wallet.validateAddress(addressField)) {
                         _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
@@ -280,13 +290,13 @@ class SendViewModel : ViewModel() {
                         }
                     }
                     _txComposeError.postValue(null)
-                    walletHandler.requireAppliedTransport(wallet)
+                    if (!requireTransport()) return@withContext null
                     if (isSweep && selectedCoins.isEmpty()) {
                         if (wallet.fullStatus.connectionStatus != Wallet.ConnectionStatus.ConnectionStatus_Connected) {
                             _txComposeError.postValue(SendError.NOT_CONNECTED)
                             return@withContext null
                         }
-                        walletHandler.requireAppliedTransport(wallet)
+                        if (!requireTransport()) return@withContext null
                         if (!current()) {
                             _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
                             return@withContext null
@@ -325,7 +335,7 @@ class SendViewModel : ViewModel() {
                             _txComposeError.postValue(SendError.NOT_CONNECTED)
                             return@withContext null
                         }
-                        walletHandler.requireAppliedTransport(wallet)
+                        if (!requireTransport()) return@withContext null
                         if (!current()) {
                             _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
                             return@withContext null
@@ -517,9 +527,9 @@ fun SendScreen(
     paymentUri: SendScreenRoute? = null,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    var addressField by remember { mutableStateOf("") }
-    var amountField by remember { mutableStateOf("") }
-    var paymentId by remember { mutableStateOf<String?>(null) }
+    var addressField by rememberSaveable { mutableStateOf("") }
+    var amountField by rememberSaveable { mutableStateOf("") }
+    var paymentId by rememberSaveable { mutableStateOf<String?>(null) }
     var preparingTx by remember { mutableStateOf(false) }
     var showCoinSelection by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
@@ -661,7 +671,7 @@ fun SendScreen(
                 R.string.positive_amount
             }
 
-            availableBalance != null && !AnonConfig.viewOnly && amountAtomic >= availableBalance -> {
+            availableBalance != null && amountAtomic >= availableBalance -> {
                 R.string.total_exceeds_balance
             }
 
@@ -670,9 +680,9 @@ fun SendScreen(
             }
         }
     val validSpend =
-        !locked && owner != null && addressValid == true && coinSelection != null && availableBalance != null &&
-            !showIndefiniteLoading && amountErrorRes == null &&
-            (sweep || (amountAtomic != null && (AnonConfig.viewOnly || amountAtomic < availableBalance)))
+        !locked && !offline && owner != null && addressValid == true && coinSelection != null &&
+            availableBalance != null && !showIndefiniteLoading && amountErrorRes == null &&
+            (sweep || (amountAtomic != null && amountAtomic < availableBalance))
     val resources = LocalResources.current
 
     fun prepare(checkKeyImages: Boolean = false) {

@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,7 +93,7 @@ fun ReceiveScreen(
     var issuing by remember(owner) { mutableStateOf(false) }
     var loading by remember(owner) { mutableStateOf(true) }
     var loadFailed by remember(owner) { mutableStateOf(false) }
-    var reloadKey by remember(owner) { mutableStateOf(0) }
+    var reloadKey by remember(owner) { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -146,6 +147,7 @@ fun ReceiveScreen(
             }
         loading = true
         loadFailed = false
+        issuing = true
         val issuedAddress =
             try {
                 withContext(Dispatchers.IO) {
@@ -155,6 +157,8 @@ fun ReceiveScreen(
                 throw cancelled
             } catch (_: Exception) {
                 null
+            } finally {
+                issuing = false
             }
         if (walletState.isCurrentAccount(currentOwner)) {
             if (issuedAddress != null) {
@@ -214,7 +218,7 @@ fun ReceiveScreen(
                 actions = {
                     IconButton(
                         onClick = { requestNewAddress() },
-                        enabled = !locked && owner != null && !issuing,
+                        enabled = !locked && owner != null && !issuing && !loading,
                     ) {
                         Icon(Icons.Default.Add, contentDescription = stringResource(R.string.a11y_add_subaddress))
                     }

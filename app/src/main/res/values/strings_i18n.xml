@@ -137,7 +137,6 @@
     <string name="wrong_version">Wrong Version</string>
     <string name="synced_height">Synced</string>
     <string name="syncing">Syncing…</string>
-    <string name="syncing_blocks_left">Syncing: %1$s blocks left</string>
     <string name="syncing_completed">Syncing blocks completed</string>
     <string name="transaction_received">Transaction received</string>
     <string name="notification_channel_wallet">Wallet service</string>
@@ -167,9 +166,7 @@
     <string name="invalid_seed">Invalid seed</string>
     <string name="restore_height_required">Restore height required for 25 word seed</string>
     <string name="view_logs">View Logs</string>
-    <string name="seed">Seed</string>
     <string name="primary_address_title">Primary Address</string>
-    <string name="balance">Balance</string>
     <string name="restore_height_title">Restore Height</string>
     <string name="extracting_backup">Extracting backup…</string>
     <string name="invalid_network">Invalid network</string>
@@ -206,7 +203,6 @@
     <string name="clear_logs">Clear logs</string>
     <string name="wallet_wiped_successfully">Wallet wiped successfully</string>
     <string name="wipe_failed">Could not wipe the wallet</string>
-    <string name="multi">MULTI</string>
     <string name="edit">Edit</string>
     <string name="clear">Clear</string>
 

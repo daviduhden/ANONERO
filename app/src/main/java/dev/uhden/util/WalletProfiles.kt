@@ -18,6 +18,7 @@
 
 package dev.uhden.util
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import dev.uhden.AnonConfig
@@ -230,6 +231,9 @@ object WalletProfileStore {
             false
         }
 
+    // Synchronous commit is required so profile deletion reports failure before any
+    // replacement wallet can reuse the same preferences.
+    @SuppressLint("ApplySharedPref", "UseKtx")
     private fun removeClosedProfile(
         context: Context,
         prefs: SharedPreferences,

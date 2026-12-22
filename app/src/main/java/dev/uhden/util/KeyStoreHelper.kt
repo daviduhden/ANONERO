@@ -17,6 +17,7 @@
 
 package dev.uhden.util
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
@@ -235,6 +236,9 @@ object KeyStoreHelper {
         )
     }
 
+    // Synchronous commit is required so the wrapping key is never deleted before the
+    // encrypted reference removal is durable.
+    @SuppressLint("ApplySharedPref")
     @Suppress("UseKtx")
     private fun removeSecretReferenceAndKey(
         context: Context,

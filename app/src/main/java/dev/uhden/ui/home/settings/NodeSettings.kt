@@ -197,7 +197,6 @@ class NodeSettingsViewModel(
 
     override fun onCleared() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
-        super.onCleared()
     }
 
     val daemonStatusFlow: Flow<dev.uhden.model.node.DaemonInfo?> get() = walletState.daemonInfo
@@ -657,8 +656,8 @@ fun NodeListItem(
                             alpha = .2f,
                         ),
                     shape = MaterialTheme.shapes.medium,
-                ).clickable(enabled = !locked) {
-                    if (!locked) menu = !menu
+                ).clickable(enabled = !locked && !active) {
+                    if (!locked && !active) menu = !menu
                 },
         content = {
             Text(
@@ -671,7 +670,10 @@ fun NodeListItem(
         supportingContent = {
             if (active) {
                 Text(
-                    stringResource(R.string.daemon_height, daemonStatus?.daemonHeight?.toString() ?: ""),
+                    stringResource(
+                        R.string.daemon_height,
+                        daemonStatus?.daemonHeight?.takeIf { it >= 0L }?.toString() ?: "",
+                    ),
                     style =
                         MaterialTheme
                             .typography.bodySmall,
@@ -697,7 +699,7 @@ fun NodeListItem(
                     )
                 }
                 DropdownMenu(
-                    expanded = menu && !locked,
+                    expanded = menu && !locked && !active,
                     shape = MaterialTheme.shapes.small,
                     border =
                         BorderStroke(

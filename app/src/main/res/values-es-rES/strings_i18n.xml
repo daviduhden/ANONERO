@@ -137,7 +137,6 @@
     <string name="wrong_version">Versión incorrecta</string>
     <string name="synced_height">Sincronizado</string>
     <string name="syncing">Sincronizando…</string>
-    <string name="syncing_blocks_left">Sincronizando: quedan %1$s bloques</string>
     <string name="syncing_completed">Sincronización de bloques completada</string>
     <string name="transaction_received">Transacción recibida</string>
     <string name="notification_channel_wallet">Servicio del monedero</string>
@@ -167,9 +166,7 @@
     <string name="invalid_seed">Semilla no válida</string>
     <string name="restore_height_required">Se requiere la altura de restauración para una semilla de 25 palabras</string>
     <string name="view_logs">Ver registros</string>
-    <string name="seed">Semilla</string>
     <string name="primary_address_title">Dirección principal</string>
-    <string name="balance">Saldo</string>
     <string name="restore_height_title">Altura de restauración</string>
     <string name="extracting_backup">Extrayendo copia de seguridad…</string>
     <string name="invalid_network">Red no válida</string>
@@ -206,7 +203,6 @@
     <string name="clear_logs">Borrar registros</string>
     <string name="wallet_wiped_successfully">Monedero borrado correctamente</string>
     <string name="wipe_failed">No se pudo borrar el monedero</string>
-    <string name="multi">PAGO MÚLTIPLE</string>
     <string name="edit">Editar</string>
     <string name="clear">Borrar</string>
 

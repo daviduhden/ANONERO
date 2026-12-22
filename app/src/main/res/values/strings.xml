@@ -65,7 +65,6 @@
     <string name="constructing_transaction">CONSTRUCTING TX…</string>
     <string name="invalid_address">Invalid address</string>
     <string name="amount">Amount</string>
-    <string name="available_balance">Available balance:</string>
     <string name="scan_key_images">SCAN KEY IMAGES</string>
     <string name="key_images">KEY IMAGES</string>
     <string name="scan_unsigned_tx">SCAN UNSIGNED TX</string>
@@ -92,10 +91,8 @@
     <string name="restoring_wallet">Restoring wallet…</string>
     <string name="close">Close</string>
     <string name="logs">Logs</string>
-    <string name="unable_to">Unable to</string>
     <string name="restore">Restore</string>
     <string name="create">Create</string>
-    <string name="wallet">%1$s %2$s wallet</string>
     <string name="restore_height">RESTORE HEIGHT</string>
     <string name="private_view_key">PRIVATE VIEW KEY</string>
     <string name="primary_address">PRIMARY ADDRESS</string>
@@ -119,6 +116,7 @@
     <string name="securely_wipe_title">Securely Wipe</string>
     <string name="securely_wipe_warning">This action will permanently erase the active wallet\'s data and encryption keys using secure deletion methods. Other wallet profiles and their keys are not touched. This process cannot be undone.</string>
     <string name="securely_wipe_passphrase_prompt">Enter wallet passphrase to continue</string>
+    <string name="securely_wipe_view_only_hint">NERO wallets do not use a seed passphrase. Confirm to wipe this view-only wallet.</string>
     <string name="wipe">Wipe</string>
     <string name="nero_keys">[ИΞR0] keys</string>
     <string name="view">View</string>

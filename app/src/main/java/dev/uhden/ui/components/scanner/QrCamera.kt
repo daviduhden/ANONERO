@@ -223,7 +223,7 @@ fun QRScanner(
     }
     var scanProgress by remember { mutableFloatStateOf(0.0f) }
     var cameraError by remember { mutableStateOf(false) }
-    var cameraAttempt by remember { mutableStateOf(0) }
+    var cameraAttempt by remember { mutableIntStateOf(0) }
     val progressAnimDuration = 800
     val progressAnimation by animateFloatAsState(
         targetValue = scanProgress,

@@ -348,7 +348,7 @@ fun TransactionDetailScreen(
     }
 
     val currentTransaction = transactionInfo
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, topBar = {
+    Scaffold(modifier = modifier, snackbarHost = { SnackbarHost(snackbar) }, topBar = {
         TopAppBar(navigationIcon = {
             IconButton(
                 onClick = onBackPress,

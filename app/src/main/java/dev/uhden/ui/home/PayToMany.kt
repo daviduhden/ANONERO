@@ -54,6 +54,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -342,7 +344,22 @@ private fun PaymentForm(
     val offline by walletState.offlineFlow.collectAsState(false)
     val amountsHidden = hideAmounts || offline
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val recipients = remember { mutableStateListOf(RecipientInput(), RecipientInput()) }
+    val recipients =
+        rememberSaveable(
+            saver =
+                listSaver(
+                    save = { list -> list.flatMap { listOf(it.address, it.amount) } },
+                    restore = { saved ->
+                        mutableStateListOf<RecipientInput>().apply {
+                            saved.chunked(2).forEach { pair ->
+                                add(RecipientInput(pair.getOrElse(0) { "" }, pair.getOrElse(1) { "" }))
+                            }
+                        }
+                    },
+                ),
+        ) {
+            mutableStateListOf(RecipientInput(), RecipientInput())
+        }
     var submitted by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
     var scanningRecipient by remember { mutableStateOf<Int?>(null) }
@@ -392,8 +409,8 @@ private fun PaymentForm(
     val request = inputSnapshot.mapIndexed { index, recipient -> recipient.address to (parsed[index] ?: 0L) }
     val total = MultiPaymentPolicy.totalOrNull(request)
     val valid =
-        !locked && owner != null && validation?.allValidFor(addresses) == true && amountsValid && total != null &&
-            (AnonConfig.viewOnly || total < unlockedBalance)
+        !locked && !offline && owner != null && validation?.allValidFor(addresses) == true && amountsValid &&
+            total != null && total < unlockedBalance
 
     fun submit(checkKeyImages: Boolean) {
         if (locked || preparing || submitted) return
@@ -408,7 +425,7 @@ private fun PaymentForm(
             destinations.add(recipient.address to clickAmount)
         }
         val clickTotal = MultiPaymentPolicy.totalOrNull(destinations) ?: return
-        if (!AnonConfig.viewOnly && clickTotal >= unlockedBalance) {
+        if (clickTotal >= unlockedBalance) {
             viewModel.reportError(PayToManyError.INSUFFICIENT_FUNDS)
             return
         }
@@ -588,7 +605,7 @@ private fun PaymentForm(
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
-                if (!AnonConfig.viewOnly && total != null && total >= unlockedBalance) {
+                if (total != null && total >= unlockedBalance) {
                     Text(
                         stringResource(R.string.total_exceeds_balance),
                         style = MaterialTheme.typography.bodySmall,

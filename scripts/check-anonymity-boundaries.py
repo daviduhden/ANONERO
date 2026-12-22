@@ -573,11 +573,11 @@ if (
     "walletNetworkMutex.withLock" not in wallet_state_kt
     or "Subaddress.normalizeLabel(label)" not in wallet_state_kt
     or "Output freeze rollback failed" not in wallet_state_kt
-    or "owner.current() && isTransportApplied(wallet) && wallet.isLightWallet"
-    not in wallet_state_kt
+    or "manager.close(wallet) { WalletSession.reset() }" not in wallet_state_kt
+    or "freshWalletUnlockRequired = true" not in wallet_state_kt
 ):
     failures.append(
-        "Wallet mutation locking, rollback and light-wallet restore guards must remain wired"
+        "Wallet mutation locking, rollback and light-wallet close/reopen guards must remain wired"
     )
 accounts_screen = (JAVA / "ui/home/accounts/AccountsScreen.kt").read_text(encoding="utf-8")
 coins_screen = (JAVA / "ui/home/CoinsScreen.kt").read_text(encoding="utf-8")
@@ -713,7 +713,10 @@ if (
     "walletState.walletNetworkMutex.withLock" not in spend_qr
     or "encodeQrExport(registryType, it)" not in spend_qr
     or "onEncodingFailed = { qrEncodingFailed = true }" not in spend_qr
-    or "enabled = artifact != null && ur != null" not in spend_qr
+    or "artifact != null" not in spend_qr
+    or "ur != null" not in spend_qr
+    or "params.exportType == ExportType.SIGNED_TX" not in spend_qr
+    or "params.exportType == ExportType.UN_SIGNED_TX" not in spend_qr
 ):
     failures.append(
         "Spend QR preparation must serialize, preflight encoding and keep file-only fallback"

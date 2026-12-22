@@ -195,7 +195,6 @@ class NetworkSettingsViewModel(
 
     override fun onCleared() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
-        super.onCleared()
     }
 
     private fun requestDraftReset() {
@@ -444,23 +443,28 @@ class NetworkSettingsViewModel(
         val wallet = manager?.wallet
         viewModelScope.launch(Dispatchers.IO) {
             mutation.withLock {
-                _error.postValue(null)
-                if (WalletSession.profile != profile || WalletManager.instance !== manager || manager?.wallet !== wallet) {
-                    return@withLock
+                _busy.postValue(true)
+                try {
+                    _error.postValue(null)
+                    if (WalletSession.profile != profile || WalletManager.instance !== manager || manager?.wallet !== wallet) {
+                        return@withLock
+                    }
+                    if (walletState.backgroundSync || walletState.backgroundSyncRunning || walletState.backgroundSyncFaulted) {
+                        _error.postValue(NetworkSettingsError.APPLY_FAILED)
+                        return@withLock
+                    }
+                    val current = transportController.config.value
+                    walletHandler
+                        .saveTransportConfig(
+                            current.copy(
+                                autoSelectNode = autoSelectNode ?: current.autoSelectNode,
+                                preferTrustedNode = preferTrustedNode ?: current.preferTrustedNode,
+                            ),
+                            profile,
+                        ).onFailure { e -> _error.postValue(errorFor(e)) }
+                } finally {
+                    _busy.postValue(false)
                 }
-                if (walletState.backgroundSync || walletState.backgroundSyncRunning || walletState.backgroundSyncFaulted) {
-                    _error.postValue(NetworkSettingsError.APPLY_FAILED)
-                    return@withLock
-                }
-                val current = transportController.config.value
-                walletHandler
-                    .saveTransportConfig(
-                        current.copy(
-                            autoSelectNode = autoSelectNode ?: current.autoSelectNode,
-                            preferTrustedNode = preferTrustedNode ?: current.preferTrustedNode,
-                        ),
-                        profile,
-                    ).onFailure { e -> _error.postValue(errorFor(e)) }
             }
         }
     }
@@ -895,7 +899,7 @@ fun NetworkSettings(
                             text = stringResource(R.string.lws_privacy_warning),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        TextButton(modifier = Modifier.fillMaxWidth(), onClick = onManageLws) {
+                        TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = onManageLws) {
                             Text(stringResource(R.string.network_lws_configure), textAlign = TextAlign.Center)
                         }
                     }
@@ -957,7 +961,7 @@ fun NetworkSettings(
                     }
                 }
                 item {
-                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = onManageNodes) {
+                    TextButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = onManageNodes) {
                         Text(stringResource(R.string.network_manage_nodes), textAlign = TextAlign.Center)
                     }
                 }

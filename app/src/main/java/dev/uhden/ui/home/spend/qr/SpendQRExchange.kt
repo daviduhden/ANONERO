@@ -483,7 +483,13 @@ fun QRExchangeScreen(
                                     all = 12.dp,
                                 ),
                             modifier = Modifier.fillMaxWidth(0.85f),
-                            enabled = artifact != null && ur != null,
+                            enabled =
+                                artifact != null &&
+                                    (
+                                        ur != null ||
+                                            params.exportType == ExportType.SIGNED_TX ||
+                                            params.exportType == ExportType.UN_SIGNED_TX
+                                    ),
                             onClick = {
                                 if (params.exportType == ExportType.SIGNED_TX) {
                                     onNavigateToHome()
