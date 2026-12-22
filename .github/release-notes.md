@@ -62,7 +62,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 ## User Interface
 
 - The light and dark Material theme completes neutral surface, outline, error, and on-surface-variant tokens; dialogs use theme-aware colors, IME padding, and bounded scrolling.
-- Receive, Transactions, TransactionDetail, and subaddress details include loading, empty, failure, and retry states; Send validates amounts inline and offers an explicit sweep chip.
+- Receive, Transactions, and TransactionDetail include loading, empty, failure, and retry states; subaddress screens mask balances offline; Send validates amounts inline and offers an explicit sweep chip.
 - Onboarding forms are scrollable and labeled; restore forms block Back and duplicate submission while busy; PIN fields announce errors and include a backspace description.
 - LWS settings show truthful disabled fields and save feedback; Decoy creation shows progress and blocks duplicate submission; camera failures provide recovery and dismissal releases the camera.
 - Log and Tor log views follow the theme and use 24-hour timestamps; daemon status and option rows expose accessible semantics.
