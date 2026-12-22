@@ -228,6 +228,7 @@ internal fun LockScreen(
             if (!checkingPin.compareAndSet(false, true)) return
             val profile = WalletSession.profile
             val owner = if (mode == LockScreenMode.OPEN_WALLET) null else WalletManager.instance?.wallet
+            val freshUnlock = mode == LockScreenMode.LOCK_SCREEN && walletState.requiresFreshUnlock
             scope
                 .launch(Dispatchers.IO) {
                     var wait = 0L
@@ -242,6 +243,13 @@ internal fun LockScreen(
                             val opened =
                                 appViewModel.openWallet(pin, prefs) {
                                     onUnLocked(pin, shortCut)
+                                    (activity as? MainActivity)?.startNotificationService()
+                                }
+                            if (!opened) withContext(Dispatchers.Main) { showError() }
+                        } else if (freshUnlock) {
+                            val opened =
+                                appViewModel.openWallet(pin, prefs) {
+                                    if (shortCut != LockScreenShortCut.HOME) walletState.emitUnlockShortcut(shortCut)
                                     (activity as? MainActivity)?.startNotificationService()
                                 }
                             if (!opened) withContext(Dispatchers.Main) { showError() }

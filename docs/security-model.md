@@ -105,9 +105,10 @@ restore heights before proceeding.
 - `AnonWalletHandler.migrateToKeystore` snapshots `.keys` and the cache to `.premigrate`,
   re-keys the live wallet, wraps the new secret, and rolls back on failure.
   Recovery runs under a closed-path guard after PIN verification and before MAIN opens. It
-  retains legacy snapshots through copy failures. A wrapped-secret preference
-  alone cannot retire the fallback. Cleanup requires a successful wallet open
-  or verified migration. A cache-only sidecar cannot overwrite a newer cache.
+  retains legacy snapshots through copy failures or any failed migration; even a
+  successful in-memory rollback to the legacy PIN refuses that unlock and retries on a
+  later open. A wrapped-secret preference alone cannot retire the fallback. Cleanup
+  requires a successful verified migration. A cache-only sidecar cannot overwrite a newer cache.
 
 **Limits:** the PIN is an app-level gate, not a device biometric. An attacker with live
 app-context code execution can use the Keystore key. A Keystore reset or device change makes
@@ -117,14 +118,22 @@ the wrapped secret unavailable; the seed/backup is the recovery path.
 
 When the wallet locks, `WalletState` puts the lock screen above the wallet UI
 and requests clipboard clearing. NERO has no spend key. In ANON, a successful
-`startBackgroundSync` lets wallet2 refresh without spend capability.
+`startBackgroundSync` lets wallet2 refresh without spend capability, but only
+when an applied transport route is available.
 After PIN verification, `stopBackgroundSync` uses the Keystore-bound secret or
 the legacy wallet PIN. If that call fails, the wallet stays locked.
 
-**If background sync fails to start**, the app keeps the lock screen visible,
-marks the wallet offline, and attempts to pause native refresh. The native
-wallet may still hold the spend key. Unlocking cannot clear this fault in the
-same session. A fresh wallet session is required.
+**If background sync fails to start or the route is unavailable**, the app keeps
+the lock screen visible, marks the wallet offline, and attempts to pause native
+refresh. The native wallet may still hold the spend key. Unlocking cannot clear
+this fault in the same session. A fresh wallet session is required.
+
+**Light-wallet sessions** cannot use wallet2 background sync because LWS refresh
+still requires spend capability. Locking pauses refresh, marks the wallet
+offline, closes the native wallet, and requires a fresh PIN-authenticated open
+before the lock overlay clears. If native close fails, the session stays faulted,
+locked, and offline until a fresh session succeeds. Pending transaction objects,
+clipboard data, route payloads, and spend cache files are cleared on lock.
 
 The managed wallet slot stays reserved during close. A failed close also
 keeps auxiliary wallets used for decoy creation and backup export reachable
@@ -213,9 +222,11 @@ wallet closed.
   entry and 512 MiB total. Android opens the ZIP directory before the app can
   check the four-entry limit.
 - Restore stages the decrypted ZIP under app-private `tmp_backup` and removes it
-  before publishing the preview. Startup cleanup targets leftover staging data.
-  A failed native close prevents a legacy PIN retry and defers deletion of the
-  managed wallet’s files.
+  before publishing the preview. Extracted plaintext `anon.json` and wallet files
+  remain under app-private `tmp_extract` until the preview is discarded or the
+  process starts; they are never exposed through the FileProvider. Startup cleanup
+  targets leftover staging data. A failed native close prevents a legacy PIN retry
+  and defers deletion of the managed wallet’s files.
 - The decoy cannot be exported through this path because a restore targets MAIN; use the
   decoy seed instead. Profile removal deletes both modern `walletSecret-` and legacy
   `walletKey-` references/aliases with checked writes; a failed removal preserves the

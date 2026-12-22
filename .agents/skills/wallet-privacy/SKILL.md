@@ -209,10 +209,12 @@ Publish the lock overlay and discard clipboard/route/cache drafts before waiting
 on network or transport locks, and for an open wallet even before native
 initialization. Serialize backup export with the wallet network lock and reject
 a blank recovery seed before writing an archive. If native background sync cannot
-start, keep the faulted session locked and offline; an ANON LWS session that
-cannot remove spend capability must not be reported as normally locked. Proxy and node setup must check the fault after asynchronous acquisition
-and before enabling network activity. Require fresh authenticated wallet opening
-to clear the fault.
+start, keep the faulted session locked and offline; for an ANON LWS session,
+close the native wallet and require a fresh PIN-authenticated open instead of
+reporting it as normally locked. If that close fails, mark the session faulted,
+locked, and offline. Require fresh authenticated wallet opening to clear the
+fault. Proxy and node setup must check the fault after asynchronous acquisition
+and before enabling network activity.
 
 Run authenticated profile deletion in the successful managed-close callback,
 under the slot monitor and the auxiliary path guard. Resolve the manager before

@@ -32,6 +32,7 @@ class WalletStateSyncTest {
     fun `sync completion clears progress and marks the wallet connected`() =
         runBlocking {
             val state = WalletState()
+            state.hasManagedWallet = { true }
             state.syncUpdate(SyncProgress(0.5f, 100L))
             assertTrue(state.isSyncing)
             assertEquals(SyncProgress(0.5f, 100L), state.syncProgress.first())
@@ -44,6 +45,18 @@ class WalletStateSyncTest {
                 Wallet.ConnectionStatus.ConnectionStatus_Connected,
                 state.connectionStatus.first(),
             )
+        }
+
+    @Test
+    fun `sync completion without a managed wallet never marks the session connected`() =
+        runBlocking {
+            val state = WalletState()
+            state.hasManagedWallet = { false }
+            state.syncUpdate(SyncProgress(0.5f, 100L))
+            state.syncUpdate(SyncProgress(0f, 0L))
+            assertFalse(state.isSyncing)
+            assertNull(state.syncProgress.first())
+            assertNull(state.connectionStatus.first())
         }
 
     @Test

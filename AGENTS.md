@@ -172,10 +172,12 @@ then security; when they conflict, do not silently trade one for another: stop a
    put them in intents, clipboard, notifications, crash messages, navigation arguments,
    saved state, or test fixtures.
 4. **The spend key is only present when the wallet is unlocked.** Background sync must
-   not expose spend capability. The lock screen must remain above the UI until
-   `stopBackgroundSync` succeeds, consume Back/pointer input, and hide the underlying
-   subtree from accessibility. Dialog windows and sheets must close and clear drafts on
-   lock. Seed confirmation cannot be skipped when seed loading fails.
+   not expose spend capability; a light-wallet lock closes the native wallet and requires
+   a fresh authenticated open when background sync cannot remove spend capability. The
+   lock screen must remain above the UI until `stopBackgroundSync` or that fresh open
+   succeeds, consume Back/pointer input, and hide the underlying subtree from
+   accessibility. Dialog windows and sheets must close and clear drafts on lock. Seed
+   confirmation cannot be skipped when seed loading fails.
 5. **Transport is explicit and fail-closed.** Embedded Tor is the default and preferred
    path. The allowed transports are embedded Tor, external Tor (Orbot/InviZible),
    external I2P (i2pd/InviZible/official I2P Java), a custom SOCKS5 proxy, and the user-selected system

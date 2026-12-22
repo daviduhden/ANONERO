@@ -474,6 +474,7 @@ class AnonWalletHandler(
     private suspend fun openVerifiedWallet(pin: String): Wallet {
         val context = AnonConfig.context!!
         val profile = WalletProfileStore.resolvePin(context, prefs, pin) ?: throw InvalidPin()
+        val freshUnlock = walletState.requiresFreshUnlock
         val walletFile = WalletProfileStore.walletFile(context, profile)
         val walletName = walletFile.name
 
@@ -500,7 +501,7 @@ class AnonWalletHandler(
             appliedTransport = null
             embeddedTorRecovery = null
         }
-        walletState.resetSession(profile)
+        walletState.resetSession(profile, preserveLock = freshUnlock)
 
         if (profile == WalletProfile.MAIN) {
             val recovered =
@@ -558,14 +559,15 @@ class AnonWalletHandler(
         }
         WalletSession.select(profile)
         transportController.selectProfile(profile)
+        if (freshUnlock) walletState.completeFreshUnlock(profile)
         return anonWallet
     }
 
     /*
      * One-time migration of a legacy PIN-encrypted wallet to a Keystore-wrapped random
      * key. Snapshot the keys file, re-encrypt with the new secret, wrap it, then drop the
-     * snapshots. If restoring the PIN in memory fails, refuse this unlock and retain
-     * the snapshots for recovery with the wallet closed.
+     * snapshots only after the migration verifies. Any failure refuses this unlock and
+     * retains the snapshots for a retry with the wallet closed.
      */
     private fun migrateToKeystore(
         walletFile: File,
@@ -619,11 +621,10 @@ class AnonWalletHandler(
                 // Keep both snapshots until a subsequent open can restore them after close.
                 throw InvalidPin()
             }
-            if (cleanupFailure != null) {
-                // The wrapped secret may still be present while the wallet is PIN-keyed.
-                // Keep snapshots and fail closed so a later open can recover deliberately.
-                throw InvalidPin()
-            }
+            // Even when the wallet was restored to the legacy PIN in memory, a failed
+            // migration must fail closed, keep the recovery snapshots, and refuse to treat
+            // this session as successfully migrated. The next open retries migration.
+            throw InvalidPin()
         }
         WalletKey.discardMigrationSnapshots(walletFile.path)
     }

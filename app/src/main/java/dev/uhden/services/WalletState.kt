@@ -96,6 +96,9 @@ class WalletState {
     @Volatile
     internal var isTransportApplied: (Wallet) -> Boolean = { false }
 
+    @Volatile
+    internal var hasManagedWallet: () -> Boolean = { WalletManager.instance?.wallet != null }
+
     private var _blockUpdates = AtomicBoolean(false)
     val hideAmountsFlow = MutableStateFlow(false)
     private val _isLoading = MutableStateFlow(false)
@@ -127,7 +130,9 @@ class WalletState {
     private val _unlockShortcut = Channel<LockScreenShortCut>(capacity = 1)
     val unlockShortcut = _unlockShortcut.receiveAsFlow()
     private val bgSyncMutex = Mutex()
-    private var lightWalletLockPaused = false
+
+    @Volatile
+    private var freshWalletUnlockRequired = false
     internal val walletNetworkMutex = Mutex()
     internal val transportApplyMutex = Mutex()
 
@@ -155,6 +160,7 @@ class WalletState {
     internal val backgroundSyncFaulted get() = nativeBackgroundSync == NativeBackgroundSync.FAULT
     val backgroundSyncRunning get(): Boolean = nativeBackgroundSync == NativeBackgroundSync.RUNNING
     val backgroundSyncFlow: Flow<Boolean> = _backgroundSync
+    val requiresFreshUnlock get(): Boolean = freshWalletUnlockRequired
 
     /** Whether network work is currently disallowed; false does not imply a ready route. */
     val offline get(): Boolean = _offline.value
@@ -289,8 +295,14 @@ class WalletState {
     }
 
     // Every open starts a fresh UI session, even when reopening the same profile.
+    // A fresh unlock for a closed light-wallet session preserves the lock overlay until
+    // the wallet is authenticated and reopened.
     @Synchronized
-    fun resetSession(profile: WalletProfile) {
+    fun resetSession(
+        profile: WalletProfile,
+        preserveLock: Boolean = false,
+    ) {
+        val keepLock = preserveLock && freshWalletUnlockRequired && _backgroundSync.value
         AnonConfig.context?.let { AnonConfig.clearSpendCacheFiles(it) }
         ProcessRoutePayloads.clearWalletPayloads()
         _profile.value = profile
@@ -307,17 +319,29 @@ class WalletState {
         _syncProgress.value = null
         _connectedDaemon.value = null
         _connectionStatus.value = null
-        _backgroundSync.value = false
         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
         _isLoading.value = false
         _isSyncing.set(false)
-        _offline.value = false
         _lightWallet.value = false
-        lightWalletLockPaused = false
+        if (!keepLock) {
+            _backgroundSync.value = false
+            freshWalletUnlockRequired = false
+            _offline.value = false
+        }
         incomingSession.incrementAndGet()
         while (_unlockShortcut.tryReceive().isSuccess) {
             // Discard actions queued for the previous wallet session.
         }
+    }
+
+    @Synchronized
+    internal fun completeFreshUnlock(profile: WalletProfile) {
+        if (!freshWalletUnlockRequired) return
+        _profile.value = profile
+        _backgroundSync.value = false
+        nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+        freshWalletUnlockRequired = false
+        _offline.value = false
     }
 
     @Synchronized
@@ -524,38 +548,44 @@ class WalletState {
                 if (AnonConfig.viewOnly) return@withOperationLocks true
                 _blockUpdates.set(true)
                 try {
-                    if (wallet.isLightWallet) {
-                        // wallet2's background sync forgets the spend key, which the LWS
-                        // refresh still needs. Pause and restore only after PIN unlock.
-                        val hadTransport = !offline && isTransportApplied(wallet)
-                        lightWalletLockPaused = hadTransport
-                        try {
-                            wallet.pauseRefresh()
-                            wallet.setOffline(true)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
+                    if (wallet.isLightWallet || offline || !isTransportApplied(wallet)) {
+                        // Light-wallet refresh needs the spend key, and an offline or
+                        // unapplied route must not start background sync. Close the native
+                        // wallet so spend capability is gone while locked, and require a
+                        // fresh PIN-authenticated open.
+                        val manager = WalletManager.instance
+                        val context = AnonConfig.context
+                        val profile = WalletSession.profile
+                        val closed =
+                            try {
+                                wallet.pauseRefresh()
+                                wallet.setOffline(true)
+                                manager != null && context != null &&
+                                    manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) === wallet &&
+                                    manager.close(wallet) { WalletSession.reset() }
+                            } catch (cancelled: CancellationException) {
+                                markBackgroundSyncFault(wallet)
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
+                        if (!closed) {
                             markBackgroundSyncFault(wallet)
+                            Timber.tag(TAG).e("Could not close light-wallet session for lock")
                             return@withOperationLocks false
                         }
                         setOffline(true)
                         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
-                        Timber.tag(TAG).i("Paused light-wallet session for lock")
+                        freshWalletUnlockRequired = true
+                        Timber.tag(TAG).i("Closed wallet session for lock")
                         return@withOperationLocks true
                     }
                     if (offline || !isTransportApplied(wallet)) {
                         // Never let a lost or unapplied transport start a fresh network path
                         // while entering the locked background-sync mode.
-                        try {
-                            wallet.pauseRefresh()
-                            wallet.setOffline(true)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            markBackgroundSyncFault(wallet)
-                            return@withOperationLocks false
-                        }
-                        setOffline(true)
+                        markBackgroundSyncFault(wallet)
+                        Timber.tag(TAG).w("Cannot enter background sync without an applied transport")
+                        return@withOperationLocks false
                     }
                     if (wallet.isInitialized && wallet.startBackgroundSync()) {
                         nativeBackgroundSync = NativeBackgroundSync.RUNNING
@@ -620,7 +650,9 @@ class WalletState {
         bgSyncMutex.lock()
         try {
             return withOperationLocks {
-                if (nativeBackgroundSync == NativeBackgroundSync.FAULT) return@withOperationLocks false
+                if (nativeBackgroundSync == NativeBackgroundSync.FAULT || freshWalletUnlockRequired) {
+                    return@withOperationLocks false
+                }
                 val context = AnonConfig.context ?: return@withOperationLocks false
                 WalletProfileStore.tryProfileMutation(onBusy = { false }) {
                     if (owner == null || !owner.current()) return@tryProfileMutation false
@@ -628,28 +660,6 @@ class WalletState {
                     // An overlay can be active without native background sync, such as while a
                     // session is still starting. A recorded native fault is rejected above.
                     if (!backgroundSyncRunning) {
-                        if (lightWalletLockPaused) {
-                            if (owner.current() && isTransportApplied(wallet) && wallet.isLightWallet) {
-                                val restored =
-                                    try {
-                                        wallet.setOffline(false)
-                                        wallet.startRefresh()
-                                        true
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                if (!restored) {
-                                    markBackgroundSyncFault(wallet)
-                                    return@tryProfileMutation false
-                                }
-                                setOffline(false)
-                            } else {
-                                setOffline(true)
-                            }
-                            lightWalletLockPaused = false
-                        }
                         _backgroundSync.value = false
                         update()
                         return@tryProfileMutation true
@@ -735,7 +745,7 @@ class WalletState {
         lastSyncPublishNanos = now
         _syncProgress.update { if (done) null else syncProgress }
         _isSyncing.set(!done)
-        if (done && !_offline.value && !backgroundSync && !backgroundSyncFaulted && WalletManager.instance?.wallet != null) {
+        if (done && !_offline.value && !backgroundSync && !backgroundSyncFaulted && hasManagedWallet()) {
             _connectionStatus.update { Wallet.ConnectionStatus.ConnectionStatus_Connected }
         }
     }
