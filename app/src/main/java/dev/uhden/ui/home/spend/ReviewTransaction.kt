@@ -331,12 +331,13 @@ class ReviewTransactionViewModel(
                     val request = checkNotNull(reviewRequest) { "Review request unavailable" }
                     val wallet = checkNotNull(WalletManager.instance?.wallet)
                     val session = ReviewOwner(wallet, WalletSession.profile, wallet.getAccountIndex())
-                    val activeOwner = walletState.accountOwner.value
+                    val activeOwner =
+                        checkNotNull(walletState.accountOwner.value) { "Review owner unavailable" }
                     check(
                         request.wallet === wallet &&
                             request.profile == session.profile &&
                             request.account == session.account &&
-                            activeOwner?.wallet === wallet &&
+                            activeOwner.wallet === wallet &&
                             activeOwner.index == session.account &&
                             activeOwner.profile == session.profile,
                     ) { "Review request session changed" }
@@ -359,20 +360,21 @@ class ReviewTransactionViewModel(
                             val fee = pendingTx.getFee()
                             check(pendingTx.status == PendingTransaction.Status.Status_Ok && fee >= 0L)
                             check(pendingTx.getTxCount() == 1L)
-                            val rows = checkNotNull(pendingTx.payment?.review(session.account, amount))
+                            val payment = checkNotNull(pendingTx.payment)
+                            val rows = checkNotNull(payment.review(session.account, amount))
                             ReviewModel(
                                 amount = amount,
                                 fee = fee,
                                 total = Math.addExact(amount, fee),
                                 pendingRows = rows,
-                                paymentId = pendingTx.payment?.paymentId,
+                                paymentId = payment.paymentId,
                             )
                         }
                     check(
                         WalletManager.instance?.wallet === wallet &&
                             WalletSession.profile == session.profile &&
                             wallet.getAccountIndex() == session.account &&
-                            activeOwner?.wallet === wallet &&
+                            activeOwner.wallet === wallet &&
                             activeOwner.index == session.account &&
                             activeOwner.profile == session.profile &&
                             !walletState.backgroundSync && !walletState.backgroundSyncRunning,

@@ -19,9 +19,9 @@
 package dev.uhden.ui.home
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
-import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -198,7 +198,11 @@ fun HomeScreenComposable(
                 TextButton(
                     onClick = {
                         val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                        runCatching { context.startActivity(intent) }
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            // Some vendor builds omit the battery optimization settings screen.
+                        }
                         batteryDialogDismissed = true
                         showBatteryManagerDialog = false
                     },

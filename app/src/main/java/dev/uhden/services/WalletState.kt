@@ -249,6 +249,19 @@ class WalletState {
         }
     }
 
+    private inline fun attemptStateChange(
+        label: String,
+        block: () -> Unit,
+    ) {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Timber.tag(TAG).w("$label failed")
+        }
+    }
+
     private fun readAccounts(wallet: Wallet): List<AccountInfo> {
         val count = runCatching { wallet.getNumAccounts() }.getOrDefault(0)
         if (count <= 0) return emptyList()
@@ -400,7 +413,9 @@ class WalletState {
                     val previous = wallet.getAccountLabelFor(accountIndex)
                     wallet.setAccountLabelFor(accountIndex, normalized)
                     if (!wallet.store()) {
-                        runCatching { wallet.setAccountLabelFor(accountIndex, previous) }
+                        attemptStateChange("Account label rollback") {
+                            wallet.setAccountLabelFor(accountIndex, previous)
+                        }
                         update()
                         return@withLock false
                     }
@@ -676,7 +691,9 @@ class WalletState {
                     } catch (_: Exception) {
                         // Spend-key restoration succeeded, but keep the wallet visibly offline if
                         // the resume request fails rather than reporting a ready connection.
-                        runCatching { wallet.setOffline(true) }
+                        attemptStateChange("Wallet offline fallback") {
+                            wallet.setOffline(true)
+                        }
                         setOffline(true)
                         Timber.tag(TAG).e("Could not restart refresh after unlock")
                     }
@@ -811,7 +828,9 @@ class WalletState {
                     val previous = wallet.getUserNote(hash).orEmpty()
                     if (!wallet.setUserNote(hash, note)) return@withLock false
                     if (!wallet.store()) {
-                        runCatching { wallet.setUserNote(hash, previous) }
+                        attemptStateChange("Transaction note rollback") {
+                            check(wallet.setUserNote(hash, previous)) { "rejected" }
+                        }
                         wallet.refreshHistory()
                         if (getWallet === wallet && WalletSession.profile == profile) update()
                         return@withLock false
@@ -847,7 +866,9 @@ class WalletState {
                         if (previous == normalized) return@tryProfileMutation true
                         wallet.setSubaddressLabel(address.addressIndex, normalized)
                         if (wallet.getSubaddressLabel(address.addressIndex) != normalized || !wallet.store()) {
-                            runCatching { wallet.setSubaddressLabel(address.addressIndex, previous) }
+                            attemptStateChange("Subaddress label rollback") {
+                                wallet.setSubaddressLabel(address.addressIndex, previous)
+                            }
                             refreshSubaddresses(wallet)
                             return@tryProfileMutation false
                         }

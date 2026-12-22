@@ -396,9 +396,9 @@ private fun PaymentForm(
             (AnonConfig.viewOnly || total < unlockedBalance)
 
     fun submit(checkKeyImages: Boolean) {
-        if (locked || !valid || preparing || submitted) return
+        if (locked || preparing || submitted) return
         val currentOwner = owner ?: return
-        if (!walletState.isCurrentAccount(currentOwner)) return
+        if (!valid || !walletState.isCurrentAccount(currentOwner)) return
         val clickInputs = recipients.toList()
         val clickAddresses = clickInputs.map { it.address }
         if (validation?.allValidFor(clickAddresses) != true) return
