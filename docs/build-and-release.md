@@ -123,8 +123,8 @@ gh workflow run dependency-review.yml --ref main \
 
 Dispatch [Release](../.github/workflows/release.yml) manually from `main`,
 the only development and release branch. Use an immutable, protected, annotated
-tag in the form `v<SemVer>`. For version 2.2.0 the existing tag must be `v2.2.0`, with
-Android `versionName` set to `2.2.0` and `versionCode` set to 10. Tag creation
+tag in the form `v<SemVer>`. For version 2.3.0 the existing tag must be `v2.3.0`, with
+Android `versionName` set to `2.3.0` and `versionCode` set to 11. Tag creation
 and publication require explicit owner authorization. The reviewed commit,
 dispatched SHA, checkout and tag must agree. Check the [environment
 policies](github-security.md) before dispatch.
@@ -142,7 +142,7 @@ After authorization, request a signing run without creating a draft.
 
 ```sh
 gh workflow run release.yml --ref main \
-  -f tag=v2.2.0 -f publish=false -f run_instrumented=true
+  -f tag=v2.3.0 -f publish=false -f run_instrumented=true
 ```
 
 For an authorized draft run, set `publish=true`. This still requires the
@@ -152,10 +152,11 @@ for final verification.
 
 ### Release invariants
 
-- Require the protected tag `v2.2.0` on the exact dispatched commit.
+- Require the protected tag `v2.3.0` on the exact dispatched commit.
   Keep the prefix out of Android version fields and APK filenames.
 - Six versioned APKs, with arm64-v8a, armeabi-v7a and universal builds per app.
-  `anon-release.apk` and `nero-release.apk` are byte-identical copies of the universal APKs.
+  `ANON-2.3.0.apk`/`NERO-2.3.0.apk` and `anon-release.apk`/`nero-release.apk`
+  are byte-identical copies of the corresponding universal APKs.
 - Application IDs must be `dev.uhden.anon` / `dev.uhden.nero`.
 - `minSdk` must be 29; release APKs must not be debuggable.
 - Only arm64-v8a and armeabi-v7a are accepted; every APK contains
@@ -181,16 +182,16 @@ for final verification.
    both apps and review all warnings. Confirm the version code exceeds
    every distributed build.
 2. Record the repository, draft ID, workflow run, producer attempts,
-   commit and protected tag. Check the draft title `ANONERO 2.2.0`,
+   commit and protected tag. Check the draft title `ANONERO 2.3.0`,
    pre-release flag, and [notes](../.github/release-notes.md) against the
-   approved revision. Download all nine draft assets for independent
+   approved revision. Download all eleven draft assets for independent
    inspection. Verify every APK manifest and [signature](android-release-signing.md),
-   compare digests with the job summary, and check `SHA256SUMS` and both
-   universal copies. Reject missing, extra or changed files.
+   compare digests with the job summary, and check `SHA256SUMS` and all
+   universal aliases. Reject missing, extra or changed files.
    When the owner has configured GnuPG signing, sign the verified
    `SHA256SUMS` outside Actions. Verify and attach `SHA256SUMS.asc`
-   to the same draft and record its digest alongside the nine originals; it is
-   a manual tenth asset added after the workflow verifies the staged inventory.
+   to the same draft and record its digest alongside the eleven originals; it is
+   a manual twelfth asset added after the workflow verifies the staged inventory.
 3. Require explicit owner authorization for public distribution. Advance
    authorization may cover promotion of this exact release once every
    check succeeds. An operator acting under that authorization can proceed
@@ -258,9 +259,10 @@ The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The firs
 
 ## Candidate verification
 
-The release gate requires tag `v2.2.0` on the dispatched `main` commit
-with version code 10. A matching tag requires owner approval. Examples include
-`ANON-2.2.0-universal.apk` and `NERO-2.2.0-universal.apk`.
+The release gate requires tag `v2.3.0` on the dispatched `main` commit
+with version code 11. A matching tag requires owner approval. Examples include
+`ANON-2.3.0.apk`, `NERO-2.3.0.apk`, `ANON-2.3.0-universal.apk` and
+`NERO-2.3.0-universal.apk`.
 
 Each download uses the producing job's attempt within the same run and
 rejects digest mismatches. Inspect both signing summaries and compare

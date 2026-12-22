@@ -41,6 +41,8 @@ ownership, synchronization and permission requirements.
 | Android SDK setup cannot recreate `/usr/local/lib/android` | Keep the preinstalled SDK parent directory when freeing runner disk space in any job that uses `setup-android`; the non-root runner cannot recreate `/usr/local/lib`. |
 | A cache hit still causes downloads | Check which job saved the entry and whether it contained the required modules. Compare a cold run with a successful restore using the same inputs. Keep release dependency caches disabled. |
 | Native sources or patches are missing | Compare the Monero gitlink, checked-out submodule SHA, patch inventory and checksums. Inspect the first rejected patch. Preserve the pinned source and exact application requirements. |
+| Native patch application reports "repository lacks the necessary blob to perform 3-way merge" | Apply the pinned series with `git apply --index` on a clean, initialized submodule at the pinned commit; never request a 3-way merge that requires absent blobs. Preserve the first rejected patch and rerun on a fresh submodule checkout. |
+| Automatic Dependency Submission fails with Maven Central HTTP 429 | The GitHub-managed submission workflow resolves the root buildscript independently of repository tests. Confirm the log shows an external configuration-time 429 rather than an application failure, keep dependency review and Tests evidence separate, and rerun only when authorized. |
 | A generated build tool cannot execute | Check whether the generator was compiled for the host or for Android. Host generators must run on the runner. Inspect the target compiler separately. |
 | OpenSSL reports a duplicate Android API definition | Inspect the actual Clang wrapper for each ABI. Preserve the explicit API floor when removing duplicate flags. An unintended switch to the NDK maximum can silence the warning while breaking compatibility. |
 
@@ -157,7 +159,7 @@ debug APK uploads run only after successful verification.
 For signing failures, check the selected environment, eligibility of `main`,
 approval state and public certificate fingerprint. Verify APK alignment,
 signature schemes, distinct signer identities, checksums and byte equality
-between each universal APK and its canonical alias. Build Tools 37 labels the
+between each universal APK and its release and version aliases. Build Tools 37 labels the
 first certificate as `V3.0 Signer:` or `Signer #1`; accept only reviewed signer
 label formats and reject missing, duplicate or inconsistent digests. Keep signing credentials
 inside their designated job. Confirm the remote tag still points to the
@@ -226,9 +228,9 @@ On inventory failure compare the producer attempt with the download name,
 the patch list in the checkout, and the archive entries against the manifest.
 Inspect omitted hidden files or symlinks before changing staging. Preserve
 digest verification. A successful producer does not validate extracted files.
-The draft summary binds all uploaded files to one run. For `v2.2.0` confirm
+The draft summary binds all uploaded files to one run. For `v2.3.0` confirm
 that the protected annotated tag resolves to the dispatched `main` SHA and all
-nine remote files match the run inventory. The Python sync check also validates
+eleven remote files match the run inventory. The Python sync check also validates
 the shared job allowlist, authorization dependencies, permissions, cache policy
 and the release build/publish gates; run it before review. If staging fails, check the
 remote draft by ID before any retry and never overwrite an existing asset.

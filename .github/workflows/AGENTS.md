@@ -23,7 +23,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     tests are skipped.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
-  - `tag`: existing `v2.2.0` tag to build; required.
+  - `tag`: existing `v2.3.0` tag to build; required.
   - `publish`: stage a private draft for owner review; default `false`.
   - `run_instrumented`: enable the embedded API 35 emulator tests in this release
     run; default `true`.
@@ -35,11 +35,12 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     archives, builds unsigned release APKs, verifies package ID, version, minSdk,
     ABI splits, debuggability, and artifact count.
   - `sign-anon` and `sign-nero`: require successful instrumentation. Independent
-    environments approve and sign only
-    their own three APKs. Each signs with v2/v3 after the ZIP and unsigned-input
-    checks, verifies the pinned certificate and package, and uploads checksums.
+    environments approve and sign only their own three unsigned APKs, then create
+    the byte-identical release and version aliases. Each signs with v2/v3 after
+    the ZIP and unsigned-input checks, verifies the pinned certificate and package,
+    and uploads checksums.
   - `prepare`: verifies distinct signer certificates and public keys, all checksums,
-    and the two canonical universal filenames before staging release assets.
+    and both release and version universal alias filenames before staging release assets.
   - `publish`: only when `publish == true`; re-checks the tag, verifies checksums, and
     stops at a verified draft. Final publication requires a separate explicit owner
     authorization, which may be granted in advance only for that verified draft.
@@ -89,7 +90,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
   Reject pre-task Maven Central throttles in the shared Gradle wrapper, but
   never retry once a task or test has started.
-- Dispatch from `main` with the exact tag `v2.2.0`. Verify explicit
+- Dispatch from `main` with the exact tag `v2.3.0`. Verify explicit
   protection for that tag and keep the three main-only environment policies.
   Stage a draft with pre-release disabled. Require separate explicit publication
   authorization, which may be granted in advance only for the verified draft.
@@ -146,7 +147,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, 2.2.0, code 10, and the
+- Require the complete version, 2.3.0, code 11, and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
   before authorized publication. Never reuse an existing release.
@@ -154,13 +155,14 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   Recompute patch and file digests before copying any library. Require
   artifact digest verification even during partial reruns.
 - Expected artifacts: three APKs per flavor (`arm64-v8a`, `armeabi-v7a`, universal)
-  for `anon` and `nero`. The two canonical universal copies bring the signed file count to eight.
+  for `anon` and `nero`. The release alias (`anon-release.apk`/`nero-release.apk`)
+  and version alias (`ANON-2.3.0.apk`/`NERO-2.3.0.apk`) bring the signed file count to ten.
 - Expected application IDs: `dev.uhden.anon` and `dev.uhden.nero`.
 - `minSdk` must be 29. Release APKs must not be debuggable.
 - Only `arm64-v8a` and `armeabi-v7a` native libraries are accepted.
 - Every release APK contains `lib/<abi>/libanonero.so`. Packaged arm64-v8a
   shared libraries must have 16 KiB compatible ELF LOAD segments.
-- `SHA256SUMS` covers all eight signed APK files and is verified before publishing.
+- `SHA256SUMS` covers all ten signed APK files and is verified before publishing.
 - The signing keystore is decoded to `$RUNNER_TEMP`, has restrictive permissions,
   and is removed by a trap. Do not print or upload it.
 - Each `android-<flavor>-release` environment stores its own keystore and password
@@ -228,7 +230,7 @@ Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
 - [ ] No secret reachable from untrusted PR code.
 - [ ] No cache in publishing.
 - [ ] Test gates still required before build/sign/publish.
-- [ ] Six versioned APKs, two canonical copies, expected IDs/versions/minSdk/ABIs, non-debuggable.
+- [ ] Six versioned APKs and four byte-identical release/version aliases, expected IDs/versions/minSdk/ABIs, non-debuggable.
 - [ ] Checksums and signatures verified before publication.
 - [ ] Kotlin/C++ policy intact.
 - [ ] Artifacts do not contain secrets or unintended wallet data.
@@ -310,7 +312,7 @@ guide and previous releases. Never update them solely from a failing run.
 
 Develop and release exclusively from `main`. Use protected annotated
 `v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.2.0` and version code 10 and rejects prerelease publication until the
+`v2.3.0` and version code 11 and rejects prerelease publication until the
 version gate is updated. Never create a version branch. Fail the owner job for
 an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,

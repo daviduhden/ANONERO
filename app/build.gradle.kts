@@ -41,8 +41,8 @@ android {
         targetSdk = 37
         // Keep versionName/versionCode in sync with the release tag and the version
         // checks in .github/workflows/release.yml and docs/build-and-release.md.
-        versionCode = 10
-        versionName = "2.2.0"
+        versionCode = 11
+        versionName = "2.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

@@ -1,20 +1,22 @@
 # Release evidence
 
-## Development after 2.2.0
+## 2.3.0 candidate
 
-The changes after the `v2.2.0` tag add NERO unsigned pay-to-many support,
-single-send owner binding, fail-closed corrupt-preference reads, serialized Tor
-recovery with confirmed stop and endpoint validation, profile-scoped
+The 2.3.0 candidate includes NERO unsigned pay-to-many support, single-send
+owner binding, fail-closed corrupt-preference reads, serialized Tor recovery
+with confirmed stop and endpoint validation, profile-scoped
 transport/active-node settings, route-identity reconnects, VPN registration
 retry, external-provider editor coherence, backup version/node validation,
 lock-overlay/modal isolation, off-main refresh work, LWS
 IPv6/typed-consent/remote-proxy TLS hardening, node selection/setup validation
 and rollback fixes, ANON/NERO QR/UR and payment-ID interoperability hardening,
 cancellation-safe diagnostic cleanup, a `dev.uhden` Kotlin/JNI namespace move,
-expanded synthetic test coverage and stronger static checks. These changes have
-static review only; no recorded build, test or device run covers them. The
-[device matrix](ROADMAP.md) and [open checks](TODO.md) apply to this work. No
-historical report validates the updated JNI signature, namespace or patch set.
+expanded synthetic test coverage and stronger static checks. Owner-authorized
+Tests and Release workflow evidence is recorded in GitHub Actions for the
+`v2.3.0` commit; the [device matrix](ROADMAP.md) and [open checks](TODO.md)
+remain separate requirements. No historical report substitutes for the
+updated JNI signature, namespace, patch-series, signing, or physical-device
+evidence.
 
 ## 2.2.0 baseline
 

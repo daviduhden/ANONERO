@@ -12,7 +12,7 @@ the device. No configuration guarantees anonymity, privacy, or fund safety.
 
 Download published packages from [GitHub Releases](https://github.com/daviduhden/ANONERO/releases).
 The [changelog](CHANGELOG.md) distinguishes source changes from installed releases.
-Check [outstanding validation](TODO.md) before relying on a development build.
+Check [outstanding validation](TODO.md) before relying on a build.
 NERO can export unsigned payments. Neither build relays a returned signed
 transaction file; use external broadcast.
 
@@ -59,7 +59,7 @@ See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
 
 Development and releases use a single branch, `main`. Immutable annotated release tags add a
-`v` prefix to the semantic version, such as `v2.2.0`. The [release checklist](TODO.md)
+`v` prefix to the semantic version, such as `v2.3.0`. The [release checklist](TODO.md)
 tracks the required device and CI evidence. The workflow stages a private
 draft. An operator with explicit advance authorization can publish that
 same draft through GitHub CLI after the [release checks](docs/build-and-release.md)

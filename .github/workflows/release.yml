@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing annotated tag v2.2.0 at the main commit
+        description: Existing annotated tag v2.3.0 at the main commit
         required: true
         type: string
       publish:
@@ -77,8 +77,8 @@ jobs:
           REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != refs/heads/main || "$REQUESTED_TAG" != v2.2.0 ]]; then
-            echo "::error::Dispatch from main with tag v2.2.0"
+          if [[ "$GITHUB_REF" != refs/heads/main || "$REQUESTED_TAG" != v2.3.0 ]]; then
+            echo "::error::Dispatch from main with tag v2.3.0"
             exit 1
           fi
           echo "Owner authorization passed"
@@ -89,7 +89,7 @@ jobs:
             echo "- Release branch: \`main\`"
             printf -- "- Ref: \`%s\`\n" "$GITHUB_REF"
             printf -- "- Commit: \`%s\`\n" "$GITHUB_SHA"
-            echo "- Release tag: \`v2.2.0\`"
+            echo "- Release tag: \`v2.3.0\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # BEGIN GENERATED TEST JOBS
@@ -758,8 +758,8 @@ jobs:
           fi
 
           TAG="${TAG_INPUT:-}"
-          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.2.0" || "$VERSION_CODE" != 10 ]]; then
-            echo "::error::Expected tag v2.2.0, matching versionName and versionCode 10"
+          if [[ "$TAG" != "v$VERSION" || "$VERSION" != "2.3.0" || "$VERSION_CODE" != 11 ]]; then
+            echo "::error::Expected tag v2.3.0, matching versionName and versionCode 11"
             exit 1
           fi
           git show-ref --verify --quiet "refs/tags/${TAG}" || {
@@ -1213,6 +1213,7 @@ jobs:
               --out "dist/$name" "validated/$name"
           done
           cp "dist/$LABEL-$VERSION-universal.apk" "dist/$FLAVOR-release.apk"
+          cp "dist/$LABEL-$VERSION-universal.apk" "dist/$LABEL-$VERSION.apk"
 
       - &verify_signed
         name: Verify signed package identities and checksums
@@ -1223,7 +1224,7 @@ jobs:
           tools="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}"
           shopt -s nullglob
           apks=(dist/*.apk)
-          (( ${#apks[@]} == 4 ))
+          (( ${#apks[@]} == 5 ))
           public_key=""
           for apk in "${apks[@]}"; do
             # Ask apksigner to exercise v2 as well as v3; API 29+ normally skips v2.
@@ -1416,8 +1417,8 @@ jobs:
             label=NERO
             if [[ "$flavor" == anon ]]; then label=ANON; fi
             files=("$flavor"/*.apk)
-            (( ${#files[@]} == 4 ))
-            names=("$flavor-release.apk")
+            (( ${#files[@]} == 5 ))
+            names=("$flavor-release.apk" "$label-$VERSION.apk")
             for abi in arm64-v8a armeabi-v7a universal; do
               names+=("$label-$VERSION-$abi.apk")
             done
@@ -1426,6 +1427,7 @@ jobs:
               sha256sum -- "${names[@]}" | sort > expected-sums
               sort SHA256SUMS | diff - expected-sums
               cmp "$flavor-release.apk" "$label-$VERSION-universal.apk"
+              cmp "$label-$VERSION.apk" "$label-$VERSION-universal.apk"
             )
             cp -- "${files[@]}" dist/
           done
@@ -1435,8 +1437,8 @@ jobs:
             echo
             printf -- "- Version: \`%s\`\n" "$VERSION"
             echo "- Flavors: \`ANON\`, \`NERO\`"
-            echo "- Files per flavor: \`arm64-v8a\`, \`armeabi-v7a\`, \`universal\`, canonical release alias"
-            echo "- Combined inventory: 8 signed APKs and \`SHA256SUMS\`"
+            echo "- Files per flavor: \`arm64-v8a\`, \`armeabi-v7a\`, \`universal\`, release alias and version alias"
+            echo "- Combined inventory: 10 signed APKs and \`SHA256SUMS\`"
             printf -- "- Artifact: \`anonero-signed-anon-nero-%s-%s\`\n" \
               "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -1505,8 +1507,8 @@ jobs:
           fi
           shopt -s nullglob
           apks=(dist/*.apk)
-          (( ${#apks[@]} == 8 )) || {
-            echo "::error::expected 8 signed APK files, got ${#apks[@]}"
+          (( ${#apks[@]} == 10 )) || {
+            echo "::error::expected 10 signed APK files, got ${#apks[@]}"
             exit 1
           }
           expected=()
@@ -1516,6 +1518,7 @@ jobs:
               expected+=("$label-$VERSION-$abi.apk")
             done
             expected+=("$flavor-release.apk")
+            expected+=("$label-$VERSION.apk")
           done
           for name in "${expected[@]}"; do
             [[ -s "dist/$name" && ! -L "dist/$name" ]] || {
@@ -1544,7 +1547,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [[ "$TAG" == v2.2.0 && "$IS_PRERELEASE" == false ]] || {
+          [[ "$TAG" == v2.3.0 && "$IS_PRERELEASE" == false ]] || {
             echo "::error::Unexpected release tag or prerelease flag"
             exit 1
           }
@@ -1557,7 +1560,7 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" --verify-tag --draft --prerelease=false --latest=false \
-            --target "$GITHUB_SHA" --title "ANONERO 2.2.0" --notes-file "$notes" \
+            --target "$GITHUB_SHA" --title "ANONERO 2.3.0" --notes-file "$notes" \
             dist/*.apk dist/SHA256SUMS
           release_id="$(gh release view "$TAG" --json databaseId --jq '.databaseId')"
           [[ "$release_id" =~ ^[0-9]+$ ]] || {
@@ -1566,8 +1569,8 @@ jobs:
           }
           echo "Created private draft release ID: $release_id (pending verification)"
           gh api "repos/$GH_REPO/releases/$release_id" > "$RUNNER_TEMP/draft.json"
-          jq -e '.draft == true and .prerelease == false and .tag_name == "v2.2.0" and
-            .name == "ANONERO 2.2.0" and (.assets | length == 9)' "$RUNNER_TEMP/draft.json"
+          jq -e '.draft == true and .prerelease == false and .tag_name == "v2.3.0" and
+            .name == "ANONERO 2.3.0" and (.assets | length == 11)' "$RUNNER_TEMP/draft.json"
           ( cd dist && sha256sum -- *.apk SHA256SUMS ) | sort > "$RUNNER_TEMP/local-sums"
           jq -r '.assets[] | select(.state == "uploaded") |
             [(.digest | sub("^sha256:"; "")), .name] | join("  ")' "$RUNNER_TEMP/draft.json" |

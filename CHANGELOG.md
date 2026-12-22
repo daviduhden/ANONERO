@@ -1,11 +1,14 @@
 # Changes
 
-## Unreleased
-- Fix integration review findings: publish the lock overlay before waiting on
-  network locks, serialize backup export with the wallet network lock and require a
-  nonblank recovery seed, restore failed LWS/node preference state fail-closed, clear
-  native trust on failed route changes, issue fresh receive subaddresses, clear secure
-  fields on disposal, and require checkout before invoking workflow helper scripts.
+## 2.3.0
+
+- Harden lock, backup, LWS/node preference rollback, route failure, receive address,
+  secure field disposal, and workflow helper ordering: publish the lock overlay before
+  waiting on network locks, serialize backup export with the wallet network lock and
+  require a nonblank recovery seed, leave LWS disabled on a failed commit, restore
+  previous endpoint fields, clear native trust on failed route changes, issue fresh
+  receive subaddresses, clear secure fields on disposal, and require checkout before
+  invoking workflow helper scripts.
 - Improve source and repository comprehension: document wallet/session ownership,
   locking, native resource lifetimes, fail-closed transport, profile isolation and
   anonymity limits; remove obsolete TODO comments; align validation and release-status

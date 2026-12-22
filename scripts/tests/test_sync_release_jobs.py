@@ -153,13 +153,13 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
 
     def test_stable_release_uses_the_exact_main_tag_and_version(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-        self.assertIn('versionName = "2.2.0"', gradle)
-        self.assertRegex(gradle, r"(?m)^\s*versionCode = 10$")
+        self.assertIn('versionName = "2.3.0"', gradle)
+        self.assertRegex(gradle, r"(?m)^\s*versionCode = 11$")
         gate = self.release.split("  authorize:", 1)[1].split("  # BEGIN GENERATED TEST JOBS", 1)[0]
         self.assertIn('"$GITHUB_REF" != refs/heads/main', gate)
-        self.assertIn('"$REQUESTED_TAG" != v2.2.0', gate)
+        self.assertIn('"$REQUESTED_TAG" != v2.3.0', gate)
         self.assertIn(
-            '"$TAG" != "v$VERSION" || "$VERSION" != "2.2.0" || "$VERSION_CODE" != 10', self.release
+            '"$TAG" != "v$VERSION" || "$VERSION" != "2.3.0" || "$VERSION_CODE" != 11', self.release
         )
         self.assertIn(
             '"$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA"',
@@ -173,9 +173,9 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         )
         self.assertIn("--draft --prerelease=false --latest=false", self.release)
         self.assertIn(
-            '.draft == true and .prerelease == false and .tag_name == "v2.2.0"', self.release
+            '.draft == true and .prerelease == false and .tag_name == "v2.3.0"', self.release
         )
-        self.assertIn('.name == "ANONERO 2.2.0"', self.release)
+        self.assertIn('.name == "ANONERO 2.3.0"', self.release)
 
     def test_mixed_flavor_artifacts_are_explicit(self):
         for workflow in (self.source, self.release):
@@ -213,6 +213,21 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         self.assertIn("\n          GH_REPO: ${{ github.repository }}\n", publish)
         self.assertIn("for label in ANON NERO; do", publish)
         self.assertIn('expected+=("$flavor-release.apk")', publish)
+        self.assertIn('expected+=("$label-$VERSION.apk")', publish)
+        self.assertIn("expected 10 signed APK files", publish)
+        self.assertIn("(.assets | length == 11)", publish)
+
+    def test_signed_inventory_includes_version_aliases(self):
+        self.assertIn(
+            'cp "dist/$LABEL-$VERSION-universal.apk" "dist/$LABEL-$VERSION.apk"',
+            self.release,
+        )
+        self.assertIn("(( ${#apks[@]} == 5 ))", self.release)
+        self.assertIn("(( ${#files[@]} == 5 ))", self.release)
+        self.assertIn(
+            'cmp "$label-$VERSION.apk" "$label-$VERSION-universal.apk"',
+            self.release,
+        )
 
     def test_release_signing_jobs_are_isolated_and_secret_scoped(self):
         jobs = SYNC.job_map(self.release.split("\njobs:\n", 1)[1])
@@ -586,8 +601,8 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
                 "tag checks",
             ),
             (
-                '[[ "$TAG" == v2.2.0 && "$IS_PRERELEASE" == false ]]',
-                '[[ "$TAG" == v2.2.0 ]]',
+                '[[ "$TAG" == v2.3.0 && "$IS_PRERELEASE" == false ]]',
+                '[[ "$TAG" == v2.3.0 ]]',
                 "tag checks",
             ),
             (

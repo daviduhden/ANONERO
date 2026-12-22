@@ -1,10 +1,11 @@
-# Validation for 2.2.0 and later changes
+# Validation for 2.3.0 and later changes
 
-Keep the release experimental while any gate remains open. This checklist
-covers the `v2.2.0` tag and changes after it; historical evidence is recorded
-in [PROGRESS.md](PROGRESS.md). Record results against the exact commit, flavor,
-device, ABI and attempt. Retain private reports separately and exclude wallet
-data, secrets and network identifiers.
+This checklist covers the `v2.3.0` candidate and later changes; historical
+evidence is recorded in [PROGRESS.md](PROGRESS.md). Keep runtime, device and
+legal claims tied to recorded evidence while any gate remains open. Record
+results against the exact commit, flavor, device, ABI and attempt. Retain
+private reports separately and exclude wallet data, secrets and network
+identifiers.
 
 ## Critical for funds and anonymity
 
@@ -102,7 +103,7 @@ data, secrets and network identifiers.
 ## Release evidence
 
 - [ ] Complete the [device matrix](ROADMAP.md) and resolve regressions from
-  2.1.0 and 2.2.0.
+  2.1.0, 2.2.0 and earlier releases.
 - [ ] Review compiler diagnostics including bc-ur shifts, easylogging++ nullability,
   deprecated APIs and Boost build output for each ABI. Check actual native
   linkage, CheckJNI, callbacks during teardown and memory pressure.

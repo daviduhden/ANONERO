@@ -1,4 +1,4 @@
-# Validation path for 2.2.0 and later changes
+# Validation path for 2.3.0 and later changes
 
 Use disposable wallets and controlled endpoints. Never use real funds or
 production credentials for automated tests. Run builds and tests only in
@@ -55,7 +55,7 @@ networks. Confirm no cleartext fallback or login to an unapproved server.
 
 ## 3. Distribution decision
 
-Verify every APK and update matching 2.0.0, 2.1.0 and 2.2.0 installations in place
+Verify every APK and update matching 2.0.0, 2.1.0, 2.2.0 and 2.3.0 installations in place
 where those releases are installed.
 Compare launch, sync, memory and battery measurements under the same test
 conditions. Advance only after explicit review of the remaining risks.

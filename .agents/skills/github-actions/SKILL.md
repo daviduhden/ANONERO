@@ -80,7 +80,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- The owner dispatches from `main` for 2.2.0. The tag must resolve to the dispatched SHA.
+- The owner dispatches from `main` for 2.3.0. The tag must resolve to the dispatched SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.
 - Sign ANON in `android-anon-release` and NERO in `android-nero-release`. Each job
@@ -94,7 +94,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   `native-language-policy`, `native`, `assemble`, `instrumented` (via `test.yml`), then
   build, app-specific signing, prepare, and optional publish.
 - Release APKs must be unsigned when uploaded by `build`. No debug signing fallback.
-- Verify before publish: six versioned APKs and two canonical copies, package IDs, versionName/versionCode, minSdk 29,
+- Verify before publish: six versioned APKs and four byte-identical release/version aliases, package IDs, versionName/versionCode, minSdk 29,
   non-debuggable, native ABI inventory, 16 KiB arm64 ELF and ZIP alignment, v2/v3
   signatures pinned to one distinct certificate and public key per app, and `SHA256SUMS`.
 - The manual `tag` input must equal v followed by `versionName` and point at the built commit. Re-check
@@ -130,8 +130,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 7. **Check artifact paths.** Native layout is `external-libs/<abi>/` plus the
    generated `include/` and `VERSION` entries under `external-libs/`; the workflow
    accepts either a `native-out/` wrapper or the flat layout.
-8. **Check the release matrix.** Three versioned APKs per flavor, plus one canonical universal copy per flavor. Do not add an ABI
-   without a native target.
+8. **Check the release matrix.** Three versioned APKs per flavor, plus a
+   release alias (`anon-release.apk`/`nero-release.apk`) and a version alias
+   (`ANON-<version>.apk`/`NERO-<version>.apk`) per flavor, all byte-identical
+   copies of the universal APK. Do not add an ABI without a native target.
 9. **Update documentation.** If the contract changes, update
    `.github/workflows/AGENTS.md`, `docs/github-security.md`, and this skill.
 10. **State evidence.** Only a real CI run can validate YAML, action behavior, and
@@ -140,15 +142,15 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Release procedure
 
 1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
-2. Verify ruleset coverage before creating the exact `v2.2.0` tag at the approved commit.
+2. Verify ruleset coverage before creating the exact `v2.3.0` tag at the approved commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `main` at the exact `2.2.0` commit. Leave `publish=false`
+4. Dispatch from `main` at the exact `2.3.0` commit. Leave `publish=false`
    for verification and set `publish=true` only when authorizing a private draft.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
    of the separate `release` environment and successful instrumentation.
-6. Confirm all eight APK files and `SHA256SUMS` are present. Verify that
+6. Confirm all ten APK files and `SHA256SUMS` are present. Verify that
    each draft asset digest matches the local inventory on the publishing
    runner. A missing digest or an existing draft requires manual review.
    Keep all deployment policies restricted to main.
@@ -239,7 +241,7 @@ OpenSSL use its generated config and keep both API 29 Android targets.
 - [ ] Security policy, issue config, Dependabot configuration, and
       `docs/github-security.md` are consistent; no active alert is dismissed.
 - [ ] All required gates intact.
-- [ ] All eight APK files and invariants verified before publish.
+- [ ] All ten APK files and invariants verified before publish.
 - [ ] No debug signing, no asset overwrite.
 - [ ] Documentation updated with manual run commands.
 - [ ] Success is not claimed without a manual owner run.
@@ -366,7 +368,7 @@ against the catalog and BOM before proposing pin updates.
 
 Develop and release exclusively from `main`. Use protected annotated
 `v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.2.0` and version code 10 and rejects prerelease publication until the
+`v2.3.0` and version code 11 and rejects prerelease publication until the
 version gate is updated. Never create a version branch. Fail the owner job for
 an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,
