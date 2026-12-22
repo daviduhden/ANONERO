@@ -547,6 +547,12 @@ stop, fail startup/timeout closed, keep the daemon-may-be-running guard and queu
 confirmed stop after a partial start, and stop embedded Tor on failed wallet startup.
 Clear in-memory Tor event logs on start, stop, dispose, profile change, wipe and UI
 lock; finish diagnostic clear/export cleanup across cancellation.
+Publish the lock overlay and clear clipboard/cache/route drafts before waiting on the
+wallet network and transport locks; serialize backup export with the wallet network
+lock and reject a blank recovery seed. Failed LWS commits leave LWS disabled while
+restoring previous endpoint fields; failed node commits restore each key's presence
+and value. Network-setting failures revoke the applied route and clear native/UI
+daemon trust. The receive screen issues a fresh subaddress when opened or requested.
 Serialize wallet open, wipe, transport changes and reconnects through the wallet
 network lock; clear native and UI daemon trust and sync state on failure.
 Single-recipient and multi-recipient construction and unsigned export bind the

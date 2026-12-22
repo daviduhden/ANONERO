@@ -282,8 +282,10 @@ installation (`install-android-sdk.sh`), disk cleanup
 (`verify-debug-apks.sh`), lint XML verification/summary (`lint-summary.py`),
 Kotlin/C++ policy (`check-kotlin-cpp-policy.sh`), native archive verification
 (`install-native-archives.sh`), bounded Gradle 429 retry (`run-gradle-ci.sh`),
-and emulator orchestration (`run-instrumented.sh`). Every `actions/setup-java` step
-must set `verify-signature: true`. Mixed-flavor artifacts include `anon-nero`
+and emulator orchestration (`run-instrumented.sh`). Workflow steps must check out
+the repository before invoking any `.github/scripts/*` helper; signing jobs
+intentionally skip checkout and install pinned tools directly. Every
+`actions/setup-java` step must set `verify-signature: true`. Mixed-flavor artifacts include `anon-nero`
 in their name; debug APK uploads require successful verification.
 Lint may run after a failed JVM job, so keep its setup-java cache read-only.
 

@@ -198,6 +198,15 @@ handoff. Cancel before and after the dispatcher change. Close only the
 captured wrapper on failed delivery and preserve service ownership after
 delivery. Ensure the PIN throttle writes and native close stay off Main.
 
+Publish the background-sync lock state and clear clipboard/cache/route payloads before
+waiting on `walletNetworkMutex` or `transportApplyMutex`; keep only native sync/pending
+disposal work under those locks. Serialize backup export with `walletNetworkMutex` and
+require a nonblank recovery seed before publishing an archive. Failed LWS commits leave
+LWS disabled while restoring the previous endpoint fields; failed node preference
+commits restore each key's presence and value. Route network-setting failures through
+the handler's fail-closed trust/route revocation, clear secure `TextFieldState` text and
+undo history on disposal, and issue a fresh receive subaddress when Receive opens.
+
 Use the Gradle product roots `app/src/dev/uhden/anon` and
 `app/src/dev/uhden/nero` for product-specific resources. Keep shared Kotlin
 and JNI in `dev.uhden`. A localized app_name can supersede the default

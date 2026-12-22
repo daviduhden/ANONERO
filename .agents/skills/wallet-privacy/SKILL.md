@@ -205,9 +205,12 @@ closest AGENTS.md and the skills index for stale guidance. Run the read-only
 `python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
 AK004 warnings for relevance and run regression tests only in authorized CI.
 
-Publish the lock overlay for an open wallet even before native initialization.
-If native background sync cannot start, keep the faulted session locked and
-offline. Proxy and node setup must check the fault after asynchronous acquisition
+Publish the lock overlay and discard clipboard/route/cache drafts before waiting
+on network or transport locks, and for an open wallet even before native
+initialization. Serialize backup export with the wallet network lock and reject
+a blank recovery seed before writing an archive. If native background sync cannot
+start, keep the faulted session locked and offline; an ANON LWS session that
+cannot remove spend capability must not be reported as normally locked. Proxy and node setup must check the fault after asynchronous acquisition
 and before enabling network activity. Require fresh authenticated wallet opening
 to clear the fault.
 

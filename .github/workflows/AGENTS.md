@@ -258,8 +258,11 @@ Docker is unavailable; disk exhaustion still fails later workload steps.
 Reuse the checked-in workflow helpers instead of duplicating shell blocks:
 `check-gradle-wrapper.sh`, `install-android-sdk.sh`, `free-runner-disk.sh`,
 `verify-debug-apks.sh`, `lint-summary.py`, `check-kotlin-cpp-policy.sh`,
-`install-native-archives.sh`, `run-gradle-ci.sh`, and `run-instrumented.sh`. Android jobs must call
-`free-runner-disk.sh --keep-android`. Keep `verify-signature: true` on every
+`install-native-archives.sh`, `run-gradle-ci.sh`, and `run-instrumented.sh`.
+Every step that invokes `.github/scripts/*` must run after `actions/checkout`;
+signing jobs are the deliberate exception because they do not check out source
+and install pinned tools directly. Android jobs that invoke disk cleanup must
+call `free-runner-disk.sh --keep-android`. Keep `verify-signature: true` on every
 `actions/setup-java` step. Lint may run after a failed JVM job, so its setup-java
 cache stays read-only. Debug APK uploads require successful verification and
 `if-no-files-found: error`; mixed-flavor artifact names include `anon-nero`.

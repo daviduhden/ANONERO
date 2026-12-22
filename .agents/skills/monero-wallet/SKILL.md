@@ -176,8 +176,10 @@ A point-in-time check does not prevent a concurrent close. View-only QR key payl
 `NeroKeyPayloadCodec` with exact version/field validation; restore previews and QR
 dialogs must not expose seeds or node credentials.
 
-Allocate receive subaddresses on explicit requests. A balance, label or history
-refresh can run repeatedly without a user asking to share a new address. Capture
+Allocate receive subaddresses on explicit requests, including opening Receive or
+requesting another address. A balance, label or history refresh can run repeatedly
+without a user asking to share a new address. Do not remove the active node from the
+catalog until another node is active. Capture
 the wallet and major index, append exactly once at the native count, confirm the
 count advanced by one, store successfully and validate the resulting address
 before showing it. An unpaid address may already have been shared. Never recycle

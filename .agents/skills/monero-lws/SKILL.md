@@ -202,7 +202,9 @@ Wallet.loginToUntrustedLws so a failure before login prevents disclosure
 and a failure restoring the untrusted state prevents refresh. Offline cleanup
 may attempt to clear trust after pausing the wallet.
 
-Test consecutive saves on the same screen, including A to B to A, disable
+When `LwsConfig.save` cannot commit, restore the previous endpoint fields but
+force `enabled = false`; do not leave view-key disclosure enabled in memory. Test
+consecutive saves on the same screen, including A to B to A, disable
 then enable, stale dialogs and a profile switch during startup. Check the
 saved baseline again inside the handler and compare both `baseline` and
 `approved` in `LwsConsentApproval`. Malformed ports must never become 8443.
