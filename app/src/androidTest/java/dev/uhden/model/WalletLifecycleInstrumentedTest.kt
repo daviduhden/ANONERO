@@ -154,7 +154,7 @@ class WalletLifecycleInstrumentedTest {
                     )
                 assertTrue(created.status.isOk)
                 assertFalse(created.isWatchOnly())
-                assertEquals(0L, created.getRestoreHeight())
+                assertTrue(created.getRestoreHeight() > 0L)
                 assertEquals(created, manager.wallet)
                 assertEquals(created, manager.managedWalletAt(file))
                 val closed = created

@@ -176,7 +176,7 @@ class OnboardViewModel(
                                 walletKey,
                                 passPhrase,
                                 "English",
-                                1,
+                                0,
                             )?.also {
                                 if (!it.store()) throw IllegalStateException("wallet store failed")
                             }
@@ -281,7 +281,6 @@ class OnboardViewModel(
 
     override fun onCleared() {
         clearSensitiveState()
-        super.onCleared()
     }
 
     suspend fun restoreFromSeed(pin: String) {

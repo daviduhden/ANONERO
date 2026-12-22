@@ -631,7 +631,7 @@ private fun createDecoy(
                         password = walletKey,
                         passphrase = passphrase,
                         language = "English",
-                        height = 1,
+                        height = 0,
                     )
                 created = wallet
                 if (wallet.status.isOk != true) {

@@ -128,6 +128,37 @@ static void wipeMemory(void *data, size_t size) noexcept {
         *bytes++ = 0;
 }
 
+// Best-effort RAII wrappers for temporary sensitive native buffers. Copying a
+// WipedString or moving raw secret data out of it is intentionally disabled.
+class ScopedMemoryWipe {
+  public:
+    ScopedMemoryWipe(void *data, size_t size) noexcept : data_(data), size_(size) {}
+    ~ScopedMemoryWipe() noexcept { wipeMemory(data_, size_); }
+
+    ScopedMemoryWipe(const ScopedMemoryWipe &) = delete;
+    ScopedMemoryWipe &operator=(const ScopedMemoryWipe &) = delete;
+
+  private:
+    void *data_;
+    size_t size_;
+};
+
+class WipedString {
+  public:
+    WipedString() = default;
+    explicit WipedString(const char *value) : value_(value == nullptr ? "" : value) {}
+    ~WipedString() noexcept { wipeMemory(value_.data(), value_.size()); }
+
+    WipedString(const WipedString &) = delete;
+    WipedString &operator=(const WipedString &) = delete;
+
+    const std::string &get() const noexcept { return value_; }
+    std::string &mutableValue() noexcept { return value_; }
+
+  private:
+    std::string value_;
+};
+
 // Class/method IDs are initialized once in JNI_OnLoad. _listenerMutex is process-wide
 // for listener-target swaps and local callback-reference acquisition.
 static JavaVM *cachedJVM;
@@ -736,26 +767,26 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletJ(
     }
 
     try {
-        std::string seed_words;
+        WipedString seedWords;
         std::string err;
-        bool _polyseedCreate =
-            Monero::Wallet::createPolyseed(seed_words, err, std::string(languageChars.get()));
+        bool _polyseedCreate = Monero::Wallet::createPolyseed(seedWords.mutableValue(), err,
+                                                              std::string(languageChars.get()));
         if (!_polyseedCreate) {
             LOGE("createWalletJ(): polyseed generation failed");
             return 0;
         }
+        WipedString password(passwordChars.get());
+        WipedString passphrase(passphraseChars.get());
 
         Monero::NetworkType _networkType = static_cast<Monero::NetworkType>(networkType);
         auto *manager = Monero::WalletManagerFactory::getWalletManager();
         if (manager == nullptr) {
             LOGW("createWalletJ(): wallet manager unavailable");
-            wipeMemory(seed_words.data(), seed_words.size());
             return 0;
         }
         Monero::Wallet *wallet = manager->createWalletFromPolyseed(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-            seed_words, std::string(passphraseChars.get()), true);
-        wipeMemory(seed_words.data(), seed_words.size());
+            std::string(pathChars.get()), password.get(), _networkType, seedWords.get(),
+            passphrase.get(), true);
         if (wallet == nullptr) {
             LOGE("createWalletJ(): wallet creation failed");
             return 0;
@@ -787,8 +818,9 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_openWalletJ(
             LOGE("openWalletJ(): wallet manager unavailable");
             return 0;
         }
-        Monero::Wallet *wallet = manager->openWallet(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType);
+        WipedString password(passwordChars.get());
+        Monero::Wallet *wallet =
+            manager->openWallet(std::string(pathChars.get()), password.get(), _networkType);
         if (wallet == nullptr) {
             LOGE("openWalletJ(): wallet open failed");
             return 0;
@@ -823,11 +855,13 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_recoveryWalletJ(
             LOGE("recoveryWalletJ(): wallet manager unavailable");
             return 0;
         }
+        WipedString password(passwordChars.get());
+        WipedString mnemonic(mnemonicChars.get());
+        WipedString offset(offsetChars.get());
         Monero::Wallet *wallet = manager->recoveryWallet(
-            std::string(pathChars.get()), std::string(passwordChars.get()),
-            std::string(mnemonicChars.get()), _networkType, static_cast<uint64_t>(restoreHeight),
-            1, // kdf_rounds
-            std::string(offsetChars.get()));
+            std::string(pathChars.get()), password.get(), mnemonic.get(), _networkType,
+            static_cast<uint64_t>(restoreHeight), 1, // kdf_rounds
+            offset.get());
         if (wallet == nullptr) {
             LOGE("recoveryWalletJ(): wallet recovery failed");
             return 0;
@@ -864,9 +898,12 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_recoveryWalletPolysee
             LOGE("recoveryWalletPolyseedJ(): wallet manager unavailable");
             return 0;
         }
-        Monero::Wallet *wallet = manager->createWalletFromPolyseed(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
-            std::string(mnemonicChars.get()), std::string(offsetChars.get()), false);
+        WipedString password(passwordChars.get());
+        WipedString mnemonic(mnemonicChars.get());
+        WipedString offset(offsetChars.get());
+        Monero::Wallet *wallet =
+            manager->createWalletFromPolyseed(std::string(pathChars.get()), password.get(),
+                                              _networkType, mnemonic.get(), offset.get(), false);
         if (wallet == nullptr) {
             LOGE("recoveryWalletPolyseedJ(): wallet recovery failed");
             return 0;
@@ -906,11 +943,14 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletFromKeysJ
             LOGE("createWalletFromKeysJ(): wallet manager unavailable");
             return 0;
         }
+        WipedString password(passwordChars.get());
+        WipedString address(addressChars.get());
+        WipedString viewKey(viewKeyChars.get());
+        WipedString spendKey(spendKeyChars.get());
         Monero::Wallet *wallet = manager->createWalletFromKeys(
-            std::string(pathChars.get()), std::string(passwordChars.get()),
-            std::string(languageChars.get()), _networkType, static_cast<uint64_t>(restoreHeight),
-            std::string(addressChars.get()), std::string(viewKeyChars.get()),
-            std::string(spendKeyChars.get()));
+            std::string(pathChars.get()), password.get(), std::string(languageChars.get()),
+            _networkType, static_cast<uint64_t>(restoreHeight), address.get(), viewKey.get(),
+            spendKey.get());
         if (wallet == nullptr) {
             LOGE("createWalletFromKeysJ(): wallet creation failed");
             return 0;
@@ -947,8 +987,9 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_WalletManager_createWalletFromDevic
             LOGE("createWalletFromDeviceJ(): wallet manager unavailable");
             return 0;
         }
+        WipedString password(passwordChars.get());
         Monero::Wallet *wallet = manager->createWalletFromDevice(
-            std::string(pathChars.get()), std::string(passwordChars.get()), _networkType,
+            std::string(pathChars.get()), password.get(), _networkType,
             std::string(deviceChars.get()), static_cast<uint64_t>(restoreHeight),
             std::string(lookaheadChars.get()));
         if (wallet == nullptr) {
@@ -1022,8 +1063,9 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_verifyWalletPasswo
             LOGE("WalletManager.verifyWalletPassword: wallet manager unavailable");
             return JNI_FALSE;
         }
-        bool passwordOk = manager->verifyWalletPassword(
-            std::string(keysChars.get()), std::string(passwordChars.get()), watch_only);
+        WipedString password(passwordChars.get());
+        bool passwordOk =
+            manager->verifyWalletPassword(std::string(keysChars.get()), password.get(), watch_only);
         return static_cast<jboolean>(passwordOk);
     } catch (...) {
         return JNI_FALSE;
@@ -1046,8 +1088,9 @@ JNIEXPORT jint JNICALL Java_dev_uhden_model_WalletManager_queryWalletDeviceJ(JNI
             LOGE("WalletManager.queryWalletDeviceJ: wallet manager unavailable");
             return -1;
         }
-        bool ok = manager->queryWalletDevice(device_type, std::string(keysChars.get()),
-                                             std::string(passwordChars.get()));
+        WipedString password(passwordChars.get());
+        bool ok =
+            manager->queryWalletDevice(device_type, std::string(keysChars.get()), password.get());
         if (ok)
             return static_cast<jint>(device_type);
         else
@@ -1322,25 +1365,25 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSeed(JNIEnv *env, jobje
     if (env->ExceptionCheck())
         return nullptr;
     try {
-        std::string offset;
+        WipedString offset;
         if (seedOffset != nullptr) {
             ScopedUtfChars offsetChars(env, seedOffset);
             if (offsetChars.get() == nullptr)
                 return nullptr;
-            offset = offsetChars.get();
+            offset.mutableValue() = offsetChars.get();
         }
         Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
         if (wallet == nullptr)
             return nullptr;
 
-        std::string seed;
-        if (!wallet->getPolyseed(seed, offset)) {
-            seed = wallet->seed(offset);
+        WipedString seed;
+        WipedString passphrase;
+        if (!wallet->getPolyseed(seed.mutableValue(), passphrase.mutableValue())) {
+            wipeMemory(seed.mutableValue().data(), seed.mutableValue().size());
+            seed.mutableValue().clear();
+            seed.mutableValue() = wallet->seed(offset.get());
         }
-        jstring result = env->NewStringUTF(seed.c_str());
-        wipeMemory(seed.data(), seed.size());
-        wipeMemory(offset.data(), offset.size());
-        return result;
+        return env->NewStringUTF(seed.get().c_str());
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
@@ -1352,21 +1395,19 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getLegacySeed(JNIEnv *env,
     if (env->ExceptionCheck())
         return nullptr;
     try {
-        std::string offset;
+        WipedString offset;
         if (seedOffset != nullptr) {
             ScopedUtfChars offsetChars(env, seedOffset);
             if (offsetChars.get() == nullptr)
                 return nullptr;
-            offset = offsetChars.get();
+            offset.mutableValue() = offsetChars.get();
         }
         Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
         if (wallet == nullptr)
             return nullptr;
-        std::string seed = wallet->seed(offset);
-        jstring result = env->NewStringUTF(seed.c_str());
-        wipeMemory(seed.data(), seed.size());
-        wipeMemory(offset.data(), offset.size());
-        return result;
+        WipedString seed;
+        seed.mutableValue() = wallet->seed(offset.get());
+        return env->NewStringUTF(seed.get().c_str());
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
@@ -1379,20 +1420,19 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_isPolyseedSupported(JNIEn
     if (env->ExceptionCheck())
         return JNI_FALSE;
     try {
-        std::string offset;
+        WipedString offset;
         if (seedOffset != nullptr) {
             ScopedUtfChars offsetChars(env, seedOffset);
             if (offsetChars.get() == nullptr)
                 return JNI_FALSE;
-            offset = offsetChars.get();
+            offset.mutableValue() = offsetChars.get();
         }
         Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
         if (wallet == nullptr)
             return JNI_FALSE;
-        std::string seed;
-        const bool supported = wallet->getPolyseed(seed, offset);
-        wipeMemory(seed.data(), seed.size());
-        wipeMemory(offset.data(), offset.size());
+        WipedString seed;
+        WipedString passphrase;
+        const bool supported = wallet->getPolyseed(seed.mutableValue(), passphrase.mutableValue());
         return static_cast<jboolean>(supported);
     } catch (...) {
         throwWalletSeedFailure(env);
@@ -1493,7 +1533,8 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setPassword(JNIEnv *env, 
         ScopedUtfChars passwordChars(env, password);
         if (passwordChars.get() == nullptr)
             return JNI_FALSE;
-        return static_cast<jboolean>(wallet->setPassword(std::string(passwordChars.get())));
+        WipedString passwordValue(passwordChars.get());
+        return static_cast<jboolean>(wallet->setPassword(passwordValue.get()));
     } catch (...) {
         return JNI_FALSE;
     }
@@ -1508,13 +1549,14 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getAddressJ(JNIEnv *env, j
         return nullptr;
     }
     try {
-        const auto address = wallet->address(static_cast<uint32_t>(accountIndex),
-                                             static_cast<uint32_t>(addressIndex));
-        if (address.empty()) {
+        WipedString address;
+        address.mutableValue() = wallet->address(static_cast<uint32_t>(accountIndex),
+                                                 static_cast<uint32_t>(addressIndex));
+        if (address.get().empty()) {
             throwWalletOperationFailure(env, "Wallet address unavailable");
             return nullptr;
         }
-        return env->NewStringUTF(address.c_str());
+        return env->NewStringUTF(address.get().c_str());
     } catch (...) {
         throwWalletOperationFailure(env, "Wallet address operation failed");
         return nullptr;
@@ -1555,8 +1597,9 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getIntegratedAddress(JNIEn
     if (paymentChars.get() == nullptr)
         return env->ExceptionCheck() ? nullptr : env->NewStringUTF("");
     try {
-        std::string address = wallet->integratedAddress(paymentChars.get());
-        return env->NewStringUTF(address.c_str());
+        WipedString address;
+        address.mutableValue() = wallet->integratedAddress(paymentChars.get());
+        return env->NewStringUTF(address.get().c_str());
     } catch (...) {
         return nullptr;
     }
@@ -1574,10 +1617,9 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSecretViewKey(JNIEnv *e
             throwWalletSeedFailure(env);
             return nullptr;
         }
-        std::string secret = wallet->secretViewKey();
-        jstring result = env->NewStringUTF(secret.c_str());
-        wipeMemory(secret.data(), secret.size());
-        return result;
+        WipedString secret;
+        secret.mutableValue() = wallet->secretViewKey();
+        return env->NewStringUTF(secret.get().c_str());
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
@@ -1594,10 +1636,9 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getSecretSpendKey(JNIEnv *
             throwWalletSeedFailure(env);
             return nullptr;
         }
-        std::string secret = wallet->secretSpendKey();
-        jstring result = env->NewStringUTF(secret.c_str());
-        wipeMemory(secret.data(), secret.size());
-        return result;
+        WipedString secret;
+        secret.mutableValue() = wallet->secretSpendKey();
+        return env->NewStringUTF(secret.get().c_str());
     } catch (...) {
         throwWalletSeedFailure(env);
         return nullptr;
@@ -1953,6 +1994,7 @@ JNIEXPORT jbyteArray JNICALL Java_dev_uhden_util_KeyStoreHelper_slowHash(JNIEnv 
             return nullptr;
         ScopedByteArrayElements input(env, data, buffer, JNI_ABORT);
         char hash[HASH_SIZE];
+        ScopedMemoryWipe hashWipe(hash, sizeof(hash));
         switch (brokenVariant) {
         case 1:
             slow_hash_broken(buffer, hash, 1);
@@ -1967,7 +2009,6 @@ JNIEXPORT jbyteArray JNICALL Java_dev_uhden_util_KeyStoreHelper_slowHash(JNIEnv 
         if (result == nullptr || env->ExceptionCheck())
             return nullptr;
         env->SetByteArrayRegion(result, 0, HASH_SIZE, (jbyte *)hash);
-        wipeMemory(hash, sizeof(hash));
         if (env->ExceptionCheck()) {
             env->DeleteLocalRef(result);
             return nullptr;
@@ -2819,7 +2860,9 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_getTxKey(JNIEnv *env, jobj
     if (wallet == nullptr)
         return nullptr;
     try {
-        return env->NewStringUTF(wallet->getTxKey(txidChars.get()).c_str());
+        WipedString txKey;
+        txKey.mutableValue() = wallet->getTxKey(txidChars.get());
+        return env->NewStringUTF(txKey.get().c_str());
     } catch (...) {
         return nullptr;
     }

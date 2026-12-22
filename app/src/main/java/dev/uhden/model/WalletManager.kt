@@ -132,10 +132,17 @@ class WalletManager {
                 check(handle != 0L) { "Wallet creation failed" }
                 Wallet(handle)
             },
-            // setPassword rewrites the keys file, so apply the requested height first.
+            // New wallets keep wallet2's generated restore height when height is zero.
+            // A positive explicit height is applied before setPassword rewrites the keys file.
             finish = { wallet ->
-                wallet.setRestoreHeight(height)
-                wallet.getRestoreHeight() == height && wallet.setPassword(password)
+                val heightApplied =
+                    if (height > 0L) {
+                        wallet.setRestoreHeight(height)
+                        wallet.getRestoreHeight() == height
+                    } else {
+                        wallet.getRestoreHeight() > 0L
+                    }
+                heightApplied && wallet.setPassword(password)
             },
         )
     }
@@ -167,8 +174,12 @@ class WalletManager {
             }
         val heightApplied =
             try {
-                wallet.setRestoreHeight(height)
-                wallet.getRestoreHeight() == height
+                if (height > 0L) {
+                    wallet.setRestoreHeight(height)
+                    wallet.getRestoreHeight() == height
+                } else {
+                    wallet.getRestoreHeight() > 0L
+                }
             } catch (_: Exception) {
                 false
             }

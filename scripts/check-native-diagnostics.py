@@ -399,9 +399,13 @@ for operation, calls in (
         or "throwWalletSeedFailure(env);" not in failure
     ):
         failures.append(f"Wallet.{operation}: seed and key work must remain in the native catch")
-    if operation == "getSeed" and not re.search(
-        r"if\s*\(\s*!wallet->getPolyseed\(seed, offset\)\s*\)\s*\{\s*seed = wallet->seed\(offset\);",
-        native_calls,
+    if operation == "getSeed" and not (
+        "wallet->getPolyseed(seed.mutableValue(), passphrase.mutableValue())" in native_calls
+        and "seed.mutableValue() = wallet->seed(offset.get());" in native_calls
+        and re.search(
+            r"if\s*\(\s*!wallet->getPolyseed\(seed\.mutableValue\(\), passphrase\.mutableValue\(\)\)\s*\)\s*\{",
+            native_calls,
+        )
     ):
         failures.append("Wallet.getSeed: legacy fallback requires a normal false Polyseed result")
 
