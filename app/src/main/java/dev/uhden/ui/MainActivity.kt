@@ -26,6 +26,8 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -344,13 +346,19 @@ class MainActivity : ComponentActivity() {
     // set while a permission prompt or app-initiated external activity is in flight
     private var permissionPrompt = false
     private var externalActivityInFlight = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val permissionPromptTimeout = Runnable { permissionPrompt = false }
 
     internal fun beginPermissionPrompt() {
         permissionPrompt = true
+        mainHandler.removeCallbacks(permissionPromptTimeout)
+        // A permanently denied request can return without a resume or status change.
+        mainHandler.postDelayed(permissionPromptTimeout, 5_000L)
     }
 
     internal fun endPermissionPrompt() {
         permissionPrompt = false
+        mainHandler.removeCallbacks(permissionPromptTimeout)
     }
 
     override fun onResume() {
@@ -358,7 +366,7 @@ class MainActivity : ComponentActivity() {
         // A permission dialog or another paused state has returned. Do not keep the
         // prompt guard armed after its result/cancel, and finish clipboard recovery now
         // that the process is foregrounded.
-        permissionPrompt = false
+        endPermissionPrompt()
         SecureClipboard.recoverPending(this)
     }
 
@@ -412,7 +420,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        permissionPrompt = false
+        endPermissionPrompt()
         externalActivityInFlight = false
         // A language change recreates the activity. Do not close the wallet, stop Tor
         // or kill the process for that internal configuration change.
