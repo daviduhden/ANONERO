@@ -159,6 +159,16 @@ and profile to WalletState and surface rejected or unpersisted edits. For animat
 output, key both the stored frame and its coroutine to the actual payload and encoder
 parameters. A fixed-key or detached producer can redisplay a superseded export.
 
+App-initiated document pickers and permission prompts must not be mistaken for the user
+leaving the app. Track in-flight external activities and clear the guard on activity
+completion; bound permission prompt guards with a timeout and clear them on resume so a
+permanently denied request cannot bypass background locking. Deliver successful picker
+callbacks only after the lock/session guard clears. Keep Send and Pay-to-Many drafts in
+saveable state so returning from Review restores the form, clear them on lock/account
+changes, and show offline or view-only balance validation inline instead of deferring it
+to construction. Enable the close/finish CTA for signed and unsigned QR exports when a
+file fallback exists even if animated QR encoding failed.
+
 ## Maintenance & Continuous Learning
 
 When this subsystem changes, reconcile this procedure with the implementation and
