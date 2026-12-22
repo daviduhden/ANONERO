@@ -53,7 +53,12 @@ class SendScreenRouteTest {
         assertNull(parse("monerox:$address"))
     }
 
-    private fun parse(uri: String) = SendScreenRoute.parse(uri) { it == address }
+    private fun parse(uri: String) =
+        SendScreenRoute.parse(
+            uri,
+            validateAddress = { it == address },
+            validatePaymentId = { it.isNotEmpty() },
+        )
 
     @Test
     fun `omitted, empty and zero URI amounts mean no prefilled amount`() {
