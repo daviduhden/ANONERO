@@ -172,7 +172,7 @@ class QRExchangeScreenViewModel : ViewModel() {
                 ExportType.UN_SIGNED_TX -> AnonConfig.EXPORT_UNSIGNED_TX_FILE
             }
         val file = File(cacheDir, filename)
-        try {
+        return try {
             val registryType =
                 when (exportType) {
                     ExportType.OUTPUT -> {

@@ -302,7 +302,8 @@ class NodeSettingsViewModel(
                 wallet?.pauseRefresh()
                 wallet?.setOffline(true)
                 walletState.setOffline(true)
-                val trustCleared = runCatching { wallet?.setTrustedDaemon(false) }.getOrDefault(false)
+                val trustCleared =
+                    wallet?.let { runCatching { it.setTrustedDaemon(false) }.getOrDefault(false) } == true
                 if (!trustCleared && wallet != null) {
                     walletState.recordBackgroundSyncFault()
                 }

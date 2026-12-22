@@ -106,6 +106,7 @@ import dev.uhden.R
 import dev.uhden.icons.AnonIcons
 import dev.uhden.model.TransactionInfo
 import dev.uhden.model.Wallet
+import dev.uhden.model.WalletManager
 import dev.uhden.network.TransportConfig
 import dev.uhden.services.TorService
 import dev.uhden.services.WalletState

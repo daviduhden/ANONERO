@@ -461,7 +461,7 @@ internal fun LockScreen(
                     }
                 }
 
-                if (mode != LockScreenMode.VERYFY_PIN && currentPin.size >= 4 && lockedFor == 0) {
+                if (mode != LockScreenMode.VERYFY_PIN && currentPin.size >= 4 && lockedFor == 0L) {
                     Row(
                         modifier = Modifier.wrapContentHeight(),
                     ) {

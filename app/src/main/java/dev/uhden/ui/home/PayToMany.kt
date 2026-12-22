@@ -73,6 +73,7 @@ import dev.uhden.R
 import dev.uhden.icons.AnonIcons
 import dev.uhden.model.PendingTransaction
 import dev.uhden.model.Wallet
+import dev.uhden.model.WalletManager
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
