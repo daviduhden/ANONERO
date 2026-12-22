@@ -64,7 +64,7 @@ class FormatsAndListTest {
         assertEquals("c", shuffled[2])
         assertEquals(source.toSet(), shuffled.toSet())
         assertEquals(source, source.shuffleExcept(0, 1, 2, 3, 4))
-        assertEquals(source.toSet(), emptyList<String>().shuffleExcept().toSet())
+        assertEquals(emptyList<String>(), emptyList<String>().shuffleExcept())
         assertThrows(IllegalArgumentException::class.java) { source.shuffleExcept(5) }
         assertThrows(IllegalArgumentException::class.java) { source.shuffleExcept(-1) }
     }

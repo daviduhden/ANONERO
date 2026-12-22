@@ -24,6 +24,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.core.IOException
 import androidx.datastore.core.Serializer
 import androidx.datastore.dataStore
+import dev.uhden.model.NetworkType
 import dev.uhden.model.node.Node
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.parseToJsonElement
 import timber.log.Timber
 import java.io.InputStream
 import java.io.OutputStream
@@ -40,6 +46,45 @@ import java.io.OutputStream
 const val NODE_STORE = "nodes_store"
 val jsonDecoder = Json { ignoreUnknownKeys = true }
 private const val TAG = "NodeDataStore"
+
+private fun JsonObject.requireStringOrNull(name: String) {
+    val value = this[name] ?: return
+    require(value is JsonPrimitive && value.isString) { "Invalid $name" }
+}
+
+private fun JsonObject.requireIntOrNull(name: String) {
+    val value = this[name] ?: return
+    require(value is JsonPrimitive && !value.isString && value.content.toIntOrNull() != null) { "Invalid $name" }
+}
+
+private fun JsonObject.requireBooleanOrNull(name: String) {
+    val value = this[name] ?: return
+    require(value is JsonPrimitive && !value.isString && value.content.toBooleanStrictOrNull() != null) {
+        "Invalid $name"
+    }
+}
+
+private fun JsonObject.requireNetworkOrNull() {
+    val value = this["networkType"] ?: return
+    require(value is JsonPrimitive && value.isString) { "Invalid networkType" }
+    require(NetworkType.entries.any { it.name == value.content }) { "Unknown networkType" }
+}
+
+private fun requireStrictNodeList(root: JsonElement) {
+    require(root is JsonArray) { "Node store must be a JSON array" }
+    for (element in root) {
+        require(element is JsonObject) { "Node entry must be a JSON object" }
+        element.requireStringOrNull("host")
+        element.requireStringOrNull("name")
+        element.requireStringOrNull("username")
+        element.requireStringOrNull("password")
+        element.requireIntOrNull("rpcPort")
+        element.requireIntOrNull("levinPort")
+        element.requireBooleanOrNull("trusted")
+        element.requireBooleanOrNull("useTls")
+        element.requireNetworkOrNull()
+    }
+}
 
 object NodeListSerializer : Serializer<List<Node>> {
     override val defaultValue: List<Node> = emptyList()
@@ -51,6 +96,8 @@ object NodeListSerializer : Serializer<List<Node>> {
         val json = bytes.decodeToString()
         if (json.isBlank()) return defaultValue
         return try {
+            val root = jsonDecoder.parseToJsonElement(json)
+            requireStrictNodeList(root)
             jsonDecoder.decodeFromString(ListSerializer(Node.serializer()), json)
         } catch (e: SerializationException) {
             // Do not turn an unreadable store into an empty list: the next updateData

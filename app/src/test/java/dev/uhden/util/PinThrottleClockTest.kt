@@ -48,13 +48,17 @@ class PinThrottleClockTest {
 
     @Test
     fun `clock regression rebases the wait and persists the new timestamp`() {
-        val store = FakeSharedPreferences(mapOf("pin_attempts" to 5, "pin_last_attempt" to 100_000L))
+        val store = FakeSharedPreferences()
+        store.putRaw("pin_attempts", 5)
+        store.putRaw("pin_last_attempt", 100_000L)
         assertEquals(30_000L, PinThrottle.waitLeft(store.prefs, 1L))
         assertEquals(1L, store.rawValue("pin_last_attempt"))
         assertEquals(0L, PinThrottle.waitLeft(store.prefs, 31_000L))
         assertEquals(0L, PinThrottle.tryAttempt(store.prefs, 31_000L))
 
-        val failing = FakeSharedPreferences(mapOf("pin_attempts" to 0, "pin_last_attempt" to 100_000L))
+        val failing = FakeSharedPreferences()
+        failing.putRaw("pin_attempts", 0)
+        failing.putRaw("pin_last_attempt", 100_000L)
         failing.failNextCommit()
         assertEquals(30_000L, PinThrottle.waitLeft(failing.prefs, 1L))
         assertEquals(1L, failing.rawValue("pin_last_attempt"))

@@ -21,7 +21,7 @@ package dev.uhden.util
 import android.content.SharedPreferences
 import android.os.SystemClock
 import timber.log.Timber
-import java.util.WeakHashMap
+import java.util.IdentityHashMap
 
 /**
  * A rate limit for the lock-screen PIN.
@@ -41,7 +41,7 @@ object PinThrottle {
 
     // If the rebased timestamp could not be committed, keep the gate closed in this
     // process until the deadline even though Android may have updated memory first.
-    private val failedRebaseDeadline = WeakHashMap<SharedPreferences, Long>()
+    private val failedRebaseDeadline = IdentityHashMap<SharedPreferences, Long>()
 
     private fun waitFor(attempts: Int) = (attempts - 4).coerceIn(0, 10) * STEP_MS
 

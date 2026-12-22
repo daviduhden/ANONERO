@@ -19,7 +19,6 @@
 package dev.uhden.ui.home.graph.routes
 
 import dev.uhden.model.Subaddress
-import dev.uhden.model.Wallet
 import dev.uhden.ui.home.LockScreenShortCut
 import dev.uhden.util.WalletProfile
 import kotlinx.serialization.Serializable
@@ -52,12 +51,15 @@ data class ReviewTransactionRoute(
     val token: String,
 )
 
-/** Process-memory review request; never serialized into navigation or saved state. */
+/**
+ * Process-memory review request; never serialized into navigation or saved state.
+ * [wallet] is an opaque identity compared by reference so JVM tests do not initialize JNI.
+ */
 data class ReviewRequest(
     val toAddress: String,
     val addresses: List<String> = emptyList(),
     val amounts: List<Long> = emptyList(),
-    val wallet: Wallet? = null,
+    val wallet: Any? = null,
     val profile: WalletProfile? = null,
     val account: Int? = null,
     val paymentId: String? = null,
