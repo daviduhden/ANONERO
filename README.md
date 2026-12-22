@@ -1,18 +1,20 @@
 # ANONERO
 
-ANONERO is a Monero wallet for Android. Choose **ANON** to send and receive
-Monero or **NERO** to monitor a wallet without putting its spend key on the device.
+ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the primary
+product goal**; privacy and security are required supporting pillars. Choose **ANON** to
+send and receive Monero or **NERO** to monitor a wallet without putting its spend key on
+the device. No configuration guarantees anonymity, privacy, or fund safety.
 
 | App | What you can do | Android application ID |
 | --- | --- | --- |
 | ANON | Create or restore a wallet, receive funds, and sign transactions | `dev.uhden.anon` |
 | NERO | Track incoming payments with view-only access | `dev.uhden.nero` |
 
-See [version 2.1.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.1.0)
-for published packages. The [changelog](CHANGELOG.md) distinguishes subsequent
-source changes from installed releases. Check [outstanding validation](TODO.md)
-before relying on a development build. NERO can export unsigned payments.
-It cannot relay a returned signed file.
+Download published packages from [GitHub Releases](https://github.com/daviduhden/ANONERO/releases).
+The [changelog](CHANGELOG.md) distinguishes source changes from installed releases.
+Check [outstanding validation](TODO.md) before relying on a development build.
+NERO can export unsigned payments. Neither build relays a returned signed
+transaction file; use external broadcast.
 
 ## Install
 
@@ -24,7 +26,9 @@ includes both supported ARM architectures. It does not support x86 devices.
 2. [Verify the APK and signing certificate](docs/android-release-signing.md)
    before installing. If Android rejects an update, keep the working app installed.
 3. Follow the [getting started guide](docs/getting-started.md) to protect
-   your recovery information and connect to a node.
+   your recovery information and connect to a node. Historical `io.anonero.*`
+   packages are separate installations; keep the old app until you verify the
+   restored address.
 
 **Keep your recovery information offline.** Anyone with your seed and any
 required seed passphrase can spend your funds. Never share them with support.
@@ -55,7 +59,7 @@ See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
 
 Development and releases use a single branch, `main`. Immutable annotated release tags add a
-`v` prefix to the semantic version, such as `v2.1.0`. The [release checklist](TODO.md)
+`v` prefix to the semantic version, such as `v2.2.0`. The [release checklist](TODO.md)
 tracks the required device and CI evidence. The workflow stages a private
 draft. An operator with explicit advance authorization can publish that
 same draft through GitHub CLI after the [release checks](docs/build-and-release.md)

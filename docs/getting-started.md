@@ -3,8 +3,9 @@
 ## Choose the right download
 
 Use **ANON** if this device needs to sign transactions. Use **NERO** for
-view-only access. NERO cannot spend funds or broadcast a signed transaction
-file. View-only access still exposes sensitive payment information.
+view-only access. NERO cannot spend funds, and neither build can relay a signed
+transaction file returned by the offline signer; export it for external broadcast.
+View-only access still exposes sensitive payment information.
 
 On the [release page](https://github.com/daviduhden/ANONERO/releases), choose
 one APK for your app. Use `arm64-v8a` for 64-bit ARM, `armeabi-v7a` for

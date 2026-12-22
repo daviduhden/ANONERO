@@ -1,5 +1,177 @@
 # Changes
 
+## Unreleased
+- Improve source and repository comprehension: document wallet/session ownership,
+  locking, native resource lifetimes, fail-closed transport, profile isolation and
+  anonymity limits; remove obsolete TODO comments; align validation and release-status
+  documentation with the `v2.2.0` baseline and subsequent changes without claiming
+  unverified runtime or publication guarantees.
+- Expand synthetic regression coverage across Kotlin, JNI and persistence boundaries:
+  add an in-memory preferences fixture and tests for corrupt/legacy LWS and transport
+  records, PIN throttling/reboot/oversize legacy PINs, profile key isolation, locale,
+  stealth and theme rollback, node/transaction compatibility, sync state, log
+  serialization, backup envelope validation, JNI invalid-handle and closed-handle
+  behavior, disposable wallet close/reopen and duplicate-open rejection; check
+  `java2cpp_string_array` element types before `jstring` casts and add native
+  diagnostics checker mutation tests.
+- Align the Kotlin/JNI namespace and source tree with the `dev.uhden` application ID
+  root: move `io/anonero` packages to `dev/uhden`, update package declarations,
+  JNI exports, class descriptors, ProGuard keep rules, static checkers and active
+  documentation, while retaining historical `io.anonero.*` legacy-package notes.
+- Harden manual GitHub Actions presentation and gates: share wrapper, SDK, disk,
+  APK and lint helpers under `.github/scripts/`, enforce `verify-signature: true`
+  for Java setup, keep lint caches read-only, name mixed-flavor artifacts with
+  `anon-nero` and run/attempt suffixes, add bounded step summaries, restrict
+  verified debug APK uploads to successful runs, scope the publish token to its
+  `gh` step, and tighten workflow synchronization checks (owner `if`, pre-suite
+  jobs, secret scoping, commented tag gates and exact release asset names).
+- Complete and homogenize localization: fix Spanish register/grammar and
+  `wallet_target_not_empty` agreement, normalize Russian and Chinese Monero/security
+  terminology, clean up English source copy and Russian/Chinese punctuation, replace
+  raw XML newlines with escaped line breaks, localize default subaddress/account
+  labels and transaction/backup timestamps, format file sizes with the user locale,
+  compose multi-fragment messages from single templates, map QR/UR failures through
+  typed resource IDs instead of exception text, and add generic QR/scanner/PIN-dot
+  accessibility descriptions. Expand the i18n checker to enforce Spanish `many`
+  plurals and locale-only plural quantities, per-locale untranslated allowlists,
+  placeholder counts and printf-format syntax, duplicates across catalogs, raw/edge
+  whitespace, unresolved `R.string`/`@string` references, unsupported locale
+  directories, and hardcoded multiline/interpolated Compose, notification and XML UI
+  text across main and flavor resources.
+- Improve the Compose visual system and UX: complete neutral light/dark Material
+  tokens (`surfaceContainer*`, outline, on-surface-variant and error containers),
+  use theme-aware dialog/error/status colors, add IME padding and bounded scrolling
+  to centered dialogs, show localized bottom-navigation labels, apply shared scaffold
+  padding on Transactions, and enforce explicit `SecureOn` properties on sensitive
+  bottom sheets. Add loading, empty, failure and retry states for Receive,
+  Transactions, TransactionDetail and subaddress details; guard the Send amount with
+  inline validation and an explicit sweep chip; keep onboarding forms scrollable and
+  labeled; add PIN error live regions, length hints and a real backspace description;
+  restore the wipe prompt after lock with a failure exit; make LWS disabled fields
+  and save feedback truthful; show Decoy creation progress with single-submit guards;
+  add camera failure recovery, theme-aware log/Tor log views with 24-hour timestamps,
+  accessible daemon status and selectable option rows; navigate onboarding directly
+  to `HomeScreenRoute`, stop error-dialog back-stack pops, preserve route payloads
+  until explicit exit and clear onboarding secrets on back. Normalize Spanish,
+  Russian and Chinese terminology, replace concatenated wallet failure titles and
+  hardcoded/interpolated UI copy, and localize default subaddress labels.
+- Reduce runtime resource use on constrained devices: avoid per-recomposition
+  LiveData collectors in hot screens, deduplicate foreground notifications and extend
+  the unchanged-state fallback interval, throttle high-frequency sync progress
+  publications, serialize/coalesce manual refresh and blockchain rescan requests,
+  reuse a single daemon-status flow collector, avoid main-thread PackageManager and
+  startup filesystem work, and validate backup export source before truncation.
+- Stabilize lifecycle, sync and crash recovery: fail closed and serialize lock/refresh
+  transitions with snapshot state, keep pending transaction ownership through export
+  failure, reset PayToMany busy state on cancellation, preserve Home route drafts across
+  composition disposal, keep clipboard ownership markers on ambiguous access, block
+  restore Back/double-submit while busy, scope node menus to lock state, remove Activity
+  retention from wipe, reset wiped sessions, avoid main-thread startup filesystem and
+  PackageManager calls, and move unlock transitions out of composition scope.
+- Modernize the C++ JNI adapter and native bindings: catch native exceptions at
+  every export, cache listener method IDs with checked initialization, release
+  listener globals under the mutex, invalidate borrowed/disposed handles after
+  successful native close, use RAII byte-array/list conversions and checked
+  numeric narrowing, reject invalid hash variants and empty message verification
+  inputs, restore exact wallet restore-height handling, fail closed on unavailable
+  network/secret/restore metadata, align R8 keep rules, add C++17/16 KiB build
+  flags, and fix patch-series UB/locking/ownership/secret-wiping regressions.
+- Modernize Android/Kotlin state and lifecycle handling: serialize WalletState account,
+  subaddress, label, note and freeze mutations under the wallet network lock with
+  rollback of failed native writes, validate/trim subaddress labels through one shared
+  codec, keep Compose cleanup and lock-screen state on the main dispatcher, launch lock
+  transitions from the process scope, serialize onboarding node saves off Main with
+  preference-before-catalog rollout, react to theme/system-night changes for edge-to-edge
+  system bars, and mask account/coin balances in offline mode. Fix LWS light-wallet
+  unlock gating, publish light-wallet sync progress, bind consent to the approved
+  transport snapshot, and surface failed LWS startup status.
+- Harden ANON/NERO interoperability: accept standard `tx_payment_id` long payment IDs,
+  bind payment IDs to pending review and display imported ones, validate versioned
+  view-only key payloads, bound UR imports/exports with a 2 MiB QR limit, preflight
+  animated QR fragmentation and reject non-regular scratch files, show file-only fallback
+  and disable the QR CTA when encoding fails, reject UR imports from per-recipient scans,
+  serialize QR/native transaction and review operations with wallet lifecycle locks,
+  preserve reviewed drafts on failed imports, refresh imported outputs offline, retry
+  reviewed NERO unsigned exports, and remove QR scratch files on cancellation. Restore
+  previews hide seeds and node credentials, restore forms clear inputs on dispose, backups
+  use the account-0 primary address, and signed-file relay is consistently
+  disabled/labeled in both builds. Add synthetic UR codec, payment-ID URI,
+  imported-review, unsigned-policy, key-payload, symlink/limit and cache cleanup tests.
+- Harden LWS configuration and consent around strict IPv6 host normalization,
+  typed baseline/approved consent, transport-invalid rejection, preservation of the
+  saved endpoint on disable, remote custom SOCKS5 TLS enforcement, and UI pending
+  enable/disable/restart status. Fail closed on cancellation/route cleanup, partial
+  embedded Tor start, Tor event-log retention, diagnostic clear/export cancellation,
+  headless foreground-service starts, unchecked daemon-trust cleanup, offline-signer
+  proxy clearing, and JNI height-read exception containment. Fix node JSON password
+  round-trip compatibility and case-insensitive native HTTPS enforcement.
+- Harden node selection and setup: require the wallet network when validating nodes,
+  reject trailing-dot and numeric-lookalike hosts, preserve TLS/scheme and localized
+  errors in onboarding node setup, keep onboarding preferences profile-scoped, delay
+  restore service startup until a missing node is configured, serialize catalog add and
+  connect, dedupe/remove exact node records, observe preference changes for active-node
+  status, roll back failed active-node commits, surface connection errors outside the
+  node form, and prevalidate LWS/node compatibility before persisting a transport.
+- Build and export unsigned pay-to-many transactions in NERO through the same
+  airgapped key-image flow as single Send. Use `hasUnknownKeyImages()` for the
+  preflight, refresh wallet snapshots after imports, and keep signed-file broadcast
+  disabled.
+- Bind single-recipient construction and unsigned export to the displayed wallet,
+  profile and account, clear coin selections across account changes, dispose failed
+  native pending wrappers, and use the active account's view-only balance.
+- Serialize embedded Tor actions, reject stale listener callbacks with run tokens,
+  and reapply a replaced SOCKS endpoint only for the captured wallet session and
+  configuration. Never start Tor before wallet authentication.
+- Require TLS for clearnet full-node RPC except direct loopback in system-VPN mode,
+  default node input to HTTPS, disable automatic node selection and trusted preference
+  defaults, and treat newly added nodes as untrusted. Deny Android framework cleartext
+  traffic and drop the wake-lock and battery-optimization permissions while keeping the
+  advisory battery-optimization settings shortcut.
+- Scope transport settings and active RPC endpoint keys to each profile: DECOY starts
+  with embedded Tor/LWS disabled and never inherits MAIN's proxy or node selection.
+  Wiping one profile removes only its keys; shared node catalog clears only when no
+  profile remains. Node host parsing is locale-independent and normalizes loopback
+  aliases; backup restore validates and untrusts nodes and refuses incompatible or
+  cleartext legacy active endpoints.
+- Harden embedded Tor lifecycle: publish only loopback listeners with valid ports,
+  confirm runtime daemon-off before stop succeeds or wipe deletes Tor state, fail
+  closed on start/timeout with provider release and daemon stop, and avoid invoking the
+  runtime for never-started external modes. Retry VPN callback registration only on a
+  later authorization and recheck I2P Java package presence on reconnect.
+- Serialize wallet open, wipe, transport changes and reconnects; compare route identity
+  so preference-only changes no longer break reconnects; roll back both manager and
+  wallet proxies or stay offline; clear native/UI trust and transient sync state on
+  route failure; force native offline before entering background sync without a route.
+  External-provider editors keep per-mode endpoint drafts, explain loopback SOCKS5
+  ports, map provider/Tor errors, prevalidate nodes and share compatible-node filtering.
+- Harden remaining native transport/refresh JNI exports with null checks and fixed
+  exception containment, and extend native diagnostic static checks accordingly.
+- Serialize wallet listener reconnects through the network lock with bounded
+  exponential backoff and reset after healthy refreshes. Re-probe external SOCKS
+  providers before route reuse and fail closed when authorization or the probe fails.
+- Minimize notifications: secret silent badge-free channels, no exact sync height,
+  block count or embedded Tor port, and cancel stale activity notifications on service
+  teardown. Limit FileProvider to diagnostic logs, enforce masked onboarding secrets,
+  and remove public JNI controls that could re-enable native logging.
+- Distinguish unauthenticated legacy v1 CBC backups from authenticated ANONBAK2
+  v2/v3/v4, reject version 0, and remove legacy wallet-key material during profile
+  deletion.
+- Treat wrong-typed preferences as fail-closed inputs: keep stealth redaction,
+  auto-lock and PIN throttling enabled, disable corrupt LWS records, reject malformed
+  numeric hosts, and avoid crashes during startup, onboarding and network screens.
+- Parse node addresses with strict explicit ports, mask node passwords, and require
+  durable commits before continuing setup. Serialize transport/LWS writes and wipe
+  the active profile's transport keys, live route state and stale notifications.
+- Block Back, pointer and accessibility traversal of the lock overlay, close dialogs and
+  clear drafts on lock, and move remaining wallet2 refresh/resync work off the main
+  thread. Prevent duplicate restore submissions and outside dismissal, and block seed
+  confirmation when loading fails.
+- Keep log sharing usable during onboarding while bound to the current session, clear
+  stale QR exports on lock/session changes, fix onboarding back-stack/restore mode and
+  clear onboarding secrets on completion.
+- Harden the anonymity, native-diagnostic and release-sync checks; consume only
+  approved shared test jobs and release gates; fix shell/ktlint gate failures.
+
 ## 2.2.0
 
 - Sign messages with the displayed ANON account and check the returned signature
@@ -40,6 +212,11 @@
   during partial reruns. Keep release publication manual and owner-gated.
 - Recheck native inputs after download, stagger the single Maven Central
   throttle retry and stage a verified release draft from main.
+- Extend the bounded Maven Central throttle retry to pre-task compile/lint
+  classpath resolution, route connected instrumentation through the same
+  wrapper, reject v1/v4 signing schemes and duplicate ZIP entries in signed
+  APK verification, remove current native patch warnings, and add static
+  workflow, SDK-cleanup and signer-format regression guards.
 - Require annotated version tags such as `v2.0.0` and check ARM ELF
   architecture and target SDK before and after signing.
 - Address ARM32 shift warnings in bc-ur and the null default argument

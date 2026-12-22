@@ -25,17 +25,17 @@ deniability. Network anonymity belongs to `tor-networking` and `monero-lws`.
 
 - `AGENTS.md`
 - `app/AGENTS.md`
-- `app/src/main/java/io/anonero/util/PrivacySettings.kt`
-- `app/src/main/java/io/anonero/util/WalletProfiles.kt`
-- `app/src/main/java/io/anonero/util/PinHash.kt`
-- `app/src/main/java/io/anonero/util/PinThrottle.kt`
-- `app/src/main/java/io/anonero/ui/home/LockScreen.kt`
-- `app/src/main/java/io/anonero/ui/home/settings/DecoySettings.kt`
-- `app/src/main/java/io/anonero/ui/home/settings/SecureWipe.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
-- `app/src/main/java/io/anonero/services/AnonNeroService.kt`
-- `app/src/main/java/io/anonero/ui/MainActivity.kt`
-- `app/src/main/java/io/anonero/ui/viewmodels/AppViewModel.kt`
+- `app/src/main/java/dev/uhden/util/PrivacySettings.kt`
+- `app/src/main/java/dev/uhden/util/WalletProfiles.kt`
+- `app/src/main/java/dev/uhden/util/PinHash.kt`
+- `app/src/main/java/dev/uhden/util/PinThrottle.kt`
+- `app/src/main/java/dev/uhden/ui/home/LockScreen.kt`
+- `app/src/main/java/dev/uhden/ui/home/settings/DecoySettings.kt`
+- `app/src/main/java/dev/uhden/ui/home/settings/SecureWipe.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/services/AnonNeroService.kt`
+- `app/src/main/java/dev/uhden/ui/MainActivity.kt`
+- `app/src/main/java/dev/uhden/ui/viewmodels/AppViewModel.kt`
 
 ## Anonymity contribution
 
@@ -100,7 +100,9 @@ State these limits explicitly in reviews and user-facing text.
 - The decoy cannot be exported through the encrypted backup path; its seed is the
   recovery path.
 - Wiping from the decoy removes only the decoy profile’s files, Keystore secret,
-  hashes, and restore height. It must not delete or lock the main wallet.
+  hashes, restore height, LWS/transport preferences and active RPC endpoint keys. It
+  must not delete or lock the main wallet. A shared node catalog is cleared only when no
+  profile remains; logs/cache/Tor directories are shared device scope.
 - `removeProfile` is the only sanctioned removal path; do not ad-hoc delete wallet
   files or preference keys.
 - On a profile switch, close the previous wallet and reset `WalletSession`; if close
@@ -113,8 +115,10 @@ State these limits explicitly in reviews and user-facing text.
 
 - Require the seed passphrase, not just a tap.
 - Stop the foreground service, pause/stop wallet sync, close the wallet, remove the
-  active profile, then clear only shared non-credential state (nodes, logs, cache,
-  PIN throttle).
+  active profile (including its LWS/transport/active-node keys), reset live transport
+  state, wait for embedded Tor stop confirmation and delete both Tor directories, then
+  clear only shared non-credential state (logs, cache, PIN throttle; shared node catalog
+  only when no profile remains).
 - Do not clear the entire preference file; that would strand the other profile.
 - Delete cache backups, extracted restores, and airgapped export files.
 - A failed wallet close must fail the wipe, not report success.
@@ -141,12 +145,12 @@ State these limits explicitly in reviews and user-facing text.
 ## Static checks
 
 ```sh
-grep -rn "WalletSession\|WalletProfile\|PREFS_DURESS\|PREFS_DECOY" app/src/main/java/io/anonero
-grep -rn "isDecoy\|DECOY\|duress" app/src/main/java/io/anonero
-grep -rn "notificationTitle\|notificationBody\|incomingBody" app/src/main/java/io/anonero
+grep -rn "WalletSession\|WalletProfile\|PREFS_DURESS\|PREFS_DECOY" app/src/main/java/dev/uhden
+grep -rn "isDecoy\|DECOY\|duress" app/src/main/java/dev/uhden
+grep -rn "notificationTitle\|notificationBody\|incomingBody" app/src/main/java/dev/uhden
 grep -rn "FLAG_SECURE\|allowBackup" app/src/main/java app/src/main/AndroidManifest.xml
-grep -rn "deleteRecursively\|removeProfile\|wipe(" app/src/main/java/io/anonero
-grep -rn "Timber" app/src/main/java/io/anonero/ui/home/settings/DecoySettings.kt
+grep -rn "deleteRecursively\|removeProfile\|wipe(" app/src/main/java/dev/uhden
+grep -rn "Timber" app/src/main/java/dev/uhden/ui/home/settings/DecoySettings.kt
 ```
 
 Look specifically for a main-profile key read while `WalletSession.isDecoy` is true, or
@@ -173,8 +177,10 @@ an independent DebugTree, raw throwable forwarding to Android crash logging, har
 fingerprints in exports or routine lifecycle logs. Startup removes old diagnostic store/
 exports before consumers; clear invalidates queued writes and mutation rechecks stealth.
 Fixed native errors remain outside Kotlin stealth suppression. Notification visibility is
-SECRET in both builders. MAIN/DECOY have independent LWS settings/consent; profile removal
-must clear only that profile's LWS keys. Shared RPC/transport can still correlate profiles.
+SECRET in both builders. MAIN/DECOY have independent LWS settings/consent, transport
+settings and active RPC endpoint keys; profile removal must clear only that profile's
+keys. Shared node catalog, cache, logs, Tor directories and external providers can still
+correlate profiles.
 
 
 Auxiliary close failures retain ownership and recovery files; retry closure before deleting
@@ -183,6 +189,13 @@ registry's closed-path guard. This does not serialize the earlier Keystore provi
 phase globally or establish forensic/coercion resistance. Restore cleanup preserves the
 transport cache; explicit wipe retains full cache cleanup. Hidden amounts also covers the
 Pay to Many total. Java/native strings are not erased by hiding fields or redacting logs.
+
+A clipboard clear or expiry attempt that cannot read the primary clip description or
+`hasPrimaryClip()` must retain the persisted ownership marker and retry when foregrounded;
+access denial is not evidence that the clipboard is empty. Wipe must not keep a
+`MainActivity` reference, must reject concurrent invocations across rotation, and must
+reset session/profile state after confirmed profile removal. Do not return success when
+residual wipe cleanup fails; surface the failure while keeping the session fail-closed.
 
 ## Maintenance & Continuous Learning
 
@@ -203,6 +216,15 @@ under the slot monitor and the auxiliary path guard. Resolve the manager before
 entering the monitor. An idle check after close permits a second session to open
 and close before the old request deletes its replacement. Keep suspending
 shared-store cleanup and wallet2 shutdown outside the slot monitor.
+
+The full-screen background-sync lock must consume system Back and pointer input
+and remove the underlying navigation subtree from accessibility semantics. Dialog
+windows can sit above the activity overlay: close and clear every dialog/sheet and
+draft when locked in wallet, address, settings, transaction and onboarding screens.
+Do not render hidden lock shortcuts into semantics. Wipe relies on profile removal to clear that profile's LWS, transport and active-node
+keys, resets the live transport controller, confirms embedded Tor stopped before removing
+its directories, and cancels foreground and activity notification IDs. Corrupt stealth and throttle preference types keep
+redaction and throttling enabled rather than falling back to zero attempts.
 
 Decoy provisioning, explicit recovery removal and duress credential changes share
 one process-wide provisioning mutex with MAIN setup and authenticated wipe. A recovery close must never

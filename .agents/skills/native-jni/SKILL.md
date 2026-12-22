@@ -25,18 +25,18 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
 - `app/src/main/cpp/anonero.cpp`
 - `app/src/main/cpp/anonero.h`
 - `app/CMakeLists.txt`
-- `app/src/main/java/io/anonero/model/Wallet.kt`
-- `app/src/main/java/io/anonero/model/WalletManager.kt`
-- `app/src/main/java/io/anonero/model/Coins.kt`
-- `app/src/main/java/io/anonero/model/PendingTransaction.kt`
-- `app/src/main/java/io/anonero/model/UnsignedTransaction.kt`
+- `app/src/main/java/dev/uhden/model/Wallet.kt`
+- `app/src/main/java/dev/uhden/model/WalletManager.kt`
+- `app/src/main/java/dev/uhden/model/Coins.kt`
+- `app/src/main/java/dev/uhden/model/PendingTransaction.kt`
+- `app/src/main/java/dev/uhden/model/UnsignedTransaction.kt`
 - `scripts/check-jni-contract.py`
 
 ## Invariants
 
 - No alternate native runtime or FFI layer. No new C++ file unless the JNI boundary
   truly requires it.
-- Kotlin `external` name and `Java_io_anonero_<package>_<Class>_<method>` export must
+- Kotlin `external` name and `Java_dev_uhden_<package>_<Class>_<method>` export must
   match exactly. The static script checks external symbols, source-level JNI
   types, four model constructor contracts and four listener callbacks. Review
   the receiver, return type and each parameter. Use `jobject` for instance
@@ -44,11 +44,11 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
   Generated signatures, bytecode and linkage require CI.
 - JNI class names and constructor signatures are binary contracts. Update Kotlin and
   C++ together:
-  - `io/anonero/model/TransactionInfo`
-  - `io/anonero/model/Transfer`
-  - `io/anonero/model/WalletListener`
-  - `io/anonero/model/Wallet$Status`
-  - `io/anonero/model/CoinsInfo`
+  - `dev/uhden/model/TransactionInfo`
+  - `dev/uhden/model/Transfer`
+  - `dev/uhden/model/WalletListener`
+  - `dev/uhden/model/Wallet$Status`
+  - `dev/uhden/model/CoinsInfo`
 - Handles are opaque `jlong` pointers. Never expose them to UI code or dereference an
   unchecked value.
 - Keep one native listener adapter installed from startup through successful wallet2 close.
@@ -59,6 +59,9 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
 - Never let a C++ exception cross into Kotlin. Catch at the boundary and return a
   fail-closed result.
 - Check and release every JNI string/array/local reference; check `ExceptionCheck()`.
+- Validate every erased Java object-array element with `IsInstanceOf` before casting to
+  `jstring`; `java2cpp_string_array` and `java2cpp_set` both preserve this fail-closed
+  boundary and have static mutation coverage.
 - No secrets or credentials in `LOGD`/`LOGE`.
 - Validate array lengths and integer ranges before casting.
 
@@ -196,6 +199,42 @@ for actual selected inputs. Matching list sizes cannot detect replacement
 of an element while reading.
 
 For message signing, keep both standard UTF-8 byte arrays in the private
-`signMessageJ` contract. An empty address selects wallet2's default account.
-Require the reviewed address and reject watch-only signing. Serialize access
-with native close and test a nonzero account against a different address.
+`signMessageJ` contract. wallet2 would treat an empty address as account zero,
+so JNI and Kotlin both reject empty/blank input and require the exact reviewed
+address; reject watch-only signing. Serialize access with native close and test
+a nonzero account against a different address.
+
+Cache the four listener method IDs in `JNI_OnLoad` and check each lookup for a
+null result or pending exception before the next JNI call; release all cached
+classes and fail initialization on any missing contract. Preserve the matching
+R8 keep rules for JNI model classes, constructors, listener methods, native
+method names and `handle`/`listenerHandle` fields in `app/proguard-rules.pro`;
+a commented or removed rule must fail `scripts/check-jni-contract.py`.
+`releaseJavaListener` runs under the listener mutex and clears the global target.
+Every `Java_dev_uhden_*` export has a `catch (...)` boundary, including simple
+readers and `moneroVersion`; check them with comment stripping and brace matching.
+
+Use `ScopedLocalRef::release()` when returning a newly built list, and
+`ScopedByteArrayElements` for borrowed byte arrays. Use checked helpers for
+uint64/uint32/size_t narrowing into Kotlin values and clamp the native maximum
+amount to `Long.MAX_VALUE` rather than throwing on every call. Reject invalid
+`slowHash` variants outside `0..2` and wipe stack secrets after use.
+`Wallet.nettype` returns `-1` on failure so Kotlin sees no network; secret key
+exports raise the fixed seed failure instead of returning null; `verifySignedMessage`
+rejects empty message/address/signature bytes in Kotlin and JNI; `setRestoreHeight`
+and `addSubaddress` verify native status/readback and throw fixed errors.
+`Wallet.signAndExportJ` remains private and unreferenced outside the wallet model.
+After a confirmed native close, borrowed history/coins handles and native
+dispose handles are invalidated; keep Kotlin wrappers from using them after close.
+Keep module and submodule behavior compatible; never alter wallet file formats.
+
+Patch-series safety edits must keep `external-libs/patches/*.patch` applicable:
+keep the upstream `boost::lock` in `AUTO_LOCK_CMD` and its clarifying comment, use
+fixed UR errors/statuses and `unique_ptr` ownership, copy unaligned key-image records with `std::memcpy`, wipe
+Polyseed normalization/PBKDF2 buffers, pass `restoreHeight` to Polyseed generate and
+return null on failed creation, initialize query device types, and avoid raw row
+allocation/leaks in coin control. Do not leave dead accumulators beside
+commented-out guards or compare an enum with an out-of-range constant in added
+code; fix the code instead of suppressing Clang diagnostics. Do not remove the
+LGPL/Apache attributions. Validate every hunk with `git apply --numstat` and the
+static hunk-count check; apply the series only in the pinned native container job.

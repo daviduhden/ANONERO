@@ -25,13 +25,13 @@ exposed credential with its issuer before discussing the affected location.
 
 Do not commit keystores, signing properties, `.env` files, private keys, tokens, or
 credentials. Use GitHub Actions secrets and variables only in the matching protected
-environment, keep `.gitignore` and `.dockerignore` exclusions intact, and redact node or
-proxy credentials from logs and reports.
+environment, keep `.gitignore` and `external-libs/.dockerignore` exclusions intact, and
+redact node or proxy credentials from logs and reports.
 
 ## Design expectations
 
-ANONERO is an anonymity-focused Monero wallet. Privacy and security are required pillars.
-When proposing a change:
+ANONERO is an anonymity-focused Monero wallet. **Anonymity is the primary product goal**;
+privacy and security are required supporting pillars. When proposing a change:
 
 - explain how it affects linkability, metadata exposure, and trust in remote services;
 - do not add tracking, persistent identifiers, analytics, or network paths outside the

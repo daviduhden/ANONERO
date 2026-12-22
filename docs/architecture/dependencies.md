@@ -107,9 +107,12 @@ and its build wiring together, and rebuild from the original pins.
    change. Check the upstream release notes and any applicable advisory
    against the actual artifact and code path.
 2. Verify archive checksums against trusted publisher metadata. The native
-   script uses SHA-256 for source downloads and a separate SHA-1 check for
-   the NDK archive. Review the base image digest and package snapshot
-   together. Pin workflow actions to reviewed commit IDs.
+   script uses SHA-256 for source downloads and a separate legacy SHA-1 check
+   for the NDK archive; replacing that pin requires the published
+   SHA-256 digest before a native rebuild. Review the base image digest and
+   package snapshot together; the Makefile's base, snapshot and epoch pins are
+   non-overridable for production targets. Pin workflow actions to reviewed
+   commit IDs.
 3. Check what the build resolves, including plugins, transitive artifacts
    and both app flavors. The wrapper checksum covers the Gradle distribution
    alone. The project has no checked-in Gradle dependency lockfile or
@@ -130,8 +133,11 @@ the two builds, see [JNI contracts](jni-boundary.md).
 The requested Core KTX and Activity Compose revisions retain a minimum
 Android API below 29. Sonner requires compile SDK 37.1 and requests Compose
 UI 1.13.0. The catalog BOM supplies 1.13.1. Review the resolved graph and
-merged permissions in CI. The Android artifacts and ZXing parent retain
-Apache 2.0 licensing. Compare the [Core](https://developer.android.com/jetpack/androidx/releases/core)
+merged permissions in CI. No complete third-party license/notice inventory is
+checked in yet: verify resolved Android artifacts (including Bouncy Castle, BoofCV,
+Hummingbird, Sonner, Haze, ZXing, and kmp-tor/Tor) and native dependencies before
+distribution. The project license is Apache-2.0, but bundled components retain
+their own licenses. Compare the [Core](https://developer.android.com/jetpack/androidx/releases/core)
 and [Activity](https://developer.android.com/jetpack/androidx/releases/activity)
 changes with the [Sonner cancellation fixes](https://github.com/dokar3/compose-sonner/releases/tag/v0.6.0)
 and [ZXing changes](https://github.com/zxing/zxing/releases/tag/zxing-3.6.0).
@@ -159,8 +165,10 @@ adjustment on regression and retire it when updating to a fixed release.
 
 ## Evaluating C++20 and C++23
 
-The JNI target currently inherits the toolchain language mode. Inspect the
-actual compile commands for both ABIs before raising it. The [NDK C++ guide](https://developer.android.com/ndk/guides/cpp-support)
+The project-owned JNI target pins C++17 (`CMAKE_CXX_STANDARD 17`,
+`CMAKE_CXX_STANDARD_REQUIRED ON`, no GNU extensions). Monero's prebuilt archives
+keep their own build settings. Inspect the actual compile commands and
+prebuilt flags for both ABIs before raising the adapter standard. The [NDK C++ guide](https://developer.android.com/ndk/guides/cpp-support)
 distinguishes compiler defaults from runtime support. Compare the selected
 headers with the libc++ [C++20](https://libcxx.llvm.org/Status/Cxx20.html)
 and [C++23](https://libcxx.llvm.org/Status/Cxx23.html) feature lists.

@@ -59,7 +59,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - Dependency Review is manual-only: owner-supplied `base`/`head`, vulnerability check on,
   license check off (no project license policy), no `pull-requests: write`, no cache.
 - Secret scanning and push protection are remote settings; keep credential paths in
-  `.gitignore`/`.dockerignore` and never add scanning exclusions that hide files. Do not
+  `.gitignore`/`external-libs/.dockerignore` and never add scanning exclusions that hide files. Do not
   add fake secret examples or commit real credentials.
 - Remote repository settings (PVR, Dependabot, CodeQL languages, secret-scanning options,
   Actions permissions, rulesets, branch protection) are changed only with explicit owner
@@ -75,8 +75,9 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   the gate before transferring, because it fails closed.
 - Default `permissions: contents: read`. Only `publish` gets `contents: write`.
 - Accept the `V3.0 Signer:` and `Signer #1` labels in apksigner output.
-  Require one signer, both v2 and v3, one pinned certificate digest, and one
-  consistent public key digest per APK. Reject missing or duplicate values.
+  Require one signer, v2 and v3 enabled, v1 and v4 disabled, one pinned
+  certificate digest, and one consistent public key digest per APK. Reject
+  missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
 - The owner dispatches from `main` for 2.2.0. The tag must resolve to the dispatched SHA.
@@ -203,8 +204,9 @@ put loops or backslash continuations there. Keep the logic in
 `.github/scripts/run-instrumented.sh` and call it with `bash` on one line. The script must:
 
 - wait for `sys.boot_completed` and for the `package` and `activity` services;
-- build the app and AndroidTest APKs before the emulator starts, and keep the connected
-  Gradle invocation at `--max-workers=2` so host-side dexing cannot starve the guest;
+- rely on the workflow steps that build the app and AndroidTest APKs before the
+  emulator starts, and keep the connected Gradle invocation at `--max-workers=2`
+  so host-side dexing cannot starve the guest;
 - capture crash/system/main/events logcat, guest memory, and disk on failure;
 - retry only an explicitly reported attachment failure while the guest is healthy,
   preserving each flavor's Gradle exit status;
@@ -273,19 +275,34 @@ its success, in addition to the owner and build jobs. The release suite source
 validator checks those dependencies, the condition and the distinct environments.
 Keep the corresponding regression cases in the manual workflow's Python suite.
 
+Keep reusable shell logic in `.github/scripts/` rather than duplicating inline
+workflow blocks: wrapper validation (`check-gradle-wrapper.sh`), pinned SDK
+installation (`install-android-sdk.sh`), disk cleanup
+(`free-runner-disk.sh --keep-android` for Android jobs), debug APK verification
+(`verify-debug-apks.sh`), lint XML verification/summary (`lint-summary.py`),
+Kotlin/C++ policy (`check-kotlin-cpp-policy.sh`), native archive verification
+(`install-native-archives.sh`), bounded Gradle 429 retry (`run-gradle-ci.sh`),
+and emulator orchestration (`run-instrumented.sh`). Every `actions/setup-java` step
+must set `verify-signature: true`. Mixed-flavor artifacts include `anon-nero`
+in their name; debug APK uploads require successful verification.
+Lint may run after a failed JVM job, so keep its setup-java cache read-only.
+
 CI Gradle steps before emulator startup may use `.github/scripts/run-gradle-ci.sh`
-to retry once after Maven Central returns HTTP 429 during root classpath resolution.
-Keep the original output and return the final invocation's failure status. Never
-retry through this wrapper once Gradle has started tasks. Connected instrumentation
-has its own device-health and attach retry rules. The wrapper regression uses a stub
-and runs in the shared CI Python suite.
+to retry once after Maven Central returns HTTP 429 during pre-task configuration
+resolution (the root classpath or a project compile/lint classpath). Reject
+compilation, script, task, multiple-failure, and mixed-error logs. Keep the
+original output and return the final invocation's failure status. Never retry
+through this wrapper once Gradle has started tasks. Connected instrumentation uses
+the same bounded wrapper plus its own device-health and attach retry rules. The
+wrapper regression uses a stub and runs in the shared CI Python suite.
 
 Compare the cache key restored by each affected job with the job that first
 saved it. An exact hit on an immutable cache created after a failed dependency
 resolution can keep every later job dependent on the same remote download.
-Tests uses the pinned setup-java success-only save for Gradle modules and its
-separate wrapper cache. Only the default branch testing its dispatched commit
-may write. Release keeps both setup actions free of Gradle dependency caches.
+Tests uses the pinned setup-java success-only save for Gradle modules with
+`cache-path: ~/.gradle/caches/modules-2` and disables the setup-gradle cache.
+Only the default branch testing its dispatched commit may write. Release keeps
+both setup actions free of Gradle dependency caches.
 
 Use the same result checker inside and after the emulator. Inspect per-case logcat and suite output for sanitizer findings even on a zero exit. Preserve the first attempt before retry overwrites the report tree.
 
@@ -333,7 +350,7 @@ Verify the downloaded native inventory in every consumer before installation.
 Compare the dispatched commit and gitlink, recompute the full file list and
 patch hashes from disk, and reject extra or missing entries. For Gradle HTTP
 429 failures preserve the first failure and allow only the bounded initial
-classpath retry documented in the CI guide.
+configuration-resolution retry documented in the CI guide.
 
 Review check-run annotations even when every job passes. Capture workflow
 commands emitted by negative test fixtures and assert their exact cause.
@@ -346,9 +363,10 @@ against the catalog and BOM before proposing pin updates.
 ## Version selection
 
 Develop and release exclusively from `main`. Use protected annotated
-`v<SemVer>` tags for stable and prerelease commits. Never create a version
-branch. Fail the owner job for an incorrect ref or tag instead of silently
-skipping every job. Verify the tag object type and dereferenced commit
+`v<SemVer>` tags. The current release workflow is intentionally pinned to
+`v2.2.0` and version code 10 and rejects prerelease publication until the
+version gate is updated. Never create a version branch. Fail the owner job for
+an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,
 machine and JNI library set before and after signing. The workflow stops
 at a verified draft. Publication via gh requires explicit authorization

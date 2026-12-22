@@ -57,6 +57,10 @@ input without checking out or running project code. This still requires trust
 in the owner account, runner, SDK, and reviewed binaries. Public fingerprints
 link releases to their publisher without identifying wallets or users.
 
+The release workflow checks that the tag is annotated and points at the dispatched
+`main` commit; it does not verify a cryptographic tag signature. If a signed tag is
+required, verify its signature independently before authorizing distribution.
+
 Require instrumentation, package and certificate checks, and verification of
 all six APKs and both universal aliases against the draft assets. Test installation
 and upgrades for both packages. ZIP alignment alone cannot establish behavior
@@ -70,7 +74,15 @@ before making the signed assets public.
 Only the owner may authorize provisioning. On Linux,
 `bash scripts/provision-android-signing.sh` can create keystores and register
 credentials. It prompts without echo, reuses existing stores, checks certificates
-and backups, and stops if existing environment secrets lack a matching identity.
+and backups, validates all three protected environments, removes stale local
+scratch directories left by an interrupted run, and stops if existing environment
+secrets lack a matching identity. The signing jobs accept optional
+`ANON_KEY_PASSWORD`/`NERO_KEY_PASSWORD` secrets and `ANON_KEY_ALIAS`/`NERO_KEY_ALIAS`
+variables; provisioning does not create them and creates only `anon`/`nero` aliases.
+If you configure a custom alias variable, use that alias in the recovery and
+registration commands below. Its absence falls back to the keystore password and
+the flavor name. Provisioned PKCS#12 stores use the store password as the key
+password; set a separate `*_KEY_PASSWORD` only for an externally created keystore.
 Inspect secret names only. Never run provisioning as a substitute for recovery.
 
 Under `~/.local/share/android-signing/anonero/`, each flavor has a PKCS#12

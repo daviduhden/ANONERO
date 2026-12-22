@@ -1,16 +1,20 @@
 # Anonymity, privacy, and security model
 
-ANONERO aims to limit who can connect your identity to your wallet activity.
-The app defaults to embedded Tor, keeps wallet secrets on the device, and
-requires consent before sharing a private view key with a light wallet server.
-Each protection has a specific scope. For example, Tor can hide your IP address
-from a server that still learns when you synchronize.
+Anonymity is ANONERO's primary product goal. Privacy and security are required
+supporting pillars: privacy limits the metadata collected, retained, or
+disclosed; security protects funds, keys, backups, integrity, and
+communications.
 
-The design prioritizes anonymity, minimizes the data collected or retained,
-and protects funds, keys, backups, and communications. A private transaction
-can still be linked to an exchange account, a payment request, or a particular
-time. A compromised device can expose keys even when the network path is
-private. No configuration guarantees anonymity or fund safety.
+The app aims to limit who can connect your identity to your wallet activity.
+It defaults to embedded Tor, keeps wallet secrets on the device, and requires
+consent before sharing a private view key with a light wallet server. Each
+protection has a specific scope. For example, Tor can hide your IP address from
+a server that still learns when you synchronize.
+
+A private transaction can still be linked to an exchange account, a payment
+request, or a particular time. A compromised device can expose keys even when
+the network path is private. No configuration guarantees anonymity or fund
+safety, and static review is not a runtime or cryptographic proof.
 
 ## Assets
 
@@ -52,7 +56,7 @@ Repository workflows require manual dispatch and owner authorization.
 | Adversary | Can observe | ANONERO mitigation | Residual risk |
 | --- | --- | --- | --- |
 | Monero RPC node operator | Source IP (unless proxied), RPC queries, broadcast timing, transaction set | Tor/I2P/custom proxy, fail-closed transport, node-network filtering, no clearnet fallback in Tor/I2P modes | The node can lie about chain state and correlate queries; traffic analysis remains |
-| LWS operator | Public address, view key, incoming amounts/timing, connection IP unless proxied | Selected transport, TLS for clearnet except direct loopback, untrusted-daemon policy, explicit consent, no automatic operator switch | The view key reveals incoming activity; the operator can lie or correlate |
+| LWS operator | Public address, view key, incoming amounts/timing, connection IP unless proxied | Selected transport, TLS for clearnet except direct loopback and for remote custom proxies, untrusted-daemon policy, explicit consent, no automatic operator switch | The view key reveals incoming activity; the operator can lie or correlate |
 | VPN provider | Source IP, DNS, destinations, connection metadata | Explicit system-VPN mode, TLS for clearnet LWS, no silent fallback | VPN can log; Android cannot prove per-app inclusion or leak-free DNS |
 | Network/ISP observer | Destination IP, DNS/SNI, timing, volume where not encrypted | Tor/I2P paths, TLS, remote SOCKS resolution, no direct fallback | VPN/clearnet modes and traffic correlation remain observable |
 | Correlation adversary | Repeated destinations, timing, amounts, sync patterns, reuse | Tor by default, no intentional subaddress reuse, LWS consent, airgapped flows | Monero graph analysis, timing correlation, and off-device identity links remain |
@@ -92,7 +96,8 @@ restore heights before proceeding.
   iterations, a 16-byte salt, and a 256-bit key. Comparison is constant-time.
 - Legacy reversible PIN values still verify and are replaced on the next successful unlock.
 - The lock screen requires a successful commit of the attempt count before checking the
-  PIN. Failed storage denies the current attempt.
+  PIN. Failed storage denies the current attempt. A wrong-typed throttle record is
+  treated as locked until repaired rather than resetting the attempt count.
   The legacy CrAzYpass path uses `KeyStoreHelper.getCrazyPass` and the native `slowHash` with
   its ARM32 broken-variant compatibility rule; it is not a new key-derivation design.
 - `PinThrottle` counts an attempt before checking it, uses the boot clock, and increases the
@@ -134,7 +139,13 @@ wallet closed.
   reject nonpositive values, more than 12 decimal places, invalid syntax, and
   values outside the signed 64-bit range in atomic units.
 - Multi-destination sends are one wallet2 transaction set. Destination/amount counts and
-  exact totals are validated before construction.
+  exact totals are validated before construction. Both single- and multi-recipient
+  preparation capture the displayed wallet and account, recheck them before writing
+  the unsigned export, and verify the exact pending object before review. NERO uses
+  the same pending review and signed-file block for both flows. A failed wallet2
+  pending object is disposed and invalidated before the wallet exposes a draft.
+  Successful QR output/key-image imports refresh history, outputs and published
+  wallet state before the form can resubmit.
 - Coin control uses key images for construction and output public keys for freeze/thaw.
   The selected outputs must still be spendable at construction. The app
   checks the updated frozen flag and treats incomplete native output or
@@ -143,11 +154,18 @@ wallet closed.
   If parsing fails, the raw sentence is shown; the advisory scalar getters are not used as a
   fallback.
 - `UnsignedTransaction.sign` signs the reviewed object. `Wallet.signAndExportJ` reloads the
-  file from disk and is a different operation.
+  file from disk and is a different operation. A failed import validates the replacement
+  before disposing an existing pending/unsigned draft. Both pending and imported sets are
+  limited to one wallet2 transaction for review, and pending review binds the long payment
+  ID supplied to construction. Review loading, signing, export, broadcasting and QR
+  preparation hold the wallet network lock; review state checks the active account owner and
+  only marks reviewed validity after the final session check.
 - ANON broadcasts a reviewed pending transaction and reports
   success after wallet2 succeeds. A later refresh failure cannot undo the payment.
-  NERO cannot broadcast a signed file because the wallet cannot bind the
-  actual outputs, fees, and change to the reviewed payment.
+  Signed-file relay is disabled in ANON and NERO because the wallet cannot bind
+  the actual outputs, fees, payment ID, and change of a returned signed file to the
+  reviewed payment. ANON can sign an imported unsigned transaction and export the
+  signed file for external broadcast only.
 
 ### Anonymity properties and limits
 
@@ -168,7 +186,11 @@ wallet closed.
   passphrase. Version 2 copies preserve the legacy PIN. The live wallet keeps its existing secret.
 - Restore checks the entire version value before selecting credentials. Integer versions
   and historical decimal spellings such as `"3.0"` are accepted. A nonzero
-  fraction or trailing text must never select a supported version by prefix.
+  fraction or trailing text must never select a supported version by prefix. Version 1
+  requires the unauthenticated legacy `Salted__` CBC envelope; versions 2 and 3 require
+  the authenticated `ANONBAK2` envelope; version 4 requires authentication and an explicit
+  copy-credential field. Version 0 and envelope/version mismatches are rejected before
+  credential selection.
 - V4 uses the same authenticated envelope with an independent password (minimum
   12 Unicode code points after trimming, distinct from the trimmed seed passphrase).
   The password protects archive contents and activity metadata against someone who
@@ -195,13 +217,23 @@ wallet closed.
   A failed native close prevents a legacy PIN retry and defers deletion of the
   managed wallet’s files.
 - The decoy cannot be exported through this path because a restore targets MAIN; use the
-  decoy seed instead.
+  decoy seed instead. Profile removal deletes both modern `walletSecret-` and legacy
+  `walletKey-` references/aliases with checked writes; a failed removal preserves the
+  wallet recovery path rather than publishing success.
+- Backup extraction rejects outside dismissal and duplicate submissions while work is in
+  progress. QR exchange clears prepared artifacts across lock/profile changes, and seed
+  confirmation cannot advance when the seed could not be loaded.
 - `BackupHelper.createBackUp` clears only transient backup/airgapped artifacts, preserving
   the live Tor cache and cache log. Cleanup after a failed restore targets only
   MAIN. Restored nodes become active only after a successful bind.
-- Restored node records are validated by `BackupNodePolicy`: schemes, credentials, paths,
-  whitespace, embedded ports, malformed IPv6, and out-of-range ports are dropped, and the
-  saved network type is the build's network rather than the backup's value.
+- Restored node records are validated by `BackupNodePolicy` with the same strict host
+  authority rules as live selection: leading/trailing whitespace is trimmed; zones, loose
+  numeric lookalikes, schemes, credentials, paths, remaining internal whitespace, embedded
+  ports, malformed IPv6, and out-of-range ports are dropped.
+  Clearnet hosts default to TLS, imported `trusted` metadata is reset, and the saved
+  network type is the build's network. A legacy v1 active node is persisted only when it
+  passes current transport and TLS policy; otherwise onboarding shows node setup instead
+  of leaving a restored wallet silently offline.
 
 ## Network anonymity and remote services
 
@@ -211,8 +243,20 @@ wallet closed.
 - Transport modes are not equivalent for anonymity. Tor modes target `.onion`, I2P modes
   target `.i2p`, system VPN is a clearnet mode that shifts trust to the VPN operator, and a
   custom proxy provides only what its operator provides. None is a guarantee.
-- Embedded Tor waits up to 60 seconds for SOCKS and throws on timeout. A `TorSplash` timeout
-  does not authorize a direct connection.
+- Embedded Tor waits up to 60 seconds for SOCKS after authentication and throws on
+  timeout; a splash timeout does not authorize a direct connection. Tor does not start
+  before PIN/profile authentication, and the foreground service is not sticky. Tor actions
+  are serialized and listener events carry a run token; intentional stop/dispose and
+  daemon-off transitions invalidate the token so a late callback cannot republish an old
+  port. Only a loopback listener with a valid port is published; timeout/failure releases
+  the provider and stops embedded Tor. Stop waits for the runtime to confirm the daemon is
+  off and fails closed on timeout/action failure; wipe relies on that confirmation. A
+  transient restart reauthorizes and reapplies a new SOCKS endpoint only for the captured
+  current wallet, profile, transport and LWS snapshot; failure leaves the wallet paused and
+  offline with daemon trust cleared. A synchronous start failure keeps the
+  daemon-may-be-running guard and queues a confirmed stop instead of assuming the daemon
+  stopped. Tor event logs are bounded in-memory list state cleared on start, stop,
+  dispose, profile change, wipe and UI lock.
 - System VPN is the only mode without a SOCKS proxy. It requires an active
   `TRANSPORT_VPN` and blocks connections when the VPN is absent or lost. Android cannot prove that a VPN included this app,
   so this mode is not described as leak-proof.
@@ -222,29 +266,54 @@ wallet closed.
   receives the public address and view key, can observe incoming transactions/amounts/timing,
   and can lie about chain state.
 - Clearnet LWS requires TLS except for loopback in system VPN mode with a
-  local server. `.onion` and `.i2p` endpoints use `http://` and rely on their transport.
-  Patch `0008-enforce-tls-for-https-daemon-address.patch` forces TLS for `https://`
-  instead of wallet2's autodetection, which could otherwise retry in cleartext.
+  local server. `.onion` and `.i2p` endpoints use `http://` and rely on their transport,
+  but a non-loopback `CUSTOM_PROXY` requires TLS for LWS and RPC because SOCKS5 leaves
+  the device-to-proxy hop unencrypted and that hop carries the view key. Patch
+  `0008-enforce-tls-for-https-daemon-address.patch` (case-insensitive `https://`) and the
+  explicit JNI TLS flag force `WalletImpl::doInit` TLS instead of wallet2's autodetection.
+  Upstream `WalletManagerImpl::setDaemonAddress` keeps autodetect; do not call
+  manager-level RPC methods over HTTPS/LWS until that path is patched and device-tested.
   Certificate and hostname checks depend on the native TLS stack and device trust store.
-- LWS settings and consent belong to each profile. The decoy starts with
-  LWS disabled. Enabling LWS or changing the host, port, or TLS setting
-  requires consent. The app can reconnect to the authorized server.
+- LWS settings/consent and transport/active-RPC keys belong to each profile. MAIN keeps
+  the legacy keys; DECOY starts with embedded Tor and LWS disabled and never inherits
+  MAIN's proxy, node selection or consent. The saved node catalog, logs, cache and
+  persistent Tor directories remain device-shared. Enabling LWS or changing the host,
+  port, or TLS setting requires consent. The app can reconnect to the authorized server.
+  A wrong-typed transport or LWS preference is treated as absent: transport validation
+  blocks the route and LWS loads disabled with an empty host until the user saves a valid
+  configuration. Startup and security screens use type-safe preference reads so a corrupt
+  value does not crash the process before the route policy runs. Transport and LWS writes
+  share the wallet network lock, and consent uses a typed baseline+approved server
+  approval rechecked against the saved baseline and transport snapshot before commit.
+  Disabling LWS preserves the saved endpoint. An enabled record that is semantically
+  invalid loads disabled. LWS hosts may be strict IPv4 or IPv6 literals (with or without
+  brackets; normalized without brackets for storage and bracketed in URIs), DNS names,
+  or `.onion`/`.i2p`; malformed values and numeric lookalikes are not handed to DNS.
+  Loopback aliases normalize to `127.0.0.1`; IPv6 loopback `::1` is accepted.
 - The JNI adapter reads back the wallet2 trust flag after setting it. Startup,
   reconfiguration, and reconnect require an untrusted LWS before and after
   login. A failed login cannot trigger a fallback to a full node. In contrast,
   the full-node RPC path sets the wallet2 trusted flag. That setting cannot
   guarantee that a remote operator supplies accurate chain data.
 - After acquiring a proxy the app checks that the active profile and connection
-  settings still match the request. This check cannot serialize all changes
-  while a native call is in progress. Shared RPC and SOCKS connections do not
-  provide per-profile circuit isolation. Traffic timing and volume can link
-  sessions even over Tor or I2P.
+  settings still match the request. Wallet open, wipe, transport apply, reconnect
+  and LWS changes serialize through the wallet network and transport locks; native
+  in-flight calls still cannot be revoked atomically, so device/native tests are
+  required. Switching profiles releases the route and stops embedded Tor; external
+  providers control their own state, and persistent Tor/node-catalog data remains
+  shared. No per-profile circuit isolation is provided. Traffic timing and volume
+  can link sessions even over Tor or I2P.
 - External Tor and I2P require loopback proxies. Custom SOCKS5 allows a
-  numeric remote address. See [network transport](architecture/network-transport.md)
-  for provider requirements and DNS limitations.
-- `AndroidManifest.xml` permits cleartext traffic for node/LWS compatibility. That flag is
-  not a proxy bypass or a TLS guarantee; Android will not enforce HTTPS for those endpoints.
-  The app-level transport rule keeps wallet traffic on the selected path.
+  numeric remote address, but a remote proxy requires TLS for LWS/RPC by policy. See
+  [network transport](architecture/network-transport.md) for provider requirements and
+  DNS limitations. Clearnet full-node RPC requires TLS except direct loopback in
+  system-VPN mode; automatic node selection and trust preference are off by default, and
+  newly added nodes are not implicitly trusted. Wallet2 `socks5://`, IPv6 authority, DNS
+  and TLS handling remain unverified without native/device evidence.
+- `AndroidManifest.xml` denies framework cleartext traffic. Wallet2 and LWS HTTP
+  connections are native and remain restricted by the selected transport, including
+  `.onion`/`.i2p` HTTP over their proxy and TLS for clearnet destinations. The app-level
+  transport rule keeps wallet traffic on the selected path.
 
 ## Local anonymity, stealth, decoy, and duress
 
@@ -255,7 +324,15 @@ Stealth mode reduces what a nearby observer can see. It supports the following c
 - Optional automatic lock on `onStop`
 - Suppression of new persistent log entries
 
+If the stored stealth type is corrupt, the reader treats stealth mode and automatic
+locking as enabled rather than disabling redaction. A corrupt PIN or passphrase hash
+cannot match a credential, so the affected unlock or secret flow fails closed.
+
 The activity sets `FLAG_SECURE` for recents and screenshots even when stealth mode is off.
+The background-sync lock overlay consumes pointer events and system Back and removes the
+underlying navigation subtree from accessibility semantics. Dialogs and modal sheets close
+and clear draft/secret state when the lock appears; a dialog or sheet must not remain above
+the lock overlay.
 
 Stealth mode cannot hide network activity, prevent transaction linkage, or
 protect against root access, accessibility services, or a camera.
@@ -266,12 +343,16 @@ start begins at MAIN and the entered PIN selects the profile. `resolvePin` alway
 both PIN derivations (using a dummy derivation when no decoy exists) to reduce timing differences.
 This does not guarantee resistance to timing analysis.
 
-Wiping from the decoy removes only the decoy profile, its Keystore secret, hashes, and
-restore height; it does not delete or lock MAIN. The decoy cannot provide plausible
-deniability. Forensic access can reveal the file, alias, and PIN hash. Network metadata may
-correlate the two profiles. Shared node settings, cache, and logs can be cleared
-during a wipe. Deletion cannot guarantee erasure from flash storage, other
-devices, or exported backups.
+Wiping from the decoy removes only the decoy profile, its Keystore secret, hashes,
+restore height, LWS/transport preferences and active RPC endpoint keys; it does not
+delete or lock MAIN. Shared node-catalog, cache and logs remain device-scoped: the catalog
+is cleared only when no profile remains, while logs/cache are reset as documented. Any
+profile wipe also stops embedded Tor and removes the shared Tor state directories,
+resetting Tor state for the device and surviving profile without deleting that profile’s
+wallet, credentials or transport preferences. A failed wallet close aborts profile
+deletion. The decoy cannot provide plausible deniability. Forensic access can reveal the
+file, alias, and PIN hash. Network metadata may correlate the two profiles. Deletion
+cannot guarantee erasure from flash storage, other devices, or exported backups.
 
 ## Logging, clipboard, and notifications
 
@@ -289,21 +370,26 @@ devices, or exported backups.
   at startup and cancels stale incoming notifications on unlock.
 - Java crash forwarding uses a fixed exception. Native errors and operating
   system crash records remain outside Kotlin log suppression.
-- Both wallet notifications request secret lock-screen visibility. Device
-  policy can affect whether a notification is visible.
+- Both wallet notifications request secret lock-screen visibility. Channels suppress
+  badges, sound and vibration, use secret lock-screen visibility, and notification text
+  omits exact heights, block counts and local Tor ports. Stealth mode also redacts titles,
+  bodies and progress and silences alerting. Device policy can affect rendering.
 - `SecureClipboard` marks copied text as sensitive and attempts to clear it after 60 seconds
   only if it is still the primary clip. Clipboard managers and the OS may retain history.
-- The `FileProvider` exposes only `cache/logs`, `cache/backup`, and `cache/exports`. Never add
-  wallet files, keys, or Keystore material to its paths.
+- The `FileProvider` exposes only `cache/logs`. Never add wallet files, backups,
+  transaction exports, keys, or Keystore material to its paths.
 - Notifications in stealth mode contain no balances, heights, addresses, transaction counts,
   or product name.
 
 ## Software integrity and verification limits
 
 The [native patch series](../external-libs/patches/README.md) contains seven
-LGPL-3.0 patches adapted from `monero_c` and an Apache-2.0 patch for HTTPS
-enforcement. Version pins, checksums, and protected signing jobs constrain
-the build inputs and signing identities. The project does not include a
+LGPL-3.0 patches adapted from `monero_c`, an Apache-2.0 patch for HTTPS
+enforcement, and two container-only project patches for dependency build
+issues/compiler diagnostics. Those dependency patches touch upstream
+MIT-licensed headers; verify their notices in the pinned sources before
+distribution. Version pins, checksums,
+and protected signing jobs constrain the build inputs and signing identities. The project does not include a
 Gradle dependency lockfile or dependency verification metadata. A compromised
 dependency, runner, or signing secret can still compromise a release.
 
@@ -391,7 +477,7 @@ and revert startup changes together if callbacks outlive close.
 
 A repository writer or stale run could replace a tag or upload different
 bytes between review and publication. Keep the two signing identities in
-their own environments. Only the release job receives write access to
+their own environments. Only the `publish` job receives write access to
 stage a new draft. Compare the protected tag with the run SHA, the remote
 asset names and digests with the signed inventory, and the notes with the
 reviewed revision. Keep the draft private until CI, physical devices and

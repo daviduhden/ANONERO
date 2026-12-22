@@ -87,8 +87,8 @@ done
    branch for development and distribution. Never add a temporary branch,
    wildcard or tag exception to get a deployment through.
 2. Record the policy IDs, required reviewers and bypass settings. Preserve
-   signing key isolation. Only the draft job may request repository write
-   access in the release workflow.
+   signing key isolation. Only the `publish` job (draft staging) may request
+   repository write access in the release workflow.
 3. Before each approval, compare the reviewed SHA with the protected
    `v<SemVer>` tag, run and checkout. Review the [build and release checks](build-and-release.md)
    and [signing identities](android-release-signing.md). Reject mismatches.

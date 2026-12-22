@@ -71,7 +71,7 @@ The intended CI flow:
    container.
 3. `external-libs/<abi>/` receives the static archives and `monero/` receives the
    wallet2 archives.
-4. CI stages those trees as the `anonero-native-<run_id>` artifact.
+4. CI stages those trees as the `anonero-native-<run_id>-<run_attempt>` artifact.
 5. The Android build links `app/src/main/cpp/anonero.cpp` against them.
 
 The desktop target (`linux-x86_64`) produces `libanonero.so` for desktop use and is not

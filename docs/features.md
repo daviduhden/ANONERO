@@ -1,9 +1,12 @@
 # Wallet features
 
-Choose **ANON** to create a wallet, sign payments, or use an offline signer.
-Choose **NERO** to follow a wallet on a networked device without giving that
-device the spend key. Both apps support Android 10 and later on ARM
-devices with `arm64-v8a` or `armeabi-v7a`. They use separate application IDs and store their data separately.
+ANONERO's primary goal is anonymity, with privacy and security as required
+supporting pillars. Choose **ANON** to create a wallet, sign payments, or use an
+offline signer. Choose **NERO** to follow a wallet on a networked device without
+giving that device the spend key. Both apps support Android 10 and later on ARM
+devices with `arm64-v8a` or `armeabi-v7a`. They use separate application IDs and
+store their data separately. Features below reduce specific exposures; none
+guarantees anonymity or security.
 
 ## Choosing a wallet
 
@@ -24,12 +27,25 @@ Wallet setup depends on the app and the recovery material you have.
 - **Restore ANON from seed.** Accepts 16-word Polyseed and 25-word legacy mnemonics, normalizes
   Unicode separators, validates word count/height, and passes the mnemonic to wallet2.
 - **Restore from encrypted backup.** Selects a backup, decrypts it, validates the archive
-  layout and network, previews the metadata, and rebinds the restored files to this device.
+  layout, credential version/envelope and network, previews the metadata, and rebinds the
+  restored files to this device. Extraction blocks duplicate submits and outside dismissal
+  while in progress.
 - **Set up NERO from keys.** NERO imports an address and private view key and creates a
   view-only wallet using the restore height supplied in the payload.
+- **Node selection.** Automatic selection and the trusted-node preference are off by
+  default; a saved node is never silently replaced after an incompatible transport
+  change. Newly added nodes are not marked trusted.
 - **Node/proxy setup.** Configures a daemon or LWS endpoint and the network path before the
-  first sync. Embedded Tor is started by the app only when it is the selected transport;
-  external Tor, I2P, and custom providers must already be running.
+  first sync. Embedded Tor starts only after wallet authentication when it is the selected
+  transport; external Tor, I2P, and custom providers must already be running and the
+  editor expects their loopback unauthenticated SOCKS5 port (not HTTP/SAM/control).
+  Switching provider modes keeps drafts separate so an old endpoint is not silently
+  reused. Malformed node ports, trailing-dot hosts and numeric lookalikes such as
+  `0x7f.0.0.1` are rejected instead of silently replaced or passed to DNS. Clearnet nodes
+  require TLS except direct loopback in system-VPN mode; a remote custom SOCKS5 proxy
+  also requires TLS. Node selection requires the wallet's Monero network, onboarding
+  preferences stay profile-scoped and preserve the saved scheme/TLS value, and node
+  credentials are committed durably with rollback before onboarding continues.
 
 `RestoreTarget.requireEmpty` blocks a new MAIN wallet when files, a wrapped secret, or
 credentials already exist. It refuses symlinked or partially present targets rather than
@@ -52,12 +68,20 @@ overwriting them.
 
 - **Send** builds a wallet2 pending transaction for a single destination. It can sweep all
   spendable outputs or use selected UTXOs.
-- **Pay to many** in ANON builds one wallet2 transaction set with multiple destinations and exact
+- **Pay to many** builds one wallet2 transaction set with multiple destinations and exact
   atomic amounts. The app checks the submitted list again before preparing the
   payment, blocks duplicate preparation, and masks totals when amounts are hidden.
+  ANON broadcasts the reviewed set; NERO builds and exports it unsigned after the
+  key-image exchange described below.
 - **Amounts** for both single and multiple recipients must be positive decimals
   with at most 12 decimal places. The app rejects invalid or overflowing amounts
   before constructing a payment.
+- **Payment URI metadata.** Standard Monero `monero:` URIs accept `tx_amount`,
+  `tx_payment_id`, `recipient_name` and `tx_description`; `payment_id` is accepted as
+  a documented compatibility alias but both parameter names together are rejected.
+  Single sends support only 64-hex long payment IDs, bind the requested payment ID to
+  pending review, and display wallet2's imported payment ID. Multi-recipient sends
+  reject a scanned URI with a payment ID instead of silently dropping it.
 - **Coin control** lists unspent outputs, supports freeze/thaw by output public key, and
   passes selected key images to wallet2 for construction. The app checks the
   refreshed output status after freezing or thawing. If a selected output is
@@ -76,10 +100,11 @@ overwriting them.
 
 ### View-only sending
 
-NERO has no spend key. Its flow can build an unsigned transaction (importing key images
-when needed) and export it over QR/UR. Signed-file broadcast is disabled until
-wallet2 can bind the signed payload to the reviewed payment. You cannot use
-NERO to relay a signed transaction returned by the offline signer.
+NERO has no spend key. Its flow can build an unsigned single- or multi-recipient
+transaction (importing outputs and key images when needed) and export it over QR/UR.
+Signed-file relay is disabled in both builds until wallet2 can bind the signed payload
+to the reviewed payment. ANON can sign an imported unsigned transaction and export the
+signed file for external broadcast, but the app cannot submit that signed file itself.
 
 ## Airgapped QR/UR exchange
 
@@ -93,8 +118,16 @@ The airgapped flow uses the UR registry types in `AnonUrRegistryTypes`:
 | `xmr-txsigned` | Export a signed transaction from ANON |
 
 `QRExchangeScreen` renders animated UR QR codes; `QRScanner`/`URQRScanner` assemble
-fragments. Imported files are written to cache under the fixed names in `AnonConfig` and
-cleaned at startup, after wipe, or by `AnonConfig.clearSpendCacheFiles`.
+fragments. QR payloads are bounded to 2 MiB, animated QR fragmentation is preflighted, and
+non-regular or symbolic-link scratch files are rejected. Larger or unencodable exports
+remain file-only, display the fallback message, and disable the QR confirmation CTA until
+file export is chosen. Imported files use the exact names in `AnonConfig`, are removed after
+success/failure/cancellation, and are cleared at lock, startup, wipe, or by
+`AnonConfig.clearSpendCacheFiles`. Scanning a recipient field in pay-to-many accepts only
+plain payment URIs; UR types are rejected before any wallet import. The ANON-to-NERO
+view-key QR payload uses a versioned, validated codec and rejects unknown fields or
+malformed keys. The restore-from-keys form clears its inputs when it leaves composition.
+Restore previews omit seeds and node credentials and show only truncated identity metadata.
 
 Airgapping keeps signing keys away from the networked device and can reduce key-exposure
 and identity-correlation risk when the workflow is disciplined. It does not hide on-chain
@@ -121,7 +154,9 @@ NERO only verifies messages.
 - The archive reader checks the flat layout, rejects duplicate names and traversal,
   and writes regular files in fresh staging without restoring entry attributes.
   On extraction failure it attempts to remove the staging tree.
-- The backup preview shows metadata and network; a network mismatch aborts the restore.
+- The backup preview shows network/height/truncated address metadata and no seed or node
+  password; a network mismatch aborts the restore. Backups record the account-0 primary
+  address so restoration still validates when another account was active at export time.
 - A restored wallet is re-keyed to a fresh device secret and bound to the new PIN. A failed
   bind targets only MAIN for cleanup and preserves a configured decoy. Node
   settings apply only after a successful bind. The app retains recovery files
@@ -148,19 +183,24 @@ anonymity, and a weak archive password weakens protection of the file.
 - **Light Wallet Server (LWS)** is optional. Host, port, and TLS scheme are stored separately; the
   destination must match the selected transport network (`.onion` on Tor, `.i2p` on I2P,
   clearnet on system VPN or an explicit custom-clearnet proxy). Clearnet LWS requires TLS
-  except for loopback in system VPN mode. The server receives the public address and view key and is kept untrusted
-  before and after login. Enabling LWS or changing the server requires consent
-  for that profile. A decoy starts with LWS disabled. Toggling
-  LWS or changing its endpoint takes effect on restart. A transport change
-  reapplies the endpoint through the same `TransportController` path. LWS sync height
-  may legitimately trail the chain.
+  except for loopback in system VPN mode; a remote custom SOCKS5 proxy also requires TLS.
+  Hosts accept strict IPv4, strict IPv6 (bracketed in URIs, normalized without brackets
+  for storage), DNS names, and `.onion`/`.i2p`. The server receives the public address
+  and view key and is kept untrusted before and after login. Enabling LWS or changing the
+  server requires consent bound to the saved baseline and approved server for that
+  profile. A decoy starts with LWS disabled. Disabling preserves the saved endpoint.
+  Toggling LWS or changing its endpoint takes effect on restart. A transport change
+  reapplies the endpoint through the same `TransportController` path after compatibility
+  validation. LWS sync height may legitimately trail the chain.
 - **Offline signer** mode applies when ANON has no node host and LWS is disabled. It does not start network
   synchronization and is intended for airgapped signing.
 - **I2P for Android** requires you to create an I2PTunnel SOCKS client tunnel.
   The app can detect `net.i2p.android` even when its tunnel is stopped.
 - **Network & Nodes** exposes transport, proxy, automatic/manual node selection, active
   node, node network, LWS status, connection state, and anonymity/privacy/security
-  warnings.
+  warnings. A stored preference with an unexpected type cannot authorize a route or
+  LWS login: transport acquisition fails closed and LWS stays disabled until a valid
+  configuration is saved.
 
 ## Anonymity, privacy, and coercion features
 
@@ -181,6 +221,10 @@ ways; they are not interchangeable and none is an anonymity guarantee.
 
 - **Stealth mode** redacts notification title/body, hides amounts, can auto-lock on
   `onStop`, and suppresses persisted logs. `FLAG_SECURE` is always set regardless of stealth.
+  Notification channels are silent and badge-free, and notification content omits exact
+  sync heights, block counts and Tor ports. The lock overlay blocks Back, pointer and
+  accessibility traversal of the wallet UI, and dialogs or sheets close and clear drafts
+  when locked.
 - **Decoy wallet** is a separate `anon-alt` wallet with its own Keystore secret, PIN hash,
   passphrase hash, and restore height. It is created from the main profile and cannot be
   configured from the decoy session or the view-only build. If creation stops
@@ -189,9 +233,14 @@ ways; they are not interchangeable and none is an anonymity guarantee.
   cannot equal the main PIN; a decoy passphrase cannot equal the main passphrase. PIN
   resolution performs both derivations to reduce timing differences.
 - **Secure wipe** requires the seed passphrase, stops the foreground service, closes the
-  active wallet, removes only that profile's files/secret/hashes, clears nodes/logs/cache,
-  and resets the PIN throttle. A failed close aborts profile deletion. Wiping
-  cannot guarantee that flash storage has erased every copy.
+  active wallet, removes only that profile's files/secret/hashes/LWS/transport and active
+  RPC keys, resets live route state, waits for embedded Tor to confirm shutdown before
+  deleting the shared Tor state directories, cancels stale wallet notifications, resets
+  the PIN throttle, and clears shared logs/cache (the shared node catalog only when no
+  profile remains). Removing shared Tor state resets Tor for the surviving profile
+  without deleting its wallet, credentials or transport preferences. A failed close
+  aborts profile deletion. Wiping cannot guarantee that flash storage has erased every
+  copy.
 - **Secure clipboard** marks copied values sensitive and requests expiry after 60 seconds.
   The timer checks a one-time marker without reading the next clipboard value.
   Android access restrictions, clipboard history or a stopped process may prevent removal.

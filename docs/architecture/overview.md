@@ -1,16 +1,18 @@
 # How ANONERO manages a wallet
 
-ANONERO builds two Android apps from the same Kotlin and C++ sources. ANON
-(`dev.uhden.anon`) is the full wallet. NERO (`dev.uhden.nero`) holds a view-only
-wallet and can exchange transaction data with an offline signer. Both use the
-`io.anonero` Kotlin namespace and the same JNI library. Changing an Android
-application ID affects installation and access to app data. Changing a Kotlin
-class name can break native lookups.
+ANONERO is an anonymity-focused Monero wallet; anonymity is its primary goal
+with privacy and security as supporting pillars. It builds two Android apps
+from the same Kotlin and C++ sources. ANON (`dev.uhden.anon`) is the full wallet.
+NERO (`dev.uhden.nero`) holds a view-only wallet and can exchange transaction
+data with an offline signer. Both use the `dev.uhden` Kotlin namespace and the
+same JNI library. Changing an Android application ID affects installation and
+access to app data. Changing a Kotlin class name can break native lookups. No
+implementation detail described here is an anonymity or security guarantee.
 
 Gradle maps the `anon` and `nero` source sets to [ANON](../../app/src/dev/uhden/anon/) and [NERO](../../app/src/dev/uhden/nero/). Each owns its launcher artwork and a single non-translatable label. The shared manifest references `@string/app_name`.
 
 The diagrams and paths below follow one process. Kotlin paths are relative to
-[the app package](../../app/src/main/java/io/anonero/).
+[the app package](../../app/src/main/java/dev/uhden/).
 
 ```mermaid
 flowchart TD
@@ -35,9 +37,10 @@ flowchart TD
    opens. It applies the locale, starts wallet-presence initialization and
    configures Koin through `di/AppModule.kt`.
 2. The application initializes the wallet manager and notification channels,
-   installs logging and crash handling, and checks whether embedded Tor is
-   selected and a node or light wallet server (LWS) is configured. It also
-   removes temporary spend and backup files left by interrupted operations.
+   installs logging and crash handling, and removes temporary spend and backup
+   files left by interrupted operations. It does not start embedded Tor before
+   PIN/profile authentication; the authenticated startup path selects the
+   configured node or light wallet server (LWS) route.
 3. `ui/MainActivity.kt` sets `FLAG_SECURE`. Wallet presence determines which
    navigation graph to show. `OnboardingGraph` handles creation, recovery and
    import. `HomeGraph` includes the lock screen, transactions, receive, send
@@ -95,7 +98,7 @@ callbacks, transaction disposal or native handles.
 | Wallet and key files | Under `filesDir/wallets`, with base names `anon` for MAIN and `anon-alt` for DECOY |
 | Profile settings | `WalletProfileStore` maps PIN and passphrase hashes and restore heights to separate keys in `anonPref`. The Koin qualifier `walletPref` selects this file. |
 | Wallet password | The `wallet` preferences contain wrapped credentials under `walletSecret-<wallet>`. Android Keystore holds the wrapping key. Legacy readers also handle `walletKey-` entries. |
-| Service settings | LWS configuration and consent belong to each profile. The transport and RPC catalog are shared. The app-private `nodes_store` can contain RPC credentials without Keystore encryption. |
+| Service settings | LWS configuration/consent, transport selection and active RPC endpoint keys belong to each profile. The saved RPC node catalog, logs and cache are shared. The app-private `nodes_store` can contain RPC credentials without Keystore encryption. |
 | Tor state | The embedded runtime uses `filesDir/tor` and `cacheDir/tor`. |
 | Diagnostics and temporary files | The `logs` DataStore and cache files can remain on disk until cleanup succeeds. They are outside the wallet recovery path. |
 

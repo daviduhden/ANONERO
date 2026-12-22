@@ -12,19 +12,21 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `authorize`: owner gate; every other job needs it.
   - `unit`: JVM unit tests for `anon` and `nero`.
   - `lint`: Android Lint for both flavors; uploads HTML/XML reports.
-  - `jni-contract`: `scripts/check-jni-contract.py` with `scripts/check-native-diagnostics.py` and
-    `scripts/check-anonymity-boundaries.py`.
+  - `jni-contract`: JNI/source contracts, native diagnostic policy, anonymity boundaries,
+    Kotlin cancellation imports, shared-job synchronization, and the Python static-checker
+    regression suite (`scripts/tests`).
   - `i18n`: `scripts/check-i18n.py`.
   - `native-language-policy`: rejects project-owned Java sources.
-  - `native`: builds the pinned Monero/JNI archives after verifying the submodule and
-    patch series are present.
+  - `native`: builds the pinned native Monero and dependency archives for the JNI
+    adapter after verifying the submodule and patch series are present.
   - `assemble`: links `libanonero.so` and verifies the API 29 floor even when instrumented
     tests are skipped.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
   - `tag`: existing `v2.2.0` tag to build; required.
   - `publish`: stage a private draft for owner review; default `false`.
-  - `run_instrumented`: pass through to `test.yml`; default `true`.
+  - `run_instrumented`: enable the embedded API 35 emulator tests in this release
+    run; default `true`.
   Jobs:
   - `authorize`: owner gate; every other job needs it.
   - required suite: embeds the eight Tests jobs using the immutable dispatched commit;
@@ -39,7 +41,8 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `prepare`: verifies distinct signer certificates and public keys, all checksums,
     and the two canonical universal filenames before staging release assets.
   - `publish`: only when `publish == true`; re-checks the tag, verifies checksums, and
-    stops at a verified draft. Final publication requires a separate decision.
+    stops at a verified draft. Final publication requires a separate explicit owner
+    authorization, which may be granted in advance only for that verified draft.
 
 - `dependency-review.yml` — manually dispatched, owner-gated dependency review for
   owner-supplied `base` and `head` refs. It uses the pinned
@@ -79,13 +82,17 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - Actions allowed actions restricted to the pinned set, with SHA pinning required.
   See `docs/github-security.md` for the inspected state and exact administrative commands.
 - Accept the `V3.0 Signer:` and `Signer #1` labels in apksigner output.
-  Require one signer, both v2 and v3, one pinned certificate digest, and one
-  consistent public key digest per APK. Reject missing or duplicate values.
+  Require one signer, v2 and v3 enabled, v1 and v4 disabled, one pinned
+  certificate digest, and one consistent public key digest per APK. Reject
+  missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
+  Reject pre-task Maven Central throttles in the shared Gradle wrapper, but
+  never retry once a task or test has started.
 - Dispatch from `main` with the exact tag `v2.2.0`. Verify explicit
   protection for that tag and keep the three main-only environment policies.
-  Stage a draft with pre-release disabled. Require separate publication review.
+  Stage a draft with pre-release disabled. Require separate explicit publication
+  authorization, which may be granted in advance only for the verified draft.
 - The gate compares the actor with `github.repository_owner`. A transfer to an
   organization changes that value, so no user actor would match; revisit the gate before
   transferring the repository. Failing closed is intentional.
@@ -201,7 +208,8 @@ sanity check; do not install packages.
 
 The generated release suite disables Gradle caches, binds every test checkout to
 `${{ github.sha }}` and preserves the same-run native artifact contract.
-`zizmor --offline` reported no findings in this iteration; that is a static result only.
+Run `zizmor --offline` as a static check. A clean scan is a static result only and
+does not establish workflow runtime safety.
 
 Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
 
@@ -230,8 +238,9 @@ Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
       failure; remote changes are authorized and documented.
 - [ ] Documentation updated; success is not claimed without a manual run by the owner.
 
-The JNI job additionally checks Kotlin cancellation imports and shared-job synchronization,
-then runs Python static-checker regression tests in CI only. Do not run those tests locally.
+Do not run the `scripts/tests` Python static-checker regression suite locally; it executes
+in the JNI job. The synchronizer validates the exact owner `if` condition, the pre-suite job allowlist,
+signing secret scoping, signed release jobs, and active non-comment tag gates.
 Keep the explicit `ANDROID_I_WANT_MY_TCG=yes` environment opt-in scoped to the
 instrumented runner action so its software mode can start when KVM is unavailable.
 Regenerate the shared release job and keep boot and test-result gates intact.
@@ -240,14 +249,28 @@ device and grant the job user read/write permission if needed. Preserve bounded
 software emulation when the device is absent. Missing reports, a failed flavor,
 or a guest service failure still fail instrumentation. Retry only a documented,
 explicit attach failure with healthy guest services. Keep both flavor exit results.
-Keep optional emulator animation settings disabled. The readiness, instrumentation, report and nonzero-test gates remain.
+Keep the guest's default animation settings (`disable-animations: false`); optional
+settings writes fail on this image, so keep guest defaults and retain all readiness,
+instrumentation, report and nonzero-test gates.
+
+The optional Docker cache prune in `free-runner-disk.sh` may warn and continue when
+Docker is unavailable; disk exhaustion still fails later workload steps.
+Reuse the checked-in workflow helpers instead of duplicating shell blocks:
+`check-gradle-wrapper.sh`, `install-android-sdk.sh`, `free-runner-disk.sh`,
+`verify-debug-apks.sh`, `lint-summary.py`, `check-kotlin-cpp-policy.sh`,
+`install-native-archives.sh`, `run-gradle-ci.sh`, and `run-instrumented.sh`. Android jobs must call
+`free-runner-disk.sh --keep-android`. Keep `verify-signature: true` on every
+`actions/setup-java` step. Lint may run after a failed JVM job, so its setup-java
+cache stays read-only. Debug APK uploads require successful verification and
+`if-no-files-found: error`; mixed-flavor artifact names include `anon-nero`.
 
 CI Gradle steps before emulator startup may use `.github/scripts/run-gradle-ci.sh`
-to retry once after Maven Central returns HTTP 429 during root classpath resolution.
-Keep the original output and return the final invocation's failure status. Never
-retry through this wrapper once Gradle has started tasks. Connected instrumentation
-has its own device-health and attach retry rules. The wrapper regression uses a stub
-and runs in the shared CI Python suite.
+to retry once after Maven Central returns HTTP 429 during pre-task configuration
+resolution. Reject compilation, script, task, multiple-failure, and mixed-error
+logs. Keep the original output and return the final invocation's failure status.
+Never retry through this wrapper once Gradle has started tasks. Connected
+instrumentation has its own device-health and attach retry rules. The wrapper
+regression uses a stub and runs in the shared CI Python suite.
 
 Only a successful Tests job on the default branch at the dispatched revision
 may save the shared Gradle dependency cache. Preserve wrapper verification and
@@ -283,9 +306,10 @@ guide and previous releases. Never update them solely from a failing run.
 ## Version selection
 
 Develop and release exclusively from `main`. Use protected annotated
-`v<SemVer>` tags for stable and prerelease commits. Never create a version
-branch. Fail the owner job for an incorrect ref or tag instead of silently
-skipping every job. Verify the tag object type and dereferenced commit
+`v<SemVer>` tags. The current release workflow is intentionally pinned to
+`v2.2.0` and version code 10 and rejects prerelease publication until the
+version gate is updated. Never create a version branch. Fail the owner job for
+an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,
 machine and JNI library set before and after signing. The workflow stops
 at a verified draft. Publication via gh requires explicit authorization

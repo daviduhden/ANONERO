@@ -10,14 +10,14 @@ underlying wallet operation.
 
 | Path | Contents |
 | --- | --- |
-| [`app/src/main/java/io/anonero/`](../app/src/main/java/io/anonero/) | Kotlin application, services, models, UI, and utilities |
+| [`app/src/main/java/dev/uhden/`](../app/src/main/java/dev/uhden/) | Kotlin application, services, models, UI, and utilities |
 | [`app/src/main/cpp/`](../app/src/main/cpp/) | C++ JNI adapter |
 | [`app/src/main/res/`](../app/src/main/res/) | Strings, themes, drawables, and XML rules |
 | [`app/src/test/`](../app/src/test/) | JVM tests |
 | [`app/src/androidTest/`](../app/src/androidTest/) | Instrumented tests |
 | [`external-libs/`](../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
 | [`scripts/`](../scripts/) | Static checks, report validation, and workflow maintenance |
-| [`.github/workflows/`](../.github/workflows/) | Manual test, release, dependency review, and documentation checks |
+| [`.github/workflows/`](../.github/workflows/) | Manual test, release, dependency review, and instruction-knowledge validation workflows |
 | [`docs/`](../docs/) | Architecture, security, features, and distribution guides |
 
 ## Build requirements
@@ -98,8 +98,10 @@ and Git operations.
 
 ## Persistence rules
 
-- Use `AnonConfig.PREFS` (`anonPref`) for the wallet preferences file. The Koin qualifier is
-  `WALLET_PREFERENCES`; the string `walletPref` is the qualifier, not the file name.
+- Use `AnonConfig.PREFS` (`anonPref`) for wallet preferences, hashes, and profile keys.
+  The Koin qualifier is `WALLET_PREFERENCES`; the string `walletPref` is the qualifier,
+  not the file name. `KeyStoreHelper` uses a separate `wallet` preferences file
+  (`WALLET_PASS_PREFS_NAME`) for wrapped wallet secrets (`walletSecret-` entries).
 - Use `commit = true` for security-relevant writes that must be durable before the next step.
 - Put profile-dependent values behind `WalletProfileStore`.
 - Add new cache files to the startup/wipe cleanup paths.
@@ -133,7 +135,7 @@ and Git operations.
 
 1. Follow `app/src/main/cpp/AGENTS.md` and the `native-jni` skill.
 2. Add the Kotlin `external` declaration and a safe wrapper.
-3. Add the `Java_io_anonero_*` export with the exact signature.
+3. Add the `Java_dev_uhden_*` export with the exact signature.
 4. Update constructor signatures if a model is involved.
 5. Run `python3 scripts/check-jni-contract.py`.
 6. Require CI `native` and, for behavior, instrumented tests.

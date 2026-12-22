@@ -26,17 +26,17 @@ Use `tor-networking` for the shared transport, proxy, VPN, and fail-closed mecha
 ## Read first
 
 - `AGENTS.md`
-- `app/src/main/java/io/anonero/util/PrivacySettings.kt` (`LwsConfig`,
+- `app/src/main/java/dev/uhden/util/PrivacySettings.kt` (`LwsConfig`,
   `LwsValidationError`)
-- `app/src/main/java/io/anonero/network/TransportModels.kt` and
+- `app/src/main/java/dev/uhden/network/TransportModels.kt` and
   `TransportController.kt` (`TransportConfig`, `NodeNetwork`, `validateTransport`)
-- `app/src/main/java/io/anonero/ui/home/settings/LwsSettings.kt`
-- `app/src/main/java/io/anonero/ui/home/settings/NetworkSettings.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
-- `app/src/main/java/io/anonero/services/MoneroHandlerThread.kt`
-- `app/src/main/java/io/anonero/model/Wallet.kt`
-- `app/src/main/java/io/anonero/ui/home/settings/ProxySettings.kt`
-- `app/src/test/java/io/anonero/util/LwsConfigTest.kt`
+- `app/src/main/java/dev/uhden/ui/home/settings/LwsSettings.kt`
+- `app/src/main/java/dev/uhden/ui/home/settings/NetworkSettings.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
+- `app/src/main/java/dev/uhden/model/Wallet.kt`
+- `app/src/main/java/dev/uhden/ui/home/settings/ProxySettings.kt`
+- `app/src/test/java/dev/uhden/util/LwsConfigTest.kt`
 
 ## Anonymity, privacy, and connectivity
 
@@ -52,26 +52,43 @@ Keep these separate in design and review:
   client.
 - The destination must match the transport network: Tor modes reach `.onion`, I2P modes
   reach `.i2p`, system VPN reaches clearnet, and a custom proxy reaches the network the
-  user explicitly configured. A mismatch fails closed.
-- Clearnet LWS except system VPN loopback requires TLS (`https://`). `.onion` and `.i2p` endpoints rely
-  on their transport.
-- The user must consent before the view key is sent to a different LWS server. Never
-  silently switch LWS operators; auto-reconnect to the already authorized server is fine.
+  user explicitly configured. A mismatch fails closed. `validateTransport` also rejects
+  an invalid `TransportConfig` instead of reporting compatibility for a blocked route.
+- Clearnet LWS except system VPN loopback requires TLS (`https://`). `.onion` and `.i2p`
+  endpoints rely on their transport, but a **remote** `CUSTOM_PROXY` still requires TLS
+  because SOCKS5 does not encrypt the device-to-proxy hop carrying the view key.
+- The user must consent before the view key is sent to a different LWS server. Consent
+  is an explicit `LwsConsentApproval(baseline, approved)` binding the saved baseline the
+  user saw and the exact approved server; a bare boolean or stale dialog must not
+  authorize a changed baseline. Never silently switch LWS operators; auto-reconnect to
+  the already authorized server is fine.
+- Disabling LWS preserves the previously saved host, port, and TLS fields
+  (`previous.copy(enabled = false)`) so the editor still works when the draft is invalid
+  and re-enabling compares against the real prior server.
 - The LWS must be treated as an untrusted remote index:
   `setTrustedDaemon(false)` before login and after login, including failure paths.
+  Cleanup that clears trust must inspect the checked Boolean result and record a
+  background-sync fault/session reopen requirement if it fails.
 
 **Connectivity requirements**
 
 - Host, port, and TLS flag are stored separately; host is a DNS name, `.onion` address,
-  `.i2p` address, or IPv4 literal.
-- Reject scheme, credentials, path, whitespace, embedded port, and invalid ports.
+  `.i2p` address, strict IPv4 literal, or strict IPv6 literal. IPv6 may be entered with
+  or without brackets; `normalizeHost` strips brackets for storage and `address`
+  brackets it in the URI. `localhost` normalizes to `127.0.0.1`. Outer whitespace is
+  rejected by `validateHost`; normalization trims input before storage.
+- Reject scheme, credentials, path, whitespace, embedded port, malformed brackets,
+  zones, non-literal bracketed hosts, and invalid ports.
 - Default port is 8443; default scheme is `http://` for Tor/I2P and must be `https://` for
-  clearnet except system VPN loopback.
+  clearnet except system VPN loopback. Remote custom SOCKS5 proxies require TLS for both
+  LWS and full RPC nodes.
 - `LwsConfig.validateTransport(config, transport)` is the single compatibility gate,
   shared with the settings UI, `AnonWalletHandler`, and the transport-change path.
-- Changing configuration applies through `reapplyLightWallet(wallet, profile)` (stop refresh, re-apply
-  proxy, `wallet.init(0, lightWallet = true)`, login, restart refresh) or a full restart;
-  do not pretend an endpoint change applies to in-flight requests.
+- Saving a changed enabled/disabled LWS configuration validates and pauses the previous
+  session, then requires a wallet restart to apply. A transport change can apply through
+  `reapplyLightWallet(wallet, profile)` (stop refresh, re-apply proxy,
+  `wallet.init(0, lightWallet = true)`, login, restart refresh); do not pretend an
+  endpoint change applies to in-flight requests.
 - Light-wallet sync height may legitimately trail the chain; do not apply the full-node
   height-difference reconnect rule to it.
 
@@ -83,19 +100,22 @@ Keep these separate in design and review:
   leave trust false.
 - `LwsConfig.validateTransport` must remain the only transport gate. Do not re-introduce
   `mode.usesEmbeddedTor` checks around LWS.
-- `LwsConfig.validateHost` must remain strict: non-empty, <= 253 chars, no `://`, `/`,
-  `@`, space, or `:`; allowed characters are alphanumeric, dot, and hyphen with
-  alphanumeric ends.
+- `LwsConfig.validateHost` must remain strict: non-empty, <= 253 chars, no outer or
+  inner whitespace, no `://`, `/`, `@`; DNS labels are alphanumeric with hyphen and
+  alphanumeric ends, all-numeric hosts must be strict IPv4, and IPv6 must be a strict
+  literal (optionally bracketed, no zone or malformed groups).
 - `LwsConfig.validatePort` must remain 1..65535.
-- Clearnet HTTP requires system VPN loopback (`localhost` or strict IPv4 127/8).
+- Clearnet HTTP requires system VPN loopback (`localhost` or strict IPv4/IPv6 loopback
+  such as `127.0.0.1` or `::1`; `localhost` normalizes to `127.0.0.1`).
+- Loading an enabled record that is semantically invalid disables it (`copy(enabled =
+  false)`) without crashing; saving enabled requires `validate(...) == null`.
 - Do not log the host together with view-key material or wallet addresses in sensitive
   paths.
 - Do not silently fall back to a full node if LWS login fails, and do not silently fall
   back to another LWS operator.
 - Do not make LWS mandatory. It is optional and opt-in.
-- Do not enable LWS in the `nero` view-only build unless the product decision is
-  explicit; the current code supports the mode but the settings path and trust rules
-  still apply.
+- LWS is optional in both flavors; NERO remains view-only and never gains spend
+  capability. The settings path and the same consent/trust/transport rules apply.
 
 ## Procedure
 
@@ -110,12 +130,16 @@ Keep these separate in design and review:
    not call `TorService` from LWS and do not start embedded Tor for an external provider.
 5. **Validate configuration.** Use `LwsConfig.validate` and `validateTransport`; add
    stable error codes, not raw exception text, for UI.
-6. **Handle reconnect.** `MoneroHandlerThread.tryRestartConnection` re-inits and
-   re-logs in for light wallets. `AnonWalletHandler.reapplyLightWallet(wallet, profile)` is the
-   transport-change path. Keep the trust flag false in both.
+6. **Handle reconnect.** `MoneroHandlerThread.scheduleReconnect` invokes
+   `AnonWalletHandler.reconnectCurrentWallet`, which re-inits and re-logs in for light
+   wallets. `AnonWalletHandler.reapplyLightWallet(wallet, profile)` is the
+   transport-change path. Keep the trust flag false in both. Cancellation during
+   revalidation or reconnect must revoke the applied route and leave the wallet offline.
 7. **Handle transport changes.** Pause refresh, apply the new proxy, re-init LWS, log in,
-   and restart refresh. If the new transport is incompatible, keep the wallet offline and
-   surface the error; never connect over the previous transport.
+   and restart refresh. Validate LWS/transport compatibility before persisting a
+   transport change, and keep the wallet offline and surface the error if incompatible;
+   never connect over the previous transport. Offline signer startup clears both manager
+   and wallet proxies before `init`.
 8. **Update UI text.** The privacy warning, network compatibility status, TLS switch, and
    consent dialog are user-facing security disclosures; keep them accurate and
    translated.
@@ -125,11 +149,11 @@ Keep these separate in design and review:
 ## Static checks
 
 ```sh
-grep -rn "setTrustedDaemon" app/src/main/java/io/anonero
-grep -rn "lightWalletLogin\|isLightWallet\|lightWallet" app/src/main/java/io/anonero
-grep -rn "LwsConfig\|PREFS_LWS" app/src/main/java/io/anonero
-grep -rn "usesEmbeddedTor\|requires Tor\|LWS requires" app/src/main/java/io/anonero
-grep -rn "setDaemon\|setProxy\|reapplyLightWallet" app/src/main/java/io/anonero/services/AnonWalletHandler.kt
+grep -rn "setTrustedDaemon" app/src/main/java/dev/uhden
+grep -rn "lightWalletLogin\|isLightWallet\|lightWallet" app/src/main/java/dev/uhden
+grep -rn "LwsConfig\|PREFS_LWS" app/src/main/java/dev/uhden
+grep -rn "usesEmbeddedTor\|requires Tor\|LWS requires" app/src/main/java/dev/uhden
+grep -rn "setDaemon\|setProxy\|reapplyLightWallet" app/src/main/java/dev/uhden/services/AnonWalletHandler.kt
 python3 scripts/check-i18n.py
 ```
 
@@ -138,7 +162,8 @@ python3 scripts/check-i18n.py
 - [ ] View key/spend key handling is unchanged and documented.
 - [ ] Trust is false before and after login, including failures.
 - [ ] LWS uses the selected transport and rejects a destination from another network.
-- [ ] Clearnet LWS except system VPN loopback requires TLS.
+- [ ] Clearnet LWS except system VPN loopback requires TLS, and remote custom-proxy
+      destinations require TLS.
 - [ ] No LWS path calls `TorService` directly or starts embedded Tor for external modes.
 - [ ] Host/port/scheme validation remains strict.
 - [ ] No full-node or different-operator fallback on LWS failure.
@@ -179,6 +204,11 @@ may attempt to clear trust after pausing the wallet.
 
 Test consecutive saves on the same screen, including A to B to A, disable
 then enable, stale dialogs and a profile switch during startup. Check the
-saved baseline again inside the handler. Malformed ports must never become
-8443. The TLS exception cannot cross a SOCKS boundary. Confirm the previous
-session stays paused after write failure, including a failed disable attempt.
+saved baseline again inside the handler and compare both `baseline` and
+`approved` in `LwsConsentApproval`. Malformed ports must never become 8443.
+The TLS exception cannot cross a SOCKS boundary, and a remote custom SOCKS5
+proxy requires TLS for both LWS and RPC. Confirm the previous session stays
+paused after write failure, including a failed disable attempt where the
+saved endpoint is preserved. Clear Tor event state on profile/wipe changes
+and verify local validation/static checks only; runtime DNS/TLS/wallet2
+behavior remains unverified without CI/native/device evidence.

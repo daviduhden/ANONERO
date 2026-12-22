@@ -9,7 +9,9 @@ Licensed under the Apache License, Version 2.0.
 
 The original Monerujo copyright and license notices apply to the derived
 portions. ANONERO's modifications are distributed under the Apache License,
-Version 2.0, as stated in LICENSE.
+Version 2.0, as stated in LICENSE. Third-party components, patches and
+bundled assets retain their own licenses and notices; see
+external-libs/patches/README.md and docs/architecture/dependencies.md.
 
 This file records attribution. It is informational and does not replace the
-license text in LICENSE.
+license text in LICENSE or the licenses of third-party components.

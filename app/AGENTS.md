@@ -5,7 +5,7 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 
 ## 1. Module facts
 
-- Single module: `:app`. Namespace: `io.anonero`. Application ID root: `dev.uhden`.
+- Single module: `:app`. Namespace: `dev.uhden`. Application ID root: `dev.uhden`.
 - `minSdk = 29`, `compileSdk = 37` + `compileSdkMinor = 2` (API 37.2),
   `targetSdk = 37`.
 - Map each product source set to its application ID path under `src/dev/uhden/`. Keep its launcher foreground and non-translatable `app_name` together. Never override the name in a shared locale.
@@ -26,14 +26,14 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/main/java/io/anonero/AnonApplication.kt` | Process initialization, Koin, logging, crash handler |
-| `src/main/java/io/anonero/AnonConfig.kt` | App context, paths, network, file names |
-| `src/main/java/io/anonero/di/AppModule.kt` | Koin graph |
-| `src/main/java/io/anonero/model/` | Wallet2 models, `external` methods, wallet handles |
-| `src/main/java/io/anonero/services/` | Tor, wallet lifecycle, sync, state, foreground service |
-| `src/main/java/io/anonero/store/` | DataStore repositories (logs, nodes) |
-| `src/main/java/io/anonero/ui/` | Compose UI, navigation, theme, components |
-| `src/main/java/io/anonero/util/` | Security, backup, formatting, profile, locale utilities |
+| `src/main/java/dev/uhden/AnonApplication.kt` | Process initialization, Koin, logging, crash handler |
+| `src/main/java/dev/uhden/AnonConfig.kt` | App context, paths, network, file names |
+| `src/main/java/dev/uhden/di/AppModule.kt` | Koin graph |
+| `src/main/java/dev/uhden/model/` | Wallet2 models, `external` methods, wallet handles |
+| `src/main/java/dev/uhden/services/` | Tor, wallet lifecycle, sync, state, foreground service |
+| `src/main/java/dev/uhden/store/` | DataStore repositories (logs, nodes) |
+| `src/main/java/dev/uhden/ui/` | Compose UI, navigation, theme, components |
+| `src/main/java/dev/uhden/util/` | Security, backup, formatting, profile, locale utilities |
 | `src/main/cpp/` | C++ JNI adapter (see its own `AGENTS.md`) |
 | `src/main/res/` | Strings, themes, drawables, file-provider paths |
 | `src/test/` | JVM unit tests, executed only in CI |
@@ -58,27 +58,42 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 - Security-sensitive state changes (wallet open/close, profile switch, proxy change,
   lock/unlock, wipe) must be serialized or guarded; concurrent calls can leave the
   process with keys or a proxy from the wrong profile.
+- Navigation drafts live in process-memory route payloads until lock/account change or
+  completion; do not clear them from a composable `onDispose` that also runs on
+  rotation. Restore and wipe must consume Back while busy and must not retain an
+  Activity in a ViewModel operation. Refresh/resync, lock transitions and snapshot
+  updates share the wallet state/network locks and keep failures visible; a lock
+  failure keeps the overlay and native wallet fail-closed rather than reporting success.
+- `WalletState` account, subaddress, label, note and freeze mutations are suspend
+  functions serialized under `walletNetworkMutex`; recheck the captured owner inside the
+  lock, roll back failed writes where the native API permits, and keep native/IO work off
+  Main. Onboarding submissions must be disabled while saving, commit preferences before
+  catalog insertion and preserve `CancellationException`.
 
 Explicit coin actions must resolve all requested outputs. A failed selection must not
 be treated as an account-wide sweep. Recheck wallet identity after asynchronous preflight.
 
 ## 4. Persistence
 
-- The `SharedPreferences` file is `anonPref` (`AnonConfig.PREFS`), injected under the
-  Koin qualifier `WALLET_PREFERENCES`. It holds wallet flags, hashes, proxy/LWS settings,
-  restore heights, and profile-specific keys.
+- The `SharedPreferences` file `anonPref` (`AnonConfig.PREFS`), injected under the Koin
+  qualifier `WALLET_PREFERENCES`, holds wallet flags, hashes, proxy/LWS settings, restore
+  heights, and profile-specific keys. `KeyStoreHelper` uses a separate `wallet`
+  preferences file (`WALLET_PASS_PREFS_NAME`) for wrapped wallet secrets.
 - Use `commit = true` for security-relevant writes that must be durable before the
   next step (PIN hash, Keystore migration, profile removal, LWS config).
 - Node and log lists use DataStore (`store/NodeDataStore.kt`, `store/LogsDataStore.kt`).
-- Transport mode, proxy endpoint, custom node network, and auto-select preferences live in
-  `network/TransportModels.kt`; they are shared network identity and are covered by wipe.
+- Profile-scoped transport mode, proxy endpoint, custom node network, and auto-select
+  preferences live in `network/TransportModels.kt`. MAIN keeps the legacy keys; DECOY uses
+  separate keys and inherits neither MAIN's proxy nor node selection. The saved node
+  catalog, logs, cache, and Tor directories remain device-scoped and are covered by the
+  documented wipe rules.
 - Node records gain `useTls`; do not change the persisted `host`/`rpcPort`/`network` keys
   without a migration. `NetworkType_*` names remain part of the JSON contract.
 - Cache files are ephemeral. Any new airgapped export/import file must be covered by
   `AnonConfig.clearSpendCacheFiles` and the wipe path.
 - Never write wallet files, keys, seeds, or decrypted backups outside app-private
-  storage. The `FileProvider` exposes only `cache/logs`, `cache/backup`, and
-  `cache/exports`.
+  storage. The `FileProvider` exposes only `cache/logs`; backups and exports stay
+  in app-private cache files or the system document picker.
 - Adding a persisted key requires:
   - a constant in `util/Prefs.kt` or `model/node/Node.kt`;
   - profile-awareness if it can differ between main and decoy;
@@ -100,7 +115,6 @@ be treated as an account-wide sweep. Recheck wallet identity after asynchronous 
   must pause refresh, clear incompatible state, and fail closed.
 - Do not add exported components, deep links, implicit intents carrying wallet data,
   or new permissions without a review.
-- Do not add analytics, telemetry, crash reporting, or remote config.
 - Notification content must go through `StealthMode.notificationBody/title` where
   applicable. Do not include balances, heights, addresses, or transaction counts in
   stealth mode.
@@ -162,7 +176,7 @@ be treated as an account-wide sweep. Recheck wallet identity after asynchronous 
 - [ ] No new dependency outside the version catalog.
 - [ ] Static checks pass; runtime claims are marked unverified.
 
-## November 2026 anonymity implementation
+## Additional anonymity implementation invariants
 
 Use `LwsConfig.load/save` with the intended profile; never read legacy MAIN LWS keys in
 consumers or copy MAIN consent into DECOY. Diagnostic persistence uses `DiagnosticPolicy`

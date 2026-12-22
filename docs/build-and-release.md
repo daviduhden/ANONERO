@@ -12,14 +12,14 @@ Read the files at the revision you intend to build. Use the
 
 ## 2. Android build shape
 
-- Module: `:app`, namespace `io.anonero`.
+- Module: `:app`, namespace `dev.uhden`.
 - Flavors: `anon` (full) and `nero` (view-only). Application IDs are
   `dev.uhden.anon` and `dev.uhden.nero`.
 - Build types: `debug`, `release`, `stageNet` (debuggable, stagenet suffix).
 - ABI splits: `arm64-v8a`, `armeabi-v7a`, plus a universal APK. `x86_64` is absent because
   there is no native build target for it.
 - Release builds are deliberately unsigned in Gradle. The protected `sign-anon` and `sign-nero` jobs use independent keystores.
-- Release minification is currently disabled (`isMinifyEnabled = false`). Enabling it
+- Release minification is disabled (`isMinifyEnabled = false`). Enabling it
   requires reviewing JNI/reflection/kotlinx.serialization keep rules and instrumented
   validation.
 - `packaging.jniLibs.useLegacyPackaging = true` is enabled; changing it affects native
@@ -69,11 +69,17 @@ an `authorize` job that requires the repository owner as both `github.actor` and
 
 The Tests workflow checks out only the dispatched commit (`github.sha`). It has no
 revision-redirect input, so a dispatch cannot run cache-capable jobs against another
-revision. The separate Dependency Review workflow is also owner-gated and manual-only;
-it compares dependency snapshots between owner-supplied base and head refs with
-vulnerability checks enabled, no license policy, and no pull-request write permission.
-See [`docs/github-security.md`](github-security.md) for the GitHub security configuration
-and administrative procedures.
+revision. Shared shell logic lives in `.github/scripts/`: Gradle wrapper and
+Kotlin/C++ policy checks, Android SDK/NDK installation, runner disk cleanup,
+debug APK verification, lint XML summaries, native archive verification, and the
+bounded Gradle/emulator wrappers. Java setup enforces `verify-signature: true`;
+lint keeps its dependency cache read-only because it can run after a failed JVM job.
+Mixed-flavor artifacts include `anon-nero` in their upload names. The separate
+Dependency Review workflow is also owner-gated and manual-only; it compares
+dependency snapshots between owner-supplied base and head refs with vulnerability
+checks enabled, no license policy, and no pull-request write permission.
+See [`docs/github-security.md`](github-security.md) for the GitHub security
+configuration and administrative procedures.
 
 | Job | Purpose |
 | --- | --- |
@@ -81,11 +87,11 @@ and administrative procedures.
 | `unit` | `:app:testAnonDebugUnitTest` and `:app:testNeroDebugUnitTest` |
 | `lint` | Android Lint for both flavors; uploads HTML/XML reports |
 | `assemble` | Links `libanonero.so` and checks the API 29 floor without an emulator |
-| `jni-contract` | `python3 scripts/check-jni-contract.py` (source symbols, JNI types, constructors and callbacks) |
-| `i18n` | `python3 scripts/check-i18n.py` (parity, placeholders, unresolved resources, hardcoded text) |
+| `jni-contract` | `scripts/check-jni-contract.py`, `check-native-diagnostics.py`, `check-anonymity-boundaries.py`, `check-kotlin-cancellation.py`, `sync-release-test-jobs.py --check`, and the `scripts/tests` regression suite |
+| `i18n` | `python3 scripts/check-i18n.py` (locale parity, plural quantities, placeholders/formats, untranslated values, duplicate keys, raw/edge whitespace, unresolved R/@ references, hardcoded Kotlin/XML text across main and flavor resources) |
 | `native-language-policy` | Rejects project-owned Java sources |
 | `native` | Verifies the Monero submodule/patch series, then builds the pinned archives |
-| `instrumented` | API 35 emulator tests after `native` |
+| `instrumented` | API 35 emulator tests after `native` and `assemble` |
 
 The instrumented job builds both flavors before starting the emulator.
 It disables ABI splits for installation, checks the API floor and native
@@ -156,7 +162,12 @@ for final verification.
   `lib/<abi>/libanonero.so`.
 - `android-anon-release` holds `ANON_KEYSTORE_BASE64`, `ANON_KEYSTORE_PASSWORD`
   and public variable `ANON_CERT_SHA256`. `android-nero-release` holds the
-  corresponding `NERO_*` values. The aliases default to `anon` and `nero`.
+  corresponding `NERO_*` values. The signing jobs additionally accept optional
+  `ANON_KEY_PASSWORD`/`NERO_KEY_PASSWORD` secrets and `ANON_KEY_ALIAS`/`NERO_KEY_ALIAS`
+  variables; provisioning does not create them. Their absence falls back to the
+  keystore password and the flavor name. Provisioned PKCS#12 stores use the store
+  password as the key password; set a distinct `*_KEY_PASSWORD` only for an
+  externally created keystore.
 - The build checks 16 KiB ELF LOAD alignment of packaged arm64-v8a libraries,
   and signing checks ZIP alignment before and after signing.
 - The publish job refuses to overwrite an existing release’s assets.
@@ -178,7 +189,8 @@ for final verification.
    universal copies. Reject missing, extra or changed files.
    When the owner has configured GnuPG signing, sign the verified
    `SHA256SUMS` outside Actions. Verify and attach `SHA256SUMS.asc`
-   to the same draft and record its digest alongside the nine originals.
+   to the same draft and record its digest alongside the nine originals; it is
+   a manual tenth asset added after the workflow verifies the staged inventory.
 3. Require explicit owner authorization for public distribution. Advance
    authorization may cover promotion of this exact release once every
    check succeeds. An operator acting under that authorization can proceed
@@ -230,7 +242,7 @@ must leave builds to authorized CI runs.
 | Release APK count wrong | ABI split or flavor output missing | Build log and `app/build/outputs/apk/` |
 | minSdk verification fails | Manifest/AGP change | `app/build.gradle.kts` and `aapt2 dump badging` |
 | Signing fails | Missing/invalid release environment secrets | app-specific signing environment |
-| Localization check fails | Missing locale key or hardcoded text | `python3 scripts/check-i18n.py` |
+| Localization check fails | Missing locale key/plural, placeholder/format mismatch, untranslated copy, unresolved resource or hardcoded UI text | `python3 scripts/check-i18n.py` |
 | Workflow YAML invalid | Syntax/permissions/action pin error | Parse the YAML statically; do not run `act` |
 
 ## 9. Maintain the embedded release suite
@@ -242,7 +254,7 @@ Its aggregate requires all mandatory checks and the native artifact from that ru
 existing publication condition still requires instrumentation. No workflow run is
 implicitly authorized by preparing these files.
 
-The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The first three lines identify the application and Monero inputs. The remaining records cover the patches and staged files. CI checks these against the workspace before including the manifest in the artifact. This checks consistency, not publisher identity.
+The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The first three lines identify the application and Monero inputs; consumers verify `source_sha` and `monero_sha` against the checkout and verify the checkable patch/file inventory. `monero_describe` is informational metadata. This checks consistency within the run, not publisher identity.
 
 ## Candidate verification
 

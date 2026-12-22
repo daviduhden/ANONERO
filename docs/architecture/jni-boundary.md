@@ -3,14 +3,14 @@
 Kotlin declares calls to the Monero wallet API as `external` methods.
 The C++ adapter in [anonero.cpp](../../app/src/main/cpp/anonero.cpp) and
 [anonero.h](../../app/src/main/cpp/anonero.h) exports C symbols named
-`Java_io_anonero_*`. These names follow Kotlin's package hierarchy across
+`Java_dev_uhden_*`. These names follow Kotlin's package hierarchy across
 both Android application IDs.
 
 ## Trace a call
 
 ```mermaid
 flowchart LR
-    K["Kotlin external declaration"] --> E["Java_io_anonero_* export"]
+    K["Kotlin external declaration"] --> E["Java_dev_uhden_* export"]
     E --> H["handle lookup (jlong -> pointer)"]
     H --> W["wallet2 C++ API"]
     W --> R["status, primitive, string, or constructed Kotlin object"]
@@ -35,17 +35,18 @@ by `external-libs/` and linked as static archives. The app does not compile wall
   change places without changing the JVM descriptor. Review native call sites
   as well as parameter names when a constructor changes.
 - `JNI_OnLoad` caches global references to
-  `java/util/ArrayList`, `io/anonero/model/TransactionInfo`, `io/anonero/model/Transfer`,
-  `io/anonero/model/WalletListener`, `io/anonero/model/Wallet$Status`, and
-  `io/anonero/model/CoinsInfo`.
+  `java/util/ArrayList`, `dev/uhden/model/TransactionInfo`, `dev/uhden/model/Transfer`,
+  `dev/uhden/model/WalletListener`, `dev/uhden/model/Wallet$Status`, and
+  `dev/uhden/model/CoinsInfo`.
 - If a Kotlin class is renamed or moved, update `JNI_OnLoad` and every `FindClass`/
   `GetMethodID` before expecting the app to start.
 
 ## Apply a network route
 
 `WalletManager.setProxyJ` and `Wallet.setProxyJ` receive the wallet2 proxy URI. ANONERO
-sends an explicit `socks5://host:port` (bracketed IPv6) so `.onion`/`.i2p` names are
-resolved by the proxy, and sends an empty string to clear the proxy in system-VPN mode.
+sends an explicit `socks5://host:port` (bracketed IPv6) intended to make the proxy resolve
+`.onion`/`.i2p` names, and sends an empty string to clear the proxy in system-VPN mode.
+Wallet2's actual DNS/SOCKS parsing remains unverified without native/device evidence.
 A successful setter means wallet2 accepted the connector. Reachability is
 a separate check. JNI exposes no native proxy getter, so the handler must keep
 the manager and live wallet aligned when applying or clearing a route. See
@@ -171,9 +172,9 @@ Exports must catch C++ exceptions and use the operation's failure contract. The 
 contract check covers names, source types, callbacks and model constructors. Exception containment requires a
 separate review of each export.
 
-Message signing and verification accept a readable zero-length byte array.
-If a read fails, leave the Java exception pending and stop before calling
-wallet2. A failed snapshot conversion must discard the partial list. Keep
+Message signing and verification require a non-empty readable byte array; Kotlin
+and JNI reject an empty message before calling wallet2. If a read fails, leave the
+Java exception pending and stop before calling wallet2. A failed snapshot conversion must discard the partial list. Keep
 container allocation and conversion inside the C++ exception guard and check
 the runtime type of each element in an erased key-image collection.
 
@@ -189,13 +190,20 @@ Two additional transaction checks apply.
   `ScopedCallbackEnv` for callbacks.
 - Check every `ScopedUtfChars::get()` result for null before constructing a `std::string`.
   The scoped wrapper releases the JNI string on every return path.
-- Release every array/local reference on every return path.
-- `java2cpp_bytes` treats the Java array as input. `slowHash` releases it with `JNI_ABORT`
-  because the Java buffer must not be modified.
+- Release every array/local reference on every return path; `ScopedLocalRef::release()`
+  returns list references after successful construction and `ScopedByteArrayElements`
+  releases borrowed byte arrays with `JNI_ABORT`.
+- `java2cpp_bytes` treats the Java array as input. `slowHash` rejects variants outside
+  `0..2`, releases it with `JNI_ABORT`, and wipes its stack hash.
 - Delete local references for constructed Kotlin objects after adding them to a list.
-- Do not throw C++ exceptions across the boundary. Catch `std::exception` and `...` at the
-  export.
-- Validate `jint`/`jlong` before casting to `uint32_t`, `uint64_t`, or wallet2 enums.
+- Every export catches `...` at its boundary; cached listener method IDs are resolved
+  individually with exception checks in `JNI_OnLoad`.
+- Validate `jint`/`jlong` before casting to `uint32_t`, `uint64_t`, or wallet2 enums,
+  and check narrowing of native metadata/list sizes before publishing models.
+- Keep `app/proguard-rules.pro` aligned with JNI class, constructor, method, field and
+  native-symbol lookups; do not enable minification without a JNI smoke check.
+- Invalidate borrowed history/coins and disposed transaction handles only after native
+  close/disposal succeeds; `Wallet.signAndExportJ` stays private.
 
 ## Review and sign the same transaction
 
@@ -210,8 +218,8 @@ Two additional transaction checks apply.
 - `UnsignedTransaction.signJ` signs the **loaded** object. `Wallet.signAndExportJ` reloads
   the file from disk. Reloading permits the file to change after review.
   Preserve the loaded object through confirmation and signing.
-- NERO cannot bind an imported signed file to the reviewed destinations,
-  change and fee. Its UI keeps signed-file broadcast disabled.
+- Neither ANON nor NERO can bind an imported signed file to the reviewed
+  destinations, change, payment ID and fee. Both UIs keep signed-file relay disabled.
 - `Wallet.getHistoryJ` and `getCoinsJ` return borrowed pointers. They must not outlive the
   wallet.
 - `Coins.setFrozenJ`/`thawJ` use the output public key. Transaction construction uses the
@@ -237,10 +245,14 @@ Two additional transaction checks apply.
 - Keep `wallet->errorString()` out of logs. It can contain a file path or node
   endpoint. Log the operation and use the structured status for the UI.
 - Do not weaken `setTrustedDaemon(false)` for LWS on the native side.
-- LWS and daemon RPC share transport configuration. `Wallet_initJ` passes the mode to
-  wallet2, and `Wallet_lightWalletLogin` performs the LWS login. `https://` depends on
-  `0008-enforce-tls-for-https-daemon-address.patch` forcing SSL support in the Monero
-  wallet API. Do not reintroduce autodetect for a clearnet endpoint.
+- LWS and daemon RPC share transport configuration. `Wallet_initJ` passes the explicit
+  TLS flag and light-wallet mode to wallet2, and `Wallet_lightWalletLogin` performs the
+  LWS login. `0008-enforce-tls-for-https-daemon-address.patch` additionally forces SSL
+  support for a case-insensitive `https://` daemon address in the Monero wallet API. Do
+  not reintroduce autodetect for a clearnet endpoint. Upstream
+  `WalletManagerImpl::setDaemonAddress` keeps its own autodetect HTTP client; do not use
+  manager-level RPC methods over HTTPS/LWS until that native path is patched and verified
+  on both ABIs.
 - Keep the wallet's proxy and trust state consistent with the Kotlin security policy. The
   native layer must not silently fall back to a direct connection.
 

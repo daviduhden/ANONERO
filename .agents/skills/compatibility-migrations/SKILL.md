@@ -25,15 +25,15 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - `AGENTS.md`
 - `docs/features.md`
 - `docs/architecture/dependencies.md`
-- `app/src/main/java/io/anonero/util/backup/EncryptUtil.kt`
-- `app/src/main/java/io/anonero/util/backup/BackupHelper.kt`
-- `app/src/main/java/io/anonero/util/backup/BackupArchive.kt`
-- `app/src/main/java/io/anonero/util/PinHash.kt`
-- `app/src/main/java/io/anonero/util/KeyStoreHelper.kt`
-- `app/src/main/java/io/anonero/util/WalletKey.kt`
-- `app/src/main/java/io/anonero/util/WalletProfiles.kt`
-- `app/src/main/java/io/anonero/util/Prefs.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/util/backup/EncryptUtil.kt`
+- `app/src/main/java/dev/uhden/util/backup/BackupHelper.kt`
+- `app/src/main/java/dev/uhden/util/backup/BackupArchive.kt`
+- `app/src/main/java/dev/uhden/util/PinHash.kt`
+- `app/src/main/java/dev/uhden/util/KeyStoreHelper.kt`
+- `app/src/main/java/dev/uhden/util/WalletKey.kt`
+- `app/src/main/java/dev/uhden/util/WalletProfiles.kt`
+- `app/src/main/java/dev/uhden/util/Prefs.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
 - `external-libs/build.sh`
 - `external-libs/patches/apply.sh`
 - `gradle/libs.versions.toml`
@@ -62,15 +62,19 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - Historical `io.anonero.*` builds have separate app data and Android Keystore
   storage from `dev.uhden.*` builds. Never require uninstalling a historical
   build to recover or verify wallet access in the new installation. The
-  Kotlin and JNI namespace stays `io.anonero`.
+  Kotlin and JNI namespace is `dev.uhden`.
 
 ### Backups
 
 - v1: `Salted__` prefix, PBKDF2-HMAC-SHA256 11,000 iterations, AES-CBC. Read-only
-  compatibility.
+  compatibility and accepted only as unauthenticated legacy input.
 - v2: `ANONBAK2`, PBKDF2 600,000, AES-GCM, PIN-keyed wallet files (backup version 2).
+  Must use the authenticated envelope.
 - v3: same AEAD envelope, wallet files re-keyed to the seed passphrase (backup version
-  3).
+  3). Must use the authenticated envelope.
+- v4: authenticated envelope, independent archive password and explicit `pinKeyedCopy`
+  credential selection. Version 0 or a version/envelope mismatch is rejected before
+  credential selection.
 - Keep version syntax separate from the supported-version check. Verify complete
   JSON strings and numbers in `BackupVersionTest`, including zero-only decimal
   suffixes and integer overflow, before changing credential selection.
@@ -101,9 +105,13 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - `util/Prefs.kt` keys and `NodeFields` values are persisted.
 - `PREFS_TRANSPORT_MODE`, `PREFS_TRANSPORT_HOST`, `PREFS_TRANSPORT_PORT`,
   `PREFS_TRANSPORT_NETWORK`, `PREFS_NODE_AUTO_SELECT`, and `PREFS_NODE_PREFER_TRUSTED`
-  are the multitransport policy. `TransportConfig.load` migrates the legacy
+  are the MAIN multitransport policy. `TransportConfig.load` migrates the legacy
   `WALLET_USE_TOR`/`WALLET_PROXY`/`WALLET_PROXY_PORT` trio; `save` keeps those legacy
-  keys coherent for older readers.
+  MAIN keys coherent for older readers. DECOY uses separate `decoyNetworkTransport*`,
+  `decoyNetworkNode*` keys and defaults to embedded Tor; it never reads or writes MAIN's
+  legacy proxy keys. Active RPC node keys are profile-scoped via `nodePreferenceKey`
+  (MAIN keeps legacy `host`/`rpcPort`/etc.; DECOY uses `decoyHost`/`decoyRpcPort`/etc.).
+  The saved node catalog remains shared.
 - `PREFS_LWS_ENABLED`, `PREFS_LWS_HOST`, `PREFS_LWS_PORT`, and `PREFS_LWS_TLS` are the
   LWS configuration. `lwsTls` defaults to `false` for older installs; a clearnet LWS
   without TLS is rejected outside system VPN loopback. Require a new TLS confirmation. `.onion`/`.i2p`
@@ -115,6 +123,13 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - Main uses `PREFS_PIN_HASH`, `PREFS_PASSPHRASE_HASH`, `RESTORE_HEIGHT`; decoy uses
   `PREFS_DURESS_PIN_HASH`, `PREFS_DECOY_PASSPHRASE_HASH`,
   `PREFS_DECOY_CONFIGURED`, and its own restore height.
+- A restored or partially written preference value can have the wrong primitive type.
+  `util/Prefs.kt` safe readers treat it as absent for display/launch state. Security
+  loaders must still fail closed: `LwsConfig.load` returns disabled with a blank host,
+  `TransportConfig.load` blocks the route, credential hashes cannot match, corrupt
+  stealth values keep redaction and auto-lock enabled, and corrupt PIN throttle values
+  keep the gate locked. Profile removal clears both modern `walletSecret-` and legacy
+  `walletKey-`/wallet preference references.
 - `WalletSession.profile` is deliberately not persisted.
 
 ### Monero and toolchain
@@ -149,9 +164,9 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 ## Static checks
 
 ```sh
-grep -rn "ANONBAK2\|Salted__\|BACKUP_VERSION\|V2_ITERATIONS" app/src/main/java/io/anonero
-grep -rn "premigrate\|recoverInterruptedMigration\|setPassword" app/src/main/java/io/anonero
-grep -rn "PREFS_\|RESTORE_HEIGHT" app/src/main/java/io/anonero/util/Prefs.kt
+grep -rn "ANONBAK2\|Salted__\|BACKUP_VERSION\|V2_ITERATIONS" app/src/main/java/dev/uhden
+grep -rn "premigrate\|recoverInterruptedMigration\|setPassword" app/src/main/java/dev/uhden
+grep -rn "PREFS_\|RESTORE_HEIGHT" app/src/main/java/dev/uhden/util/Prefs.kt
 grep -rn "85f036ba7019cd36f08e8a38a27c37ea7b522618\|v0.18.5.4" README.md external-libs
 git ls-tree HEAD external-libs/monero
 git -C external-libs/monero status --short

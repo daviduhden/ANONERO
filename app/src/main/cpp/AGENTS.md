@@ -19,7 +19,7 @@ These instructions apply to `app/src/main/cpp/` and `app/CMakeLists.txt`. The ro
 ## 2. Contract with Kotlin
 
 - Every Kotlin `external fun` / `external get` must have a matching
-  `Java_io_anonero_*` export, and every export should have a Kotlin declaration.
+  `Java_dev_uhden_*` export, and every export should have a Kotlin declaration.
   `scripts/check-jni-contract.py` checks export names and JNI source types,
   four model constructor contracts and four delivered listener callbacks.
   Verify generated signatures and linkage in CI. The receiver of a Kotlin
@@ -28,11 +28,11 @@ These instructions apply to `app/src/main/cpp/` and `app/CMakeLists.txt`. The ro
   (`Wallet_setSeedLanguage`, `Wallet_getStatusJ`, `Wallet_isSynchronizedJ`). Do not add
   to that list without a documented reason and a Kotlin-side review.
 - JNI class names in `JNI_OnLoad` and in `GetMethodID` calls are a binary contract:
-  - `io/anonero/model/TransactionInfo`
-  - `io/anonero/model/Transfer`
-  - `io/anonero/model/WalletListener`
-  - `io/anonero/model/Wallet$Status`
-  - `io/anonero/model/CoinsInfo`
+  - `dev/uhden/model/TransactionInfo`
+  - `dev/uhden/model/Transfer`
+  - `dev/uhden/model/WalletListener`
+  - `dev/uhden/model/Wallet$Status`
+  - `dev/uhden/model/CoinsInfo`
 - Constructor signatures are part of the contract. When changing a Kotlin model whose
   primary constructor is called from JNI, update the matching `GetMethodID` signature
   and the argument order together. Relevant sites:
@@ -43,9 +43,10 @@ These instructions apply to `app/src/main/cpp/` and `app/CMakeLists.txt`. The ro
 - Handles are `jlong` values holding raw C++ pointers. They are opaque to Kotlin.
   Never expose a raw pointer, dereference an unchecked handle, or keep a handle after
   the owning object is disposed.
-- `PendingTransaction` and `UnsignedTransaction` handles are owned by wallet2. Dispose
-  them through the existing wallet methods where provided; do not add a second owner
-  or a finalizer that races with wallet2.
+- `PendingTransaction` is released through `Wallet.disposeTransaction` (wallet2 owns
+  the object); `UnsignedTransaction` is deleted by
+  `Wallet.disposeUnsignedTransaction`. Each wrapper has exactly one native owner. Do
+  not add a second owner or a finalizer that races with disposal or wallet close.
 - Install a single `MyWalletListener` per wallet during startup before enabling refresh.
   Replace or clear only its global Java target under the listener mutex. A callback
   holding a local reference can finish against that target. Destroy the adapter only
@@ -124,6 +125,12 @@ Additional rules:
   remains a fallback only when Polyseed lookup returns false normally.
 - Keep `setTrustedDaemon`, `setProxy`, and light-wallet calls faithful to wallet2. Do
   not “fix” trust by hardcoding a safe-looking value on the native side.
+- `Wallet.initJ` forwards the explicit TLS flag and light-wallet mode. Patch 0008 forces
+  TLS for `https://` addresses and must not reintroduce autodetect for cleartext/LWS
+  HTTPS paths. Upstream manager-level RPC methods keep their own autodetect HTTP client;
+  do not use them for HTTPS/LWS until that native path is patched and device-tested.
+- Never log `wallet->errorString()`; it may contain wallet paths or node endpoints.
+  Return it only through the structured status result.
 - Do not weaken validation to make a test or UI path easier.
 
 ## 6. Build integration
@@ -144,7 +151,7 @@ Additional rules:
 
 1. Confirm the operation cannot be done with an existing Kotlin/wallet2 method.
 2. Add the Kotlin `external` declaration with an explicit, stable name.
-3. Add the matching `Java_io_anonero_...` export with the correct `JNIEnv*`/`jobject`
+3. Add the matching `Java_dev_uhden_...` export with the correct `JNIEnv*`/`jobject`
    parameters.
 4. Add a Kotlin wrapper that validates inputs, checks null/status, and maps failures to
    a safe result. Do not let callers see raw handles.

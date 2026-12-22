@@ -1,11 +1,30 @@
 # Release evidence
 
-## Development after 2.1.0
+## Development after 2.2.0
 
-Changes to native snapshots, input selection, transport preferences, clipboard
-handling, account ownership and message signing have static review only.
-The [device matrix](ROADMAP.md) and [open checks](TODO.md) apply to this work.
-No historical report validates the updated JNI signature or patch set.
+The changes after the `v2.2.0` tag add NERO unsigned pay-to-many support,
+single-send owner binding, fail-closed corrupt-preference reads, serialized Tor
+recovery with confirmed stop and endpoint validation, profile-scoped
+transport/active-node settings, route-identity reconnects, VPN registration
+retry, external-provider editor coherence, backup version/node validation,
+lock-overlay/modal isolation, off-main refresh work, LWS
+IPv6/typed-consent/remote-proxy TLS hardening, node selection/setup validation
+and rollback fixes, ANON/NERO QR/UR and payment-ID interoperability hardening,
+cancellation-safe diagnostic cleanup, a `dev.uhden` Kotlin/JNI namespace move,
+expanded synthetic test coverage and stronger static checks. These changes have
+static review only; no recorded build, test or device run covers them. The
+[device matrix](ROADMAP.md) and [open checks](TODO.md) apply to this work. No
+historical report validates the updated JNI signature, namespace or patch set.
+
+## 2.2.0 baseline
+
+The repository tag `v2.2.0` points to `bc6a7ec` with version code 10. Recorded
+CI results for that committed baseline are Tests run `50793937981` and Release
+run `50802847267`; both passed before the changes listed above. Those runs do
+not establish publication or physical-device and upgrade behavior, and they do
+not cover the later changes. Confirm current release visibility and assets
+from GitHub Releases and the authorized Release run before describing 2.2.0 as
+published.
 
 ## Published baseline
 

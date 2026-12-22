@@ -1,6 +1,7 @@
 # ANONERO 2.2.0
 
-ANON is the full Monero wallet. NERO is its view-only companion.
+Anonymity is ANONERO's primary goal, with privacy and security as required
+supporting pillars. ANON is the full Monero wallet. NERO is its view-only companion.
 
 ## Changes since 2.1.0
 

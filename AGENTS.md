@@ -119,12 +119,12 @@ Key process facts:
 
 | Path | Responsibility |
 | --- | --- |
-| `app/src/main/java/io/anonero/` | Android application, services, models, UI, utilities |
-| `app/src/main/java/io/anonero/model/` | Wallet2-facing Kotlin models and `external` declarations |
-| `app/src/main/java/io/anonero/services/` | Transport, wallet lifecycle, sync thread, state, foreground service |
-| `app/src/main/java/io/anonero/network/` | Transport policy, proxy endpoints, node-network selection |
-| `app/src/main/java/io/anonero/ui/` | Compose screens, navigation, theme, components |
-| `app/src/main/java/io/anonero/util/` | PIN/Keystore, profiles, backups, formatting, privacy settings |
+| `app/src/main/java/dev/uhden/` | Android application, services, models, UI, utilities |
+| `app/src/main/java/dev/uhden/model/` | Wallet2-facing Kotlin models and `external` declarations |
+| `app/src/main/java/dev/uhden/services/` | Transport, wallet lifecycle, sync thread, state, foreground service |
+| `app/src/main/java/dev/uhden/network/` | Transport policy, proxy endpoints, node-network selection |
+| `app/src/main/java/dev/uhden/ui/` | Compose screens, navigation, theme, components |
+| `app/src/main/java/dev/uhden/util/` | PIN/Keystore, profiles, backups, formatting, privacy settings |
 | `app/src/main/cpp/` | Project-owned C++ JNI adapter |
 | `external-libs/` | Pinned Monero and dependency build, patches, static archives |
 | `scripts/` | Static CI checks (JNI symbol parity, localization) |
@@ -137,7 +137,7 @@ Key process facts:
   native build glue. JNI is the only Kotlin/native boundary.
 - New project-owned source files and scripts use the full Apache-2.0 license
   header with `Copyright (c) 2026, David Uhden Collado`. Copy the header from
-  `app/src/main/java/io/anonero/model/ManagedWalletSlot.kt` and adapt the comment
+  `app/src/main/java/dev/uhden/model/ManagedWalletSlot.kt` and adapt the comment
   delimiters to the language. Use the full notice rather than a short identifier.
   Keep script shebangs on the first line and preserve
   existing license notices and attributions. For a wholly new file, include only
@@ -173,7 +173,9 @@ then security; when they conflict, do not silently trade one for another: stop a
    saved state, or test fixtures.
 4. **The spend key is only present when the wallet is unlocked.** Background sync must
    not expose spend capability. The lock screen must remain above the UI until
-   `stopBackgroundSync` succeeds.
+   `stopBackgroundSync` succeeds, consume Back/pointer input, and hide the underlying
+   subtree from accessibility. Dialog windows and sheets must close and clear drafts on
+   lock. Seed confirmation cannot be skipped when seed loading fails.
 5. **Transport is explicit and fail-closed.** Embedded Tor is the default and preferred
    path. The allowed transports are embedded Tor, external Tor (Orbot/InviZible),
    external I2P (i2pd/InviZible/official I2P Java), a custom SOCKS5 proxy, and the user-selected system
@@ -184,11 +186,17 @@ then security; when they conflict, do not silently trade one for another: stop a
    I2P modes reach `.i2p`, system VPN reaches clearnet, and a custom proxy reaches the
    network the user explicitly chose. An LWS destination whose network does not match
    the selected transport is rejected; there is no cross-transport or clearnet fallback.
+   A non-loopback custom SOCKS5 proxy requires TLS for LWS and RPC because SOCKS5 does
+   not encrypt the device-to-proxy payload.
 6. **LWS is untrusted.** Keep `setTrustedDaemon(false)` before and after login. Only
-   the public address and view key may be sent.
+   the public address and view key may be sent. Enabling or changing a server requires
+   consent bound to the saved baseline and approved configuration; disabling preserves
+   the saved endpoint, and strict IPv4/IPv6 hosts are normalized before storage.
 7. **Profile isolation.** Main and decoy wallets have separate files, Keystore secrets,
-   PIN hashes, passphrase hashes, and restore heights. Never read, copy, back up, or
-   wipe the other profile implicitly.
+   PIN hashes, passphrase hashes, restore heights, LWS settings, transport settings and
+   active RPC endpoint keys. Never read, copy, back up, or wipe the other profile
+   implicitly. The saved node catalog, logs, cache and Tor state directory remain
+   device-scoped and are documented limits.
 8. **Encryption stays authenticated.** V4 backups retain the ANONBAK2 AEAD format. Do not
    write new data with the legacy unauthenticated CBC format. Do not lower KDF
    iteration counts or key sizes. A plaintext backup archive may exist only in the
@@ -207,11 +215,13 @@ then security; when they conflict, do not silently trade one for another: stop a
 Before implementing any new feature, answer: (1) what additional information does it
 reveal; (2) can it link identities, connections or activities; (3) how can that exposure
 be reduced without harming fund safety? Record the answers for new/changed boundaries.
-Persist only reviewed fixed diagnostic events. LWS configuration and consent are per
-profile: MAIN keeps legacy `lws*` keys; DECOY uses separate `decoyLws*` keys, disabled by
-default. Shared transport/RPC contexts and unauthenticated SOCKS do not provide circuit
-isolation. See `docs/security-model.md` for implemented controls,
-threat models, regression requirements and remaining boundaries.
+Persist only reviewed fixed diagnostic events. LWS configuration/consent, transport
+selection and active RPC endpoint keys are per profile: MAIN keeps legacy keys; DECOY
+uses separate `decoyLws*` and `decoyNetwork*` keys, disabled/default embedded Tor, and
+never inherits MAIN's proxy or node selection. Shared node catalog, cache, logs, Tor
+directories and external providers do not provide per-profile circuit isolation. See
+`docs/security-model.md` for implemented controls, threat models, regression
+requirements and remaining boundaries.
 
 ## 5. Build, test, and evidence policy
 
@@ -308,7 +318,7 @@ Treat a failed credential rollback as an uncertain wallet state. Preserve recove
   backup-export paths to it.
 - Production application IDs are `dev.uhden.anon` and `dev.uhden.nero`. Preserve
   each ID and signing identity for updates. Historical `io.anonero.*` packages
-  remain separate installs. Keep Kotlin and JNI in the `io.anonero` namespace.
+  remain separate installs. Keep Kotlin and JNI in the `dev.uhden` namespace.
   See [Android release signing](docs/android-release-signing.md).
 - Preserve persisted formats unless a migration is explicitly designed:
   - backup prefix `ANONBAK2` for v2/v3/v4; legacy `Salted__` v1 must still restore;
@@ -317,7 +327,8 @@ Treat a failed credential rollback as an uncertain wallet state. Preserve recove
     next successful unlock;
   - Keystore migration snapshots (`.premigrate`);
   - SharedPreferences keys in `util/Prefs.kt` and `model/node/Node.kt`;
-  - LWS host/port/TLS format and the transport mode/proxy/network keys;
+  - LWS host/port/TLS format and the legacy MAIN transport mode/proxy/network keys
+    plus the separate DECOY transport and active-node keys;
   - JNI constructor signatures and symbol names;
   - Monero submodule commit and patch series.
 - Wallet2 behavior is the reference for transaction construction, fee selection, ring
@@ -472,6 +483,10 @@ Rules for documentation:
   implemented and statically reviewed. Live provider availability, DNS behavior,
   wallet2 `socks5://`/HTTPS handling, and Android per-app VPN routing remain unverified.
   `TRANSPORT_VPN` proves a VPN network exists, not that ANONERO is included or leak-free.
+  Embedded Tor has no bridge/pluggable-transport configuration; external providers must
+  be started separately by the user. Most external providers are validated by loopback
+  SOCKS5 probing rather than app-specific identity checks; only I2P Java has package
+  visibility checks.
 - No Gradle dependency lockfile or dependency verification metadata is checked in;
   generating them requires a resolution step that is not permitted locally.
 - The decoy wallet is separation of wallet files and secrets, **not** plausible
@@ -482,10 +497,13 @@ Rules for documentation:
   syncing. LWS sees the view key and incoming transaction metadata.
 - Seven patches of the series are adapted from the `monero_c` lineage and are licensed
   under LGPL-3.0; `0008-enforce-tls-for-https-daemon-address.patch` is project-original
-  and Apache-2.0. Container-only patches 0009 and 0010 retain the upstream header licenses. See `external-libs/patches/README.md` and `LICENSE-LGPL-3.0`.
-- NERO signed-file broadcast is disabled. Resume it only when wallet2 can validate
-  actual outputs, fees and change against the reviewed payment and submit the same
-  validated object. Include substituted and multi-transaction fixtures in CI. The Kotlin
+  and Apache-2.0. Container-only patches 0009 and 0010 are project-original Apache-2.0;
+  verify the upstream MIT notices in the pinned headers before redistribution. See
+  `external-libs/patches/README.md` and `external-libs/patches/LICENSE-LGPL-3.0`.
+- Signed-file relay is disabled in both ANON and NERO. Resume it only when wallet2 can
+  validate actual outputs, fees, payment ID and change against the reviewed payment and
+  submit the same validated object. Include substituted and multi-transaction fixtures in
+  CI. Exported signed files are for external broadcast; label the UI accordingly. The Kotlin
   native declaration stays private and the static boundary check rejects application
   call sites.
 - V4 archives require an independent password. Keep the seed passphrase for
@@ -509,14 +527,44 @@ background sync and reject mismatched watch-only status. Legacy proxy onboarding
 transport editor.
 
 Never infer a local LWS from a SOCKS destination. Cleartext clearnet LWS is
-limited to loopback in system VPN mode. Direct authorization requires successful
-VPN monitoring. Compare the latest saved profile before reusing consent.
-Pending payment rows must match the request supplied to JNI, including order,
-account and amounts. Imported signing summaries take precedence over routes.
+limited to loopback in system VPN mode; loopback aliases normalize to `127.0.0.1`.
+Remote custom proxies require TLS; malformed/whitespace hosts and invalid transport
+configurations are rejected before persistence or compatibility checks.
+Direct authorization requires successful VPN monitoring and retries registration
+only on a later authorization. Compare the latest saved profile before reusing
+consent. Pending payment rows must match the request supplied to JNI, including
+order, account and amounts. Imported signing summaries take precedence over routes.
 
 For outbound wallet activity, reject stale profile or transport snapshots after
 proxy acquisition. Refresh callbacks must keep an offline wallet offline and must
-have a current ready transport before reconnecting.
+have a current ready transport before reconnecting. Compare route identity rather
+than node-selection preferences when reusing an applied route; clear applied and
+recovery state under the transport lock on failure. Serialize embedded-Tor actions
+and tag listener publications with a run token; reject stale callbacks and reapply
+a restarted endpoint only for the captured wallet/profile/config/LWS snapshot.
+Validate embedded listeners as loopback with a valid port, confirm daemon-off on
+stop, fail startup/timeout closed, keep the daemon-may-be-running guard and queue a
+confirmed stop after a partial start, and stop embedded Tor on failed wallet startup.
+Clear in-memory Tor event logs on start, stop, dispose, profile change, wipe and UI
+lock; finish diagnostic clear/export cleanup across cancellation.
+Serialize wallet open, wipe, transport changes and reconnects through the wallet
+network lock; clear native and UI daemon trust and sync state on failure.
+Single-recipient and multi-recipient construction and unsigned export bind the
+displayed wallet, profile and account through the exact pending wrapper; reject
+and dispose failed native pending objects before publishing them, refresh wallet
+state after successful QR imports, preserve an existing draft when an unsigned import
+fails validation, and keep signed-file relay disabled in both builds. QR imports and
+exports serialize with wallet lifecycle operations, cap payloads (2 MiB for animated QR),
+and remove scratch files on every exit path. Use the versioned view-only key payload
+codec (`NeroKeyPayloadCodec`) and reject unsupported versions or malformed keys; restore
+previews must not display seeds or node credentials. Wrong-typed preferences cannot crash startup or grant network/view-key
+authority: LWS loads disabled, transport blocks the route, credential hashes do not
+match, corrupt PIN throttles stay locked, and stealth redaction stays enabled.
+Transport/LWS writes share the wallet network lock. Backup validation distinguishes
+unauthenticated legacy v1 CBC from authenticated ANONBAK2 v2/v3 and v4, validates and
+untrusts restored nodes, and persists a legacy active node only when current transport
+and TLS policy accepts it. Profile removal clears legacy as well as current wrapped-key
+references and only the active profile's LWS/transport/active-node keys.
 
 ## Continuous Agent & Skills Maintenance
 
@@ -539,7 +587,9 @@ When a parser has a finite allowlist, review allocations before validation as we
 
 Use only `main` for development and distribution. Never create release branches.
 Identify each version by an immutable annotated `v<SemVer>` tag on main,
-including prereleases such as `v2.1.0-beta.1`. Sign with the configured identity.
+including prerelease forms when a version gate permits them. Create tags with the
+configured identity; the release workflow checks annotation and target commit but not
+a tag signature, so verify any required tag signature separately before publication.
 The Android version omits the leading v. Tag pushes never dispatch workflows.
 Review the exact draft and asset digests before an authorized publication.
 Never reuse beta APKs or infer authorization from a workflow result.

@@ -36,6 +36,7 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 - `.github/dependabot.yml`
 - `docs/ci/README.md`
 - `scripts/check-jni-contract.py`
+- `scripts/check-native-diagnostics.py`
 - `scripts/check-i18n.py`
 - `app/build.gradle.kts`
 - `gradle/libs.versions.toml`
@@ -118,9 +119,9 @@ git diff --check
 git status --short
 find app/src -name '*.java'
 grep -rn "usesCleartextTraffic\|allowBackup\|exported=" app/src/main/AndroidManifest.xml
-grep -rn "getAmountFromDouble\|toDouble()" app/src/main/java/io/anonero
-grep -rn "setTrustedDaemon" app/src/main/java/io/anonero
-grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java/io/anonero
+grep -rn "getAmountFromDouble\|toDouble()" app/src/main/java/dev/uhden
+grep -rn "setTrustedDaemon" app/src/main/java/dev/uhden
+grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java/dev/uhden
 ```
 
 GitHub security configuration checks:
@@ -158,14 +159,23 @@ For every new feature ask what information it reveals, which identities/connecti
 activities it links, and how to reduce exposure without harming fund safety. Run the
 allowed source guards `python3 scripts/check-native-diagnostics.py` and
 `python3 scripts/check-anonymity-boundaries.py`. Review narrow textual guards alongside
-code; they do not prove packet routing, concurrency or native correctness.
+code; they do not prove packet routing, concurrency or native correctness. The native
+diagnostic guard scans all applied patch additions with reviewed allowlists and
+comment-stripped adapter code; the anonymity guard also validates manifest permissions,
+exported components, backup exclusions, FileProvider paths, `FLAG_SECURE`, lock-overlay
+semantics and the new transaction/preference/wipe boundaries. The release synchronizer
+validates exact shared jobs, authorization dependencies, permissions, cache policy and
+build/publish gates; its negative tests run only in CI.
 
 
 Also run `python3 scripts/check-kotlin-cancellation.py` and
 `python3 scripts/sync-release-test-jobs.py --check` as allowed source checks. Constructor
 contracts cover native source types, four model constructors and four callbacks.
 Generated descriptors still require CI. i18n discovers
-all strings*.xml feature catalogs while keeping strings.xml mandatory. Static-checker
+all strings*.xml feature catalogs while keeping strings.xml mandatory, rejects missing
+locale keys/plurals/quantities, placeholder or printf-format mismatches, possible
+untranslated English prose, unresolved `R.string`/`@string` references, unsupported
+locale directories, and hardcoded Kotlin/notification/XML UI prose. Static-checker
 regressions under scripts/tests execute only in CI, not locally.
 
 For instruction maintenance, use `python3 scripts/validate-agent-knowledge.py --scope worktree`

@@ -36,19 +36,19 @@ These are linkability-reduction measures, not guarantees:
 
 - `AGENTS.md`
 - `app/AGENTS.md`
-- `app/src/main/java/io/anonero/model/Wallet.kt`
-- `app/src/main/java/io/anonero/model/WalletManager.kt`
-- `app/src/main/java/io/anonero/model/Coins.kt`
-- `app/src/main/java/io/anonero/model/CoinsInfo.kt`
-- `app/src/main/java/io/anonero/model/TransactionHistory.kt`
-- `app/src/main/java/io/anonero/model/TransactionInfo.kt`
-- `app/src/main/java/io/anonero/model/PendingTransaction.kt`
-- `app/src/main/java/io/anonero/model/UnsignedTransaction.kt`
-- `app/src/main/java/io/anonero/model/SigningSummary.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
-- `app/src/main/java/io/anonero/services/MoneroHandlerThread.kt`
-- `app/src/main/java/io/anonero/ui/onboard/OnboardViewModel.kt`
-- `app/src/main/java/io/anonero/util/MoneroAmount.kt`
+- `app/src/main/java/dev/uhden/model/Wallet.kt`
+- `app/src/main/java/dev/uhden/model/WalletManager.kt`
+- `app/src/main/java/dev/uhden/model/Coins.kt`
+- `app/src/main/java/dev/uhden/model/CoinsInfo.kt`
+- `app/src/main/java/dev/uhden/model/TransactionHistory.kt`
+- `app/src/main/java/dev/uhden/model/TransactionInfo.kt`
+- `app/src/main/java/dev/uhden/model/PendingTransaction.kt`
+- `app/src/main/java/dev/uhden/model/UnsignedTransaction.kt`
+- `app/src/main/java/dev/uhden/model/SigningSummary.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
+- `app/src/main/java/dev/uhden/ui/onboard/OnboardViewModel.kt`
+- `app/src/main/java/dev/uhden/util/MoneroAmount.kt`
 
 ## Invariants
 
@@ -99,11 +99,11 @@ These are linkability-reduction measures, not guarantees:
 ## Static checks
 
 ```sh
-grep -rn "getAmountFromDouble\|toDouble()\|Double" app/src/main/java/io/anonero/ui app/src/main/java/io/anonero/model
+grep -rn "getAmountFromDouble\|toDouble()\|Double" app/src/main/java/dev/uhden/ui app/src/main/java/dev/uhden/model
 grep -rn "createTransaction\|createSweepTransaction\|createTransactionMultDest" app/src/main/java
-grep -rn "store()\|refreshHistory()\|disposePendingTransaction" app/src/main/java/io/anonero
-grep -rn "confirmationMessage\|SigningSummary" app/src/main/java/io/anonero
-grep -rn "SWEEP_ALL\|Long.MAX_VALUE" app/src/main/java/io/anonero
+grep -rn "store()\|refreshHistory()\|disposePendingTransaction" app/src/main/java/dev/uhden
+grep -rn "confirmationMessage\|SigningSummary" app/src/main/java/dev/uhden
+grep -rn "SWEEP_ALL\|Long.MAX_VALUE" app/src/main/java/dev/uhden
 python3 scripts/check-jni-contract.py
 ```
 
@@ -140,9 +140,22 @@ Callbacks see no active owner during close. Profile removal must check the manag
 and auxiliary reservations and preserve credentials on incomplete file deletion.
 
 Normalize only the payment URI scheme boundary. Reject duplicate recognized fields and
-keep wallet2 address validation. Before publishing a spend export, remove stale artifacts
-and verify the new file is nonempty and regular. Bound QR reads independently from the
-document-export option, and check that the requesting wallet and profile are still current.
+keep wallet2 address validation. Standard Monero URIs use `tx_payment_id`; accept
+`payment_id` only as a documented alias, reject both together, and require the 64-hex long
+payment ID accepted by wallet2 `createTransaction`. Bind the payment ID into pending
+review and display wallet2's imported payment ID; reject a scanned payment ID in
+PayToMany rather than dropping it. Clear the scanned payment ID only when the address
+changes, not when the amount changes. Before publishing a spend export, remove stale
+artifacts and verify the new file is nonempty and regular. Bound QR reads and animated QR
+payloads (currently 2 MiB) independently from the document-export option, preflight UR
+fragmentation, reject non-regular/symlink scratch files, show file-only fallback text and
+disable the QR CTA when no UR can be produced, and check that the requesting wallet,
+profile, account and lock state are still current. Per-recipient PayToMany scanning rejects
+UR results before any wallet import; only the wallet-level scanner imports UR payloads.
+Wrap native import, export, signing, broadcast and review-state loading in the wallet
+network lock and refresh native coins after explicit imports even on an offline signer.
+Failed unsigned imports validate before disposing the existing draft; review state checks
+the active account owner and only marks reviewed validity after all session checks pass.
 
 ## Maintenance & Continuous Learning
 
@@ -152,11 +165,16 @@ closest AGENTS.md and the skills index for stale guidance. Run the read-only
 `python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
 AK004 warnings for relevance and run regression tests only in authorized CI.
 
-Keep signed-file broadcast disabled until wallet2 validates the same object that
-will be submitted against reviewed recipients, amounts, fees and change. For
-pending transactions, verify the reviewed wallet, account, profile and object
-are still current before starting an operation. A point-in-time check does not
-prevent a concurrent close.
+Keep signed-file relay disabled in both ANON and NERO until wallet2 validates the same
+object that will be submitted against reviewed recipients, amounts, fees, payment ID and
+change. ANON may sign a reviewed imported unsigned transaction and export the signed file
+for external broadcast only; label that limitation. For pending transactions, verify the
+reviewed wallet, account, profile and object are still current before starting an
+operation, reject multi-transaction pending sets for review, and keep the retryable
+reviewed validity separate from mutable native status after a failed sign/export attempt.
+A point-in-time check does not prevent a concurrent close. View-only QR key payloads use
+`NeroKeyPayloadCodec` with exact version/field validation; restore previews and QR
+dialogs must not expose seeds or node credentials.
 
 Allocate receive subaddresses on explicit requests. A balance, label or history
 refresh can run repeatedly without a user asking to share a new address. Capture
@@ -183,8 +201,20 @@ Exercise a concurrent sync and account switch during mutation on both ABIs.
 
 Use WalletState.accountOwner for account actions. Capture the wallet, major
 index and profile before launching work. Check isCurrentAccount before and
-after native operations. For Pay to Many, pass that same index to construction
-and verify the exact pending wrapper on both sides of unsigned export.
+after native operations. For both single-recipient Send and Pay to Many, pass
+that same owner/index to construction and verify the exact pending wrapper on
+both sides of unsigned export. In NERO, preflight the same recipient total for
+key images before multi-destination construction; after importing key images,
+submit the unchanged form without relaxing the single-use draft guard.
+
+View-only multi-destination payments use the same wallet2 transaction set and
+`confirmationMessage` review as ANON, but signed-file broadcast stays disabled.
+Key-image preflight checks `hasUnknownKeyImages()` rather than only the known
+view-only balance, so a fresh NERO wallet can enter the output/key-image
+exchange. After a successful key-image import, refresh history, outputs and
+`WalletState` before resubmitting the unchanged form; wallet2 still decides fees
+and selection. A nonzero native handle with non-OK status or a nonempty error
+string must be disposed and invalidated before any pending wrapper is published.
 
 When a stable Boolean captures a nullable account check, Kotlin can narrow
 the immutable owner after the validity guard. Keep the live session check

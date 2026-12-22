@@ -15,7 +15,9 @@ a verdict. A successful job can still contain warnings or a sanitizer report.
    cannot show which tools ran.
 3. Preserve the first failure, exit status, reports and relevant diagnostics
    before any authorized retry. Keep each attempt separate. Mark cancellations,
-   expired artifacts and missing reports explicitly. Redact wallet data,
+   expired artifacts and missing reports explicitly. A cancelled run can still
+   contain an earlier failed job; inspect each job's steps instead of treating
+   the cancellation as proof that nothing ran. Redact wallet data,
    addresses, credentials, QR payloads and private endpoints.
 4. Identify whether the failing component belongs to the application, the
    build configuration, an upstream dependency or the runner. Check other
@@ -33,8 +35,10 @@ ownership, synchronization and permission requirements.
 
 | Symptom | What to check |
 | --- | --- |
-| Gradle fails before configuration | Confirm the wrapper JAR exists at the tested SHA and matches the wrapper validation policy. Inspect the first dependency resolution error before changing repositories or pins. |
-| Maven returns HTTP 429 or an SDK download times out | Identify the URL, failing task and cache key. Distinguish root classpath resolution from a task already in progress. The [Gradle wrapper script](../../.github/scripts/run-gradle-ci.sh) limits retries to eligible failures. Preserve application and test failures. |
+| Gradle fails before configuration | Confirm the wrapper JAR exists at the tested SHA as checked by `setup-gradle` (`validate-wrappers: true`). Inspect the first dependency resolution error before changing repositories or pins. |
+| Maven returns HTTP 429 during pre-task configuration | Identify the URL, failing task and cache key. Distinguish pre-task configuration resolution (root classpath or a project compile/lint classpath) from a task already in progress. The [Gradle wrapper script](../../.github/scripts/run-gradle-ci.sh) retries once after 120–180 seconds only for Maven Central GET/HEAD 429 failures. Preserve application and test failures. |
+| An SDK download times out | Check runner and network state before rerunning an authorized workflow. [The SDK installer](../../.github/scripts/install-android-sdk.sh) has no automatic retry. |
+| Android SDK setup cannot recreate `/usr/local/lib/android` | Keep the preinstalled SDK parent directory when freeing runner disk space in any job that uses `setup-android`; the non-root runner cannot recreate `/usr/local/lib`. |
 | A cache hit still causes downloads | Check which job saved the entry and whether it contained the required modules. Compare a cold run with a successful restore using the same inputs. Keep release dependency caches disabled. |
 | Native sources or patches are missing | Compare the Monero gitlink, checked-out submodule SHA, patch inventory and checksums. Inspect the first rejected patch. Preserve the pinned source and exact application requirements. |
 | A generated build tool cannot execute | Check whether the generator was compiled for the host or for Android. Host generators must run on the runner. Inspect the target compiler separately. |
@@ -62,6 +66,37 @@ ownership, synchronization and permission requirements.
   [privacy checks](../../scripts/check-anonymity-boundaries.py) to locate
   source violations. Device execution is still required for native lifetime,
   callback ordering and failure recovery.
+
+## Workflow helper scripts
+
+The workflows keep shell and report logic in `.github/scripts/` so the shared
+suite and release workflow execute the same checks:
+
+- [check-gradle-wrapper.sh](../../.github/scripts/check-gradle-wrapper.sh)
+  requires the wrapper JAR, wrapper properties, and pinned
+  `distributionSha256Sum` before Gradle runs; `setup-gradle` with
+  `validate-wrappers: true` validates the wrapper JAR itself.
+- [install-android-sdk.sh](../../.github/scripts/install-android-sdk.sh)
+  installs unpinned `platform-tools`, the pinned platform/build tools
+  (`standard`), and pins the NDK/CMake in `native` mode, then asserts `aapt2` or
+  NDK presence.
+- [free-runner-disk.sh](../../.github/scripts/free-runner-disk.sh) removes
+  optional runner toolchains. Android jobs that invoke disk cleanup must pass
+  `--keep-android`.
+- [verify-debug-apks.sh](../../.github/scripts/verify-debug-apks.sh) checks
+  flavor package IDs, the API 29 floor, `targetSdk`, JNI libraries, and, when
+  requested, exactly one AndroidTest APK with the matching target package.
+- [lint-summary.py](../../.github/scripts/lint-summary.py) verifies both
+  lint XML reports use the `<issues>` root and writes only per-flavor counts.
+- [check-kotlin-cpp-policy.sh](../../.github/scripts/check-kotlin-cpp-policy.sh)
+  rejects project-owned Java sources.
+- [install-native-archives.sh](../../.github/scripts/install-native-archives.sh)
+  verifies manifest provenance and checksums before installation.
+- [run-gradle-ci.sh](../../.github/scripts/run-gradle-ci.sh) retries one
+  eligible pre-task Maven Central 429 and rejects task/compilation/mixed failures.
+- [run-instrumented.sh](../../.github/scripts/run-instrumented.sh) waits for
+  guest services, orchestrates both flavors, captures diagnostics, and retries
+  only attachment-only failures from a healthy guest.
 
 ## Test reports and emulator failures
 
@@ -113,13 +148,18 @@ Inspect ZIP entries and ELF headers with the
 [Debug APK checker](../../scripts/check-debug-apk.py). Match each
 `libanonero.so` to its ABI. Check both ARM architectures in universal APKs
 and only the selected architecture in each split. Compare the package ID,
-version name, version code, minimum SDK and debuggability with the build
-configuration.
+version name, version code, minimum and target SDK, and debuggability with the
+build configuration. The build job checks identity, version, minSdk and targetSdk;
+the signing jobs repeat targetSdk and signed package checks. Mixed-flavor artifacts
+include `anon-nero` in their name;
+debug APK uploads run only after successful verification.
 
 For signing failures, check the selected environment, eligibility of `main`,
 approval state and public certificate fingerprint. Verify APK alignment,
 signature schemes, distinct signer identities, checksums and byte equality
-between each universal APK and its canonical alias. Keep signing credentials
+between each universal APK and its canonical alias. Build Tools 37 labels the
+first certificate as `V3.0 Signer:` or `Signer #1`; accept only reviewed signer
+label formats and reject missing, duplicate or inconsistent digests. Keep signing credentials
 inside their designated job. Confirm the remote tag still points to the
 tested commit and compare the staged asset names and digests before publication.
 Stop on discrepancies and preserve existing assets for review.
@@ -153,9 +193,12 @@ For native warnings, group by source location and ABI before assigning
 ownership. Inspect template instantiations and operand widths for shifts
 in bc-ur. Check nullable call arguments in easylogging++ against the target
 headers. Inspect the Boost component selection and linked archives before
-deciding whether an unsuccessful variant affected the APK. Preserve the
-first diagnostic, including successful builds. Never suppress these classes
-globally or edit the pinned Monero checkout in place.
+deciding whether an unsuccessful variant affected the APK. Added patch code
+must not leave dead accumulators behind commented-out guards or compare an
+enum against an out-of-range constant; remove the dead code or cast to the
+bounds type instead of suppressing the warning. Preserve the first diagnostic,
+including successful builds. Never suppress these classes globally or edit the
+pinned Monero checkout in place.
 
 For a stale diagnostic export, inspect the generation at the tap, file creation
 and chooser launch. Verify that a previous URI cannot read a new snapshot,
@@ -163,12 +206,13 @@ that clear removes the old file, and that write failure never opens a chooser.
 
 ## Maven Central throttling before Gradle tasks
 
-Review the primary HTTP error in the root classpath failure. Stack traces
-repeat the request and may separate it from the HTTP status by many lines.
-Only a Gradle exit code of 1 with matching Maven Central GET or HEAD requests
-and adjacent HTTP 429 responses is eligible for one retry. A task marker,
-multiple build failures, mixed primary request errors or interruption stops
-the wrapper. The first log remains in Actions output.
+Review the primary HTTP error in pre-task configuration resolution, including
+the root classpath and project compile/lint classpaths. Stack traces repeat the
+request and may separate it from the HTTP status by many lines. Only a Gradle
+exit code of 1 with a configuration resolution failure, matching Maven Central
+GET or HEAD requests and adjacent HTTP 429 responses is eligible for one retry.
+A task marker, multiple build failures, mixed primary request errors or
+interruption stops the wrapper. The first log remains in Actions output.
 
 The single pause varies from 120 to 180 seconds because a one-minute wait can
 still hit throttling and simultaneous runners can repeat the burst. This is
@@ -182,9 +226,11 @@ On inventory failure compare the producer attempt with the download name,
 the patch list in the checkout, and the archive entries against the manifest.
 Inspect omitted hidden files or symlinks before changing staging. Preserve
 digest verification. A successful producer does not validate extracted files.
-The draft summary binds all uploaded files to one run. For `v2.0.0` confirm
+The draft summary binds all uploaded files to one run. For `v2.2.0` confirm
 that the protected annotated tag resolves to the dispatched `main` SHA and all
-nine remote files match the run inventory. If staging fails, check the
+nine remote files match the run inventory. The Python sync check also validates
+the shared job allowlist, authorization dependencies, permissions, cache policy
+and the release build/publish gates; run it before review. If staging fails, check the
 remote draft by ID before any retry and never overwrite an existing asset.
 A successful draft job leaves the release private. Follow the
 [publication procedure](../build-and-release.md#verify-and-publish-the-same-draft)

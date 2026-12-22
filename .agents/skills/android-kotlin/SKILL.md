@@ -20,14 +20,14 @@ Do not use for pure Compose layout changes (use `jetpack-compose`) or C++/JNI ch
 
 - `AGENTS.md`
 - `app/AGENTS.md`
-- `app/src/main/java/io/anonero/di/AppModule.kt`
-- `app/src/main/java/io/anonero/AnonApplication.kt`
-- `app/src/main/java/io/anonero/services/WalletState.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
-- `app/src/main/java/io/anonero/services/MoneroHandlerThread.kt`
-- `app/src/main/java/io/anonero/model/WalletManager.kt`
-- `app/src/main/java/io/anonero/util/Prefs.kt`
-- `app/src/main/java/io/anonero/util/WalletProfiles.kt`
+- `app/src/main/java/dev/uhden/di/AppModule.kt`
+- `app/src/main/java/dev/uhden/AnonApplication.kt`
+- `app/src/main/java/dev/uhden/services/WalletState.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
+- `app/src/main/java/dev/uhden/model/WalletManager.kt`
+- `app/src/main/java/dev/uhden/util/Prefs.kt`
+- `app/src/main/java/dev/uhden/util/WalletProfiles.kt`
 
 ## Invariants
 
@@ -64,8 +64,11 @@ Do not use for pure Compose layout changes (use `jetpack-compose`) or C++/JNI ch
 2. **Trace the data flow.** Kotlin UI -> ViewModel -> `WalletState` -> `Wallet` ->
    JNI. Note whether the path touches the wallet thread, disk, Tor, or a profile.
 3. **Add the smallest API.** Prefer a `StateFlow`/`SharedFlow` in `WalletState` or a
-   `LiveData`/`StateFlow` in the ViewModel. Keep wallet mutation methods `@Synchronized`
-   or serialized where they change account/profile/wallet identity.
+   `LiveData`/`StateFlow` in the ViewModel. Keep wallet mutation methods suspended and
+   serialized with `walletNetworkMutex` when they change account, subaddress, label,
+   note or output state; recheck the captured wallet/owner inside the lock and keep the
+   network -> profile-mutation lock order. Do not suspend while holding the `WalletState`
+   monitor.
 4. **Wire Koin.** Add the dependency in `AppModule.kt`, using an existing qualifier for
    `WALLET_PREFERENCES`. Do not create a second `SharedPreferences` instance with a
    different name.
@@ -82,9 +85,9 @@ Do not use for pure Compose layout changes (use `jetpack-compose`) or C++/JNI ch
 ```sh
 grep -rn "GlobalScope\|runBlocking\|Thread.sleep" app/src/main/java
 grep -rn "android.util.Log" app/src/main/java
-grep -rn "WalletManager.instance" app/src/main/java/io/anonero/ui
-grep -rn "!!" app/src/main/java/io/anonero/services app/src/main/java/io/anonero/util
-grep -rn "putString\|putBoolean\|putLong\|putInt" app/src/main/java/io/anonero | grep -v Prefs.kt
+grep -rn "WalletManager.instance" app/src/main/java/dev/uhden/ui
+grep -rn "!!" app/src/main/java/dev/uhden/services app/src/main/java/dev/uhden/util
+grep -rn "putString\|putBoolean\|putLong\|putInt" app/src/main/java/dev/uhden | grep -v Prefs.kt
 python3 scripts/check-i18n.py
 python3 scripts/check-jni-contract.py
 ```
@@ -115,13 +118,24 @@ Serialize MAIN onboarding and backup restore from the empty-target check through
 wallet/credential setup. When nested, take the MAIN provisioning mutex before the
 backup mutex. Do not treat a temporarily hidden closing wallet as an empty slot.
 
-Bind send and startup inputs to the captured wallet/profile before suspending. Recheck eligibility before using snapshots for a native operation. Parse saved node configuration using the build network without initializing JNI.
+Bind send and startup inputs to the captured wallet/profile before suspending. Recheck eligibility before using snapshots for a native operation. Parse saved node configuration using the build network without initializing JNI. Clear onboarding seed, passphrase, key-payload and cached wallet references on completion/onCleared, and keep provisioning methods self-contained on the IO dispatcher. Hash/parse/restore settings with strict explicit node ports and durable preference commits; do not rely on the main dispatcher for wallet2 or file operations.
 
 Sensitive UI work must authenticate against an explicit profile and call only the captured
 wallet after checking it still owns that profile's path. Recheck before publishing a
 secret result or starting destructive work. Scope secure wipe to the authenticated
 path and stop shared cleanup when a new or closing managed wallet has reserved the slot.
 Snapshot guards complement native lifetime checks. They do not provide JNI quiescence.
+
+Read optional startup, theme, locale and display preferences through the
+`safeString`/`safeBoolean`/`safeInt`/`safeLong` helpers in `util/Prefs.kt` so a
+wrong-typed restored value cannot crash the process. Keep authorization reads
+fail-closed: `LwsConfig.load` disables a corrupt record, `TransportConfig.load`
+blocks an incomplete or wrong-typed route, corrupt PIN/passphrase hashes do not
+match, corrupt throttle state stays locked, and `StealthMode` treats a corrupt
+value as enabled with auto-lock. Do not use safe defaults to turn a corrupt
+configuration into a direct connection or valid view-key consent. Serialize
+transport and LWS preference writes through the handler's wallet network lock
+and recheck the transport snapshot before committing consent.
 
 ## Maintenance & Continuous Learning
 
@@ -140,6 +154,12 @@ Treat callback registration as part of VPN readiness. Check the registration
 result before reading network capabilities. Keep durable preferences off the UI
 thread and bind queued LWS changes to the wallet displayed when editing began.
 For asynchronous payment feedback, use the published terminal state.
+Serialize node onboarding submissions off the main dispatcher, disable duplicate taps,
+commit preferences before catalog insertion and roll back the same keys on failure.
+Validate subaddress labels with the shared trim/nonblank bound. React to theme mode and
+system night changes when applying edge-to-edge system bars. Launch lock transitions from
+a process scope rather than an Activity-coroutine scope that is cancelled on configuration
+changes, and update Compose state from the main dispatcher in lock-screen cleanup paths.
 
 ## Lock transitions during consent, QR exchange and review
 
@@ -162,6 +182,17 @@ signed. Exercise rapid Back and rotation during submission. If a regression
 appears, withhold distribution, preserve wallet files and revert the affected
 UI and owner checks together before revalidating the prior candidate.
 
+Keep route drafts and in-memory payloads alive until the destination is actually
+finished; never clear shared wallet payloads from a composable `onDispose` that also
+runs on rotation. Serialize refresh/resync with the wallet network lock and recheck
+the captured wallet/profile and lock state inside it. A background/lock transition
+must publish failure rather than swallowing pause/offline exceptions, and an unlock
+must keep the overlay until native restore and refresh restart complete. Move unlock
+transitions to a process scope or ViewModel so composition destruction cannot turn a
+valid unlock into a permanent background-sync fault. Avoid retaining Activity
+instances in ViewModel operations; use application context for service/notification
+cleanup. Startup filesystem checks, PackageManager IPC and preference commits must run
+off Main. Preserve clipboard ownership markers on ambiguous background access.
 Keep a newly opened wallet under the unlock mutex until main-thread service
 handoff. Cancel before and after the dispatcher change. Close only the
 captured wrapper on failed delivery and preserve service ownership after
@@ -169,6 +200,6 @@ delivery. Ensure the PIN throttle writes and native close stay off Main.
 
 Use the Gradle product roots `app/src/dev/uhden/anon` and
 `app/src/dev/uhden/nero` for product-specific resources. Keep shared Kotlin
-and JNI in `io.anonero`. A localized app_name can supersede the default
+and JNI in `dev.uhden`. A localized app_name can supersede the default
 launcher label. Check both products in all supported locales, including
 the resolved Android label, regular notifications and stealth redaction.

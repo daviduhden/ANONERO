@@ -2,12 +2,11 @@
 
 ## Supported versions
 
-Security fixes are developed on `main`. Only the latest published
+Security fixes are developed on `main`. Development and releases use `main`;
+do not create release branches. Only the latest published
 [release](https://github.com/daviduhden/ANONERO/releases) receives security
-support. Before the first release, fixes apply to `main`. A release branch
-may receive targeted fixes without a separate support commitment. Older
-releases, debug builds, `stageNet` builds, and local builds have no separate
-support policy.
+support. Older releases, debug builds, `stageNet` builds, and local builds have
+no separate support policy.
 
 ## Scope
 
@@ -93,9 +92,10 @@ the GitHub Advisory Database where applicable.
 ## Dependency and supply-chain security
 
 ANONERO pins direct Android dependencies in `gradle/libs.versions.toml`, native source
-and toolchain inputs by version and hash in `external-libs/build.sh`, the Monero source
-by git submodule and patch series, and GitHub Actions by full commit SHA. Dependabot version updates are configured in
-`.github/dependabot.yml`.
+and toolchain inputs by version and hash in `external-libs/build.sh`, the container base
+image digest in `external-libs/Makefile` and `external-libs/Containerfile`, the Monero
+source by git submodule and patch series, and GitHub Actions by full commit SHA.
+Dependabot version updates are configured in `.github/dependabot.yml`.
 
 Report a vulnerability in an ANONERO dependency privately if the issue affects this
 project's usage, build, or release artifacts. Dependency updates must preserve the

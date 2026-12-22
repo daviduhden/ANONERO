@@ -21,16 +21,16 @@ already in the repository.
 ## Read first
 
 - `AGENTS.md`
-- `app/src/main/java/io/anonero/util/PinHash.kt`
-- `app/src/main/java/io/anonero/util/PinThrottle.kt`
-- `app/src/main/java/io/anonero/util/KeyStoreHelper.kt`
-- `app/src/main/java/io/anonero/util/WalletKey.kt`
-- `app/src/main/java/io/anonero/util/CrazyPassEncoder.kt`
-- `app/src/main/java/io/anonero/util/backup/EncryptUtil.kt`
-- `app/src/main/java/io/anonero/util/backup/BackupHelper.kt`
-- `app/src/main/java/io/anonero/util/backup/BackupArchive.kt`
-- `app/src/main/java/io/anonero/services/AnonWalletHandler.kt`
-- `app/src/main/java/io/anonero/ui/onboard/OnboardViewModel.kt`
+- `app/src/main/java/dev/uhden/util/PinHash.kt`
+- `app/src/main/java/dev/uhden/util/PinThrottle.kt`
+- `app/src/main/java/dev/uhden/util/KeyStoreHelper.kt`
+- `app/src/main/java/dev/uhden/util/WalletKey.kt`
+- `app/src/main/java/dev/uhden/util/CrazyPassEncoder.kt`
+- `app/src/main/java/dev/uhden/util/backup/EncryptUtil.kt`
+- `app/src/main/java/dev/uhden/util/backup/BackupHelper.kt`
+- `app/src/main/java/dev/uhden/util/backup/BackupArchive.kt`
+- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
+- `app/src/main/java/dev/uhden/ui/onboard/OnboardViewModel.kt`
 
 ## Invariants
 
@@ -39,9 +39,10 @@ already in the repository.
   padding scheme.
 - **PIN gate:** PBKDF2-HMAC-SHA256, 16-byte random salt, 210,000 iterations, 256-bit
   derived key, constant-time comparison. Do not lower the work factor. Legacy
-  reversible CrazyPass values must still verify and be replaced on successful unlock.
-  Count the attempt with an explicit successful preferences commit before any PIN
-  verification. A failed counter reset after authentication must not interrupt a
+  reversible CrazyPass values must still verify and be replaced on successful unlock;
+  an oversized runtime PIN must fail verification instead of throwing from the legacy
+  encoder. Count the attempt with an explicit successful preferences commit before any
+  PIN verification. A failed counter reset after authentication must not interrupt a
   wallet that has already opened.
 - **Wallet secret:** 32 random bytes, Base64 without wrap, used as the wallet2
   password. It is wrapped by an Android Keystore AES-256-GCM key, StrongBox preferred,
@@ -51,8 +52,11 @@ already in the repository.
   `slowHash` broken-variant policy are compatibility contracts. Do not “modernize”
   them without a migration and test vectors.
 - **Backups:** new files use `ANONBAK2` + PBKDF2-HMAC-SHA256 at 600,000 iterations +
-  AES-256-GCM (12-byte IV, 128-bit tag). Legacy `Salted__` v1 and v2 PIN-keyed files
-  remain readable. Do not write new backups with the legacy 11,000-iteration CBC
+  AES-256-GCM (12-byte IV, 128-bit tag). Version 1 is legacy unauthenticated
+  `Salted__` CBC (11,000 iterations); v2 PIN-keyed and v3 seed-passphrase-keyed
+  payloads require the authenticated `ANONBAK2` envelope; v4 requires authentication,
+  an independent archive password and an explicit copy credential. Reject version 0
+  and any envelope/version mismatch. Do not write new backups with the legacy CBC
   format.
 - **Randomness:** every salt, IV, and secret comes from `SecureRandom` or the Keystore.
   Never use `Random`, `Math.random`, timestamps, or counters as secrets.
@@ -85,10 +89,10 @@ already in the repository.
 ## Static checks
 
 ```sh
-grep -rn "Random(\|Math.random\|nextInt\|currentTimeMillis" app/src/main/java/io/anonero/util
+grep -rn "Random(\|Math.random\|nextInt\|currentTimeMillis" app/src/main/java/dev/uhden/util
 grep -rn "AES/CBC\|AES/ECB\|MD5\|SHA-1\|DES\|RC4" app/src/main/java
-grep -rn "PBEKeySpec\|PBKDF2\|ITERATIONS\|TAG_BITS\|SALT_BYTES" app/src/main/java/io/anonero/util
-grep -rn "Log\.\|Timber" app/src/main/java/io/anonero/util | grep -i "key\|pass\|seed\|secret\|pin"
+grep -rn "PBEKeySpec\|PBKDF2\|ITERATIONS\|TAG_BITS\|SALT_BYTES" app/src/main/java/dev/uhden/util
+grep -rn "Log\.\|Timber" app/src/main/java/dev/uhden/util | grep -i "key\|pass\|seed\|secret\|pin"
 grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java
 ```
 
@@ -161,3 +165,9 @@ Only StrongBoxUnavailableException permits the existing platform key fallback.
 Verify that a partial alias is absent before retrying. Other provider errors
 and cleanup failures must stop creation. Test an existing alias, interrupted
 generation, missing hardware and locked devices without logging exceptions.
+
+Wrapped-secret and legacy `walletKey-` preferences must use type-safe reads:
+wrong types mean absent/failed credential, never a crash or usable secret.
+Profile removal deletes both modern and legacy wallet-key references and
+Keystore aliases with checked commits. A corrupt PIN throttle record keeps the
+gate locked instead of resetting attempts to zero.
