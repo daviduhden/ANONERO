@@ -379,6 +379,19 @@ class NetworkSettingsViewModel(
         }
         val profile = WalletSession.profile
         val wallet = WalletManager.instance?.wallet
+
+        suspend fun failClosedRoute() {
+            if (WalletSession.profile != profile || WalletManager.instance?.wallet !== wallet) return
+            if (wallet != null) {
+                walletHandler.failClosedWalletRoute(wallet, profile)
+            } else {
+                walletState.setOffline(true)
+                walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                walletState.setLoading(false)
+                walletState.clearSyncState()
+            }
+        }
+
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 mutation.withLock {
@@ -404,20 +417,10 @@ class NetworkSettingsViewModel(
                         walletHandler.connectRpcNode(node, wallet, profile)
                         _error.postValue(null)
                     } catch (e: CancellationException) {
-                        withContext(NonCancellable) {
-                            if (WalletSession.profile == profile && WalletManager.instance?.wallet === wallet) {
-                                if (wallet != null) {
-                                    walletHandler.failClosedWalletRoute(wallet, profile)
-                                } else {
-                                    failClosedRoute()
-                                }
-                            }
-                        }
+                        withContext(NonCancellable) { failClosedRoute() }
                         throw e
                     } catch (e: Exception) {
-                        if (WalletSession.profile == profile && WalletManager.instance?.wallet === wallet) {
-                            failClosedRoute()
-                        }
+                        failClosedRoute()
                         Timber.tag("NetworkSettings").w("Node selection failed")
                         _error.postValue(errorFor(e))
                     } finally {
