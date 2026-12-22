@@ -57,6 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -347,7 +348,7 @@ private fun PaymentForm(
     val recipients =
         rememberSaveable(
             saver =
-                listSaver(
+                listSaver<SnapshotStateList<RecipientInput>, String>(
                     save = { list -> list.flatMap { listOf(it.address, it.amount) } },
                     restore = { saved ->
                         mutableStateListOf<RecipientInput>().apply {

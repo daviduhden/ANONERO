@@ -529,7 +529,7 @@ fun SendScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var addressField by rememberSaveable { mutableStateOf("") }
     var amountField by rememberSaveable { mutableStateOf("") }
-    var paymentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var paymentId by rememberSaveable { mutableStateOf("") }
     var preparingTx by remember { mutableStateOf(false) }
     var showCoinSelection by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
@@ -571,7 +571,7 @@ fun SendScreen(
         qrScannerParam = null
         addressField = ""
         amountField = ""
-        paymentId = null
+        paymentId = ""
         checkedAddress = null
         sendViewModel.clearDraft()
     }
@@ -607,7 +607,7 @@ fun SendScreen(
                     } else {
                         ""
                     }
-                paymentId = it.paymentId
+                paymentId = it.paymentId.orEmpty()
             }
         }
     }
@@ -624,7 +624,7 @@ fun SendScreen(
                     } else {
                         ""
                     }
-                paymentId = it.paymentId
+                paymentId = it.paymentId.orEmpty()
             }
         }
     }
@@ -692,7 +692,7 @@ fun SendScreen(
         val address = addressField
         val amount = amountField
         val isSweep = sweep
-        val selectedPaymentId = paymentId
+        val selectedPaymentId = paymentId.ifEmpty { null }
         val selectedCoins = coinSelection ?: return
         val wallet = currentOwner.wallet
         preparingTx = true
@@ -901,7 +901,7 @@ fun SendScreen(
                                 enabled = !showIndefiniteLoading,
                                 onValueChange = {
                                     addressField = it.trim()
-                                    paymentId = null
+                                    paymentId = ""
                                     sendViewModel.clearComposeError()
                                 },
                                 keyboardOptions =
