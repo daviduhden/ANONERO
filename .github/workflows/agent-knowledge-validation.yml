@@ -16,6 +16,8 @@
 
 name: Agent Knowledge Validation
 
+# Read-only static validation using the Python standard library; no build, cache,
+# secrets, artifacts or network mutation is used.
 on:
   workflow_dispatch:
     inputs:
@@ -35,14 +37,24 @@ concurrency:
 jobs:
   authorize:
     name: Owner authorization
+    # Manual dispatch is not owner-only; this gate blocks non-owner runs.
     if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 1
     permissions: {}
     steps:
-      - name: Confirm repository owner
+      - name: Confirm repository owner and dispatch context
         shell: bash
-        run: echo "Owner authorization passed"
+        run: |
+          set -euo pipefail
+          echo "Owner authorization passed"
+          {
+            echo '## Workflow authorization'
+            echo
+            echo '- Repository owner gate: passed'
+            printf -- "- Ref: \`%s\`\n" "$GITHUB_REF"
+            printf -- "- Commit: \`%s\`\n" "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   validate-agent-knowledge:
     name: Agent knowledge and Python regressions
@@ -54,7 +66,7 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - name: Check out dispatched commit and history
+      - name: Check out source (dispatched commit and history)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -83,3 +95,21 @@ jobs:
         run: >-
           python3 scripts/validate-agent-knowledge.py
           --scope range --base "$BASE_REF" --head "$HEAD_REF"
+
+      - name: Write validation summary
+        shell: bash
+        env:
+          BASE_REF: ${{ inputs.base }}
+        run: |
+          set -euo pipefail
+          {
+            echo '## Agent knowledge validation'
+            echo
+            echo '- Worktree knowledge scan: passed'
+            echo '- Python regression suite: passed'
+            if [[ -n "$BASE_REF" ]]; then
+              echo "- Committed-range comparison: passed (\`$BASE_REF\` to \`$GITHUB_SHA\`)"
+            else
+              echo '- Committed-range comparison: not requested'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

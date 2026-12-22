@@ -15,6 +15,9 @@
 # limitations under the License.
 #
 
+# Verify downloaded native archives against the dispatched commit and Monero gitlink,
+# recompute patch and file checksums from disk, reject symlinks/extra/missing entries,
+# then install. Fails closed before modifying external-libs/.
 set -euo pipefail
 export LC_ALL=C
 

@@ -31,6 +31,11 @@ class InstrumentedRetryTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
 
+    def test_connected_tasks_use_the_bounded_gradle_wrapper(self):
+        script = (ROOT / ".github/scripts/run-instrumented.sh").read_text(encoding="utf-8")
+        self.assertIn("bash .github/scripts/run-gradle-ci.sh", script)
+        self.assertNotIn("./gradlew --no-daemon", script)
+
     def report(self, name: str, xml: str) -> Path:
         path = Path(self.temp.name) / name
         path.write_text(xml, encoding="utf-8")
@@ -146,6 +151,12 @@ class InstrumentedRetryTest(unittest.TestCase):
         shutil.copyfile(
             ROOT / "scripts/check-test-reports.py",
             scripts / "check-test-reports.py",
+        )
+        workflow_scripts = runner / ".github/scripts"
+        workflow_scripts.mkdir(parents=True)
+        shutil.copyfile(
+            ROOT / ".github/scripts/run-gradle-ci.sh",
+            workflow_scripts / "run-gradle-ci.sh",
         )
         executables = {
             bin_path / "adb": """#!/bin/sh

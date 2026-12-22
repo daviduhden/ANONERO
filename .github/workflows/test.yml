@@ -37,9 +37,11 @@ concurrency:
 env:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
   ANDROID_MIN_SDK: '29'
+  ANDROID_TARGET_SDK: '37'
   ANDROID_COMPILE_SDK: '37'
   ANDROID_COMPILE_SDK_MINOR: '2'
-  # Keep NDK/CMake aligned with app/build.gradle.kts and external-libs/build.sh.
+  # Keep build tools, NDK and CMake aligned with app/build.gradle.kts and the NDK with
+  # NDK_REVISION in external-libs/build.sh. Standalone native archives pin their own CMake.
   ANDROID_BUILD_TOOLS: '37.0.0'
   ANDROID_NDK: '30.0.16248370'
   ANDROID_CMAKE: '4.1.2'
@@ -57,42 +59,45 @@ jobs:
     # executable jobs. Repository settings must still protect workflow files and secrets.
     if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 1
     permissions: {}
     steps:
-      - name: Confirm repository owner
+      - name: Confirm repository owner and dispatch context
         shell: bash
         run: |
-          echo "Owner authorization passed"
+          set -euo pipefail
+          {
+            echo '## Workflow authorization'
+            echo
+            echo '- Repository owner gate: passed'
+            printf -- "- Ref: \`%s\`\n" "$GITHUB_REF"
+            printf -- "- Commit: \`%s\`\n" "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   unit:
-    name: JVM unit tests
+    name: JVM unit tests (ANON + NERO)
     needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
 
-      - name: Verify Gradle wrapper
+      - name: Verify Gradle wrapper JAR
         shell: bash
-        run: |
-          set -euo pipefail
-          test -s gradle/wrapper/gradle-wrapper.jar || {
-            echo "::error::gradle/wrapper/gradle-wrapper.jar is missing; commit the pinned wrapper."
-            exit 1
-          }
+        run: bash .github/scripts/check-gradle-wrapper.sh
 
-      - name: Set up Java 17
+      - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
+          verify-signature: true
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
@@ -103,14 +108,7 @@ jobs:
 
       - name: Install Android platform and build tools
         shell: bash
-        run: |
-          set -euo pipefail
-          printf 'y\n%.0s' {1..100} | sdkmanager --licenses >/dev/null 2>&1
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-${ANDROID_COMPILE_SDK}.${ANDROID_COMPILE_SDK_MINOR}" \
-            "build-tools;${ANDROID_BUILD_TOOLS}"
-          test -x "${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
+        run: bash .github/scripts/install-android-sdk.sh standard
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -118,7 +116,7 @@ jobs:
           cache-disabled: true
           validate-wrappers: true
 
-      - name: Run Kotlin/JVM unit tests for both flavors
+      - name: Run JVM unit tests (ANON + NERO)
         shell: bash
         run: |
           set -euo pipefail
@@ -126,19 +124,21 @@ jobs:
             :app:testAnonDebugUnitTest \
             :app:testNeroDebugUnitTest
 
-      - name: Verify JVM results
+      - name: Verify JVM unit test results
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          echo '### JVM test reports' >> "$GITHUB_STEP_SUMMARY"
+          echo '## JVM unit test results (ANON + NERO)' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/check-test-reports.py app/build/test-results --unit |
             sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload unit test reports
+      - name: Upload JVM unit test reports (ANON + NERO)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          name: unit-test-reports-anon-nero-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             app/build/test-results/testAnonDebugUnitTest/**
             app/build/test-results/testNeroDebugUnitTest/**
@@ -150,7 +150,7 @@ jobs:
           retention-days: 14
 
   lint:
-    name: Android Lint
+    name: Android Lint (ANON + NERO)
     needs: [authorize, unit]
     if: ${{ !cancelled() && needs.authorize.result == 'success' }}
     runs-on: ubuntu-latest
@@ -158,43 +158,33 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
 
-      - name: Verify Gradle wrapper
+      - name: Verify Gradle wrapper JAR
         shell: bash
-        run: |
-          set -euo pipefail
-          test -s gradle/wrapper/gradle-wrapper.jar || {
-            echo "::error::gradle/wrapper/gradle-wrapper.jar is missing; commit the pinned wrapper."
-            exit 1
-          }
+        run: bash .github/scripts/check-gradle-wrapper.sh
 
-      - name: Set up Java 17
+      - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
+          verify-signature: true
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
-          cache-read-only: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+          cache-read-only: true
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Install Android platform and build tools
         shell: bash
-        run: |
-          set -euo pipefail
-          printf 'y\n%.0s' {1..100} | sdkmanager --licenses >/dev/null 2>&1
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-${ANDROID_COMPILE_SDK}.${ANDROID_COMPILE_SDK_MINOR}" \
-            "build-tools;${ANDROID_BUILD_TOOLS}"
+        run: bash .github/scripts/install-android-sdk.sh standard
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -202,17 +192,28 @@ jobs:
           cache-disabled: true
           validate-wrappers: true
 
-      - name: Run Android Lint for both flavors
+      - name: Run Android Lint (ANON + NERO)
+        shell: bash
+        run: bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace :app:lintAnonDebug :app:lintNeroDebug
+
+      - name: Verify Android Lint reports (ANON + NERO)
+        shell: bash
+        run: python3 .github/scripts/lint-summary.py --variant Debug --verify-only
+
+      - name: Write lint summary
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
-          bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace :app:lintAnonDebug :app:lintNeroDebug
+          python3 .github/scripts/lint-summary.py --variant Debug \
+            --artifact "lint-reports-anon-nero-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload lint reports
+      - name: Upload lint reports (ANON + NERO)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lint-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          name: lint-reports-anon-nero-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             app/build/reports/lint-results-*.html
             app/build/reports/lint-results-*.xml
@@ -222,15 +223,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Static text/XML policy checks only; no project compilation or test execution.
   jni-contract:
-    name: JNI symbol contract
+    name: Static contracts and policy checks
     needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -256,37 +258,68 @@ jobs:
         shell: bash
         run: python3 scripts/sync-release-test-jobs.py --check
 
-      - name: Run static checker regression tests
+      - name: Run Python static checker regression tests
         shell: bash
         run: python3 -m unittest discover -s scripts/tests
 
+      - name: Write static analysis summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '## Static contracts and policy checks'
+            echo
+            echo '| Check | Result |'
+            echo '| --- | --- |'
+            echo '| JNI symbol contract | passed |'
+            echo '| Native diagnostic policy | passed |'
+            echo '| Anonymity source boundaries | passed |'
+            echo '| Kotlin cancellation imports | passed |'
+            echo '| Shared workflow synchronization | passed |'
+            echo '| Python static checker regressions | passed |'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   i18n:
-    name: Localization resources
+    name: Localization and UI text
     needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
 
-      - name: Check resource parity and hardcoded UI text
+      - name: Check localization catalogs and hardcoded UI text
         shell: bash
-        run: python3 scripts/check-i18n.py
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/i18n-check.log"
+          if ! python3 scripts/check-i18n.py >"$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          cat "$log"
+          {
+            echo '## Localization and UI text'
+            echo
+            echo '```text'
+            cat "$log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   native-language-policy:
-    name: Kotlin and C++ architecture policy
+    name: Kotlin/C++ architecture policy
     needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -294,12 +327,18 @@ jobs:
 
       - name: Reject project-owned Java sources
         shell: bash
+        run: bash .github/scripts/check-kotlin-cpp-policy.sh
+
+      - name: Write architecture policy summary
+        shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "$(find . -name '*.java' -not -path './.git/*' -not -path './external-libs/*' -print -quit)" ]]; then
-            echo "::error::Project-owned Java conflicts with the Kotlin/C++ architecture policy."
-            exit 1
-          fi
+          {
+            echo '## Kotlin/C++ architecture policy'
+            echo
+            echo '- Project-owned Java sources: none'
+            echo '- Kotlin/Compose + C++/JNI boundary: passed'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   native:
     name: Build native Monero/JNI archives
@@ -320,18 +359,7 @@ jobs:
 
       - name: Free runner disk
         shell: bash
-        run: |
-          set -euo pipefail
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/lib/android \
-            /opt/ghc \
-            /opt/hostedtoolcache/CodeQL \
-            /usr/local/share/boost \
-            /usr/share/swift \
-            /usr/local/.ghcup
-          docker system prune -af
-          df -h /
+        run: bash .github/scripts/free-runner-disk.sh
 
       - name: Check out source and pinned Monero submodule
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -391,6 +419,19 @@ jobs:
           } > "$manifest"
           tail -n +4 "$manifest" | sha256sum --strict --check --quiet -
           mv -- "$manifest" native-out/NATIVE-MANIFEST.txt
+          manifest_sha="$(sha256sum native-out/NATIVE-MANIFEST.txt | cut -d ' ' -f1)"
+          {
+            echo '## Native Monero/JNI archives'
+            echo
+            printf -- "- Source commit: \`%s\`\n" "$(git rev-parse HEAD)"
+            printf -- "- Monero: \`%s\` (\`%s\`)\n" \
+              "$(git -C external-libs/monero describe --tags --always)" \
+              "$(git -C external-libs/monero rev-parse HEAD)"
+            printf -- "- Artifact: \`anonero-native-%s-%s\`\n" \
+              "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            printf -- "- Manifest SHA-256: \`%s\`\n" "$manifest_sha"
+            echo "- ABIs: \`arm64-v8a\`, \`armeabi-v7a\` (with shared headers and VERSION)"
+          } >> "$GITHUB_STEP_SUMMARY"
           du -sh native-out
 
       - name: Upload native archives
@@ -409,27 +450,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
 
-      - name: Verify Gradle wrapper
+      - name: Verify Gradle wrapper JAR
         shell: bash
-        run: |
-          set -euo pipefail
-          test -s gradle/wrapper/gradle-wrapper.jar || {
-            echo "::error::gradle/wrapper/gradle-wrapper.jar is missing; commit the pinned wrapper."
-            exit 1
-          }
+        run: bash .github/scripts/check-gradle-wrapper.sh
 
-      - name: Set up Java 17
+      - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
+          verify-signature: true
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
@@ -440,17 +477,7 @@ jobs:
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
-        run: |
-          set -euo pipefail
-          printf 'y\n%.0s' {1..100} | sdkmanager --licenses >/dev/null 2>&1
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-${ANDROID_COMPILE_SDK}.${ANDROID_COMPILE_SDK_MINOR}" \
-            "build-tools;${ANDROID_BUILD_TOOLS}" \
-            "ndk;${ANDROID_NDK}" \
-            "cmake;${ANDROID_CMAKE}"
-          test -x "${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
-          test -d "${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK}"
+        run: bash .github/scripts/install-android-sdk.sh native
 
       - name: Download native archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -473,37 +500,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          AAPT2="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
-          test -x "$AAPT2"
           bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace -PanonDisableSplits=true \
             :app:assembleAnonDebug \
             :app:assembleNeroDebug
-          echo "=== debug APK outputs ==="
-          find app/build/outputs -maxdepth 4 -type f -printf '%p %s\n' | sort || true
-          for flavor in anon nero; do
-            apk="app/build/outputs/apk/${flavor}/debug/app-${flavor}-debug.apk"
-            [[ -s "$apk" ]] || { echo "::error::missing $apk"; exit 1; }
-            badging="$("$AAPT2" dump badging "$apk")"
-            min_sdk="$(printf '%s\n' "$badging" | sed -n -E "s/^[[:space:]]*(minSdkVersion|sdkVersion):'([^']*)'.*/\2/p" | head -n 1)"
-            if [[ -z "$min_sdk" ]]; then
-              echo "::error::could not read minSdk from $apk"
-              printf '%s\n' "$badging" | sed -n '1,20p'
-              exit 1
-            fi
-            [[ "$min_sdk" == "$ANDROID_MIN_SDK" ]] || {
-              echo "::error::$apk reports minSdk '$min_sdk', expected '$ANDROID_MIN_SDK'"
-              exit 1
-            }
-            python3 scripts/check-debug-apk.py "$apk"
-          done
+          bash .github/scripts/verify-debug-apks.sh
+          printf -- "- Artifact: \`debug-apks-anon-nero-%s-%s\`\n" \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload debug APKs
-        if: always()
+      - name: Upload debug APKs (ANON + NERO)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: debug-apks-${{ github.run_id }}-${{ github.run_attempt }}
+          name: debug-apks-anon-nero-${{ github.run_id }}-${{ github.run_attempt }}
           path: app/build/outputs/apk/*/debug/*.apk
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   instrumented:
@@ -521,33 +530,29 @@ jobs:
           # API 35 Google APIs x86_64 includes ARM64 translation, so the
           # ARM-only ANONERO APK can run on a hosted x86_64 emulator.
           # API 29 has no equivalent ARM translation on these images; API 29
-          # compile/manifest coverage is in the assemble step below.
+          # compile/manifest coverage is in the assemble step above.
           - api-level: 35
             target: google_apis
             arch: x86_64
             profile: pixel_5
     steps:
-      - name: Check out source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.sha }}
 
-      - name: Verify Gradle wrapper
+      - name: Verify Gradle wrapper JAR
         shell: bash
-        run: |
-          set -euo pipefail
-          test -s gradle/wrapper/gradle-wrapper.jar || {
-            echo "::error::gradle/wrapper/gradle-wrapper.jar is missing; commit the pinned wrapper."
-            exit 1
-          }
+        run: bash .github/scripts/check-gradle-wrapper.sh
 
-      - name: Set up Java 17
+      - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
+          verify-signature: true
           cache: gradle
           cache-path: ~/.gradle/caches/modules-2
           cache-jdk: false
@@ -555,35 +560,14 @@ jobs:
 
       - name: Free runner disk
         shell: bash
-        run: |
-          set -euo pipefail
-          # Keep /usr/local/lib/android: this job needs the SDK, emulator and NDK.
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /opt/ghc \
-            /opt/hostedtoolcache/CodeQL \
-            /usr/local/share/boost \
-            /usr/share/swift \
-            /usr/local/.ghcup
-          docker system prune -af || true
-          df -h /
+        run: bash .github/scripts/free-runner-disk.sh --keep-android
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
-        run: |
-          set -euo pipefail
-          printf 'y\n%.0s' {1..100} | sdkmanager --licenses >/dev/null 2>&1
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-${ANDROID_COMPILE_SDK}.${ANDROID_COMPILE_SDK_MINOR}" \
-            "build-tools;${ANDROID_BUILD_TOOLS}" \
-            "ndk;${ANDROID_NDK}" \
-            "cmake;${ANDROID_CMAKE}"
-          test -x "${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
-          test -d "${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK}"
+        run: bash .github/scripts/install-android-sdk.sh native
 
       - name: Download native archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -606,8 +590,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          AAPT2="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
-          test -x "$AAPT2"
           # Build the test APKs before the emulator starts. Compiling and dexing them
           # while the software-emulated guest runs starves system_server and can kill it.
           bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace -PanonDisableSplits=true \
@@ -615,28 +597,7 @@ jobs:
             :app:assembleNeroDebug \
             :app:assembleAnonDebugAndroidTest \
             :app:assembleNeroDebugAndroidTest
-          for flavor in anon nero; do
-            apk="app/build/outputs/apk/${flavor}/debug/app-${flavor}-debug.apk"
-            [[ -s "$apk" ]] || { echo "::error::missing $apk"; exit 1; }
-            badging="$("$AAPT2" dump badging "$apk")"
-            min_sdk="$(printf '%s\n' "$badging" | sed -n -E "s/^[[:space:]]*(minSdkVersion|sdkVersion):'([^']*)'.*/\2/p" | head -n 1)"
-            if [[ -z "$min_sdk" ]]; then
-              echo "::error::could not read minSdk from $apk"
-              printf '%s\n' "$badging" | sed -n '1,20p'
-              exit 1
-            fi
-            [[ "$min_sdk" == "$ANDROID_MIN_SDK" ]] || {
-              echo "::error::$apk reports minSdk '$min_sdk', expected '$ANDROID_MIN_SDK'"
-              exit 1
-            }
-            python3 scripts/check-debug-apk.py "$apk"
-            test_apk="$(find app/build/outputs/apk -type f \
-              -path "*${flavor}*" -name "*androidTest*.apk" | head -n 1)"
-            [[ -s "$test_apk" ]] || {
-              echo "::error::missing AndroidTest APK for $flavor"
-              exit 1
-            }
-          done
+          bash .github/scripts/verify-debug-apks.sh --require-test-apks
 
       - name: Prepare emulator acceleration
         shell: bash
@@ -670,8 +631,8 @@ jobs:
           profile: ${{ matrix.profile }}
           cores: 2
           ram-size: 2048M
-          # Optional settings writes failed before our readiness/test script in
-          # 43633496677. Keep the guest's defaults; all test/result gates stay required.
+          # Optional emulator settings writes fail on this image; keep guest defaults
+          # and retain all readiness/test/result gates.
           disable-animations: false
           emulator-boot-timeout: 1200
           emulator-options: >-
@@ -685,15 +646,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '### Android instrumented test reports' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Android instrumented tests (API ${{ matrix.api-level }})' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/check-test-reports.py app/build/outputs/androidTest-results --verify |
             sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
+          printf -- "- Report artifact: \`instrumented-api${{ matrix.api-level }}-anon-nero-reports-%s-%s\`\n" \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload instrumented reports
+      - name: Upload instrumented reports (ANON + NERO)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: instrumented-api${{ matrix.api-level }}-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          name: instrumented-api${{ matrix.api-level }}-anon-nero-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             app/build/outputs/androidTest-results/**
             app/build/reports/androidTests/**

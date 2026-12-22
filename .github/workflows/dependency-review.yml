@@ -50,10 +50,18 @@ jobs:
     timeout-minutes: 1
     permissions: {}
     steps:
-      - name: Confirm repository owner
+      - name: Confirm repository owner and dispatch context
         shell: bash
         run: |
+          set -euo pipefail
           echo "Owner authorization passed"
+          {
+            echo '## Workflow authorization'
+            echo
+            echo '- Repository owner gate: passed'
+            printf -- "- Ref: \`%s\`\n" "$GITHUB_REF"
+            printf -- "- Commit: \`%s\`\n" "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   dependency-review:
     name: Dependency review
@@ -63,7 +71,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out dispatched source
+      - name: Check out source (dispatched commit)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -82,5 +90,7 @@ jobs:
           comment-summary-in-pr: never
           show-patched-versions: true
           show-openssf-scorecard: false
+          # Retry transient dependency-snapshot warnings for 120 seconds only; failed
+          # vulnerability reviews are not retried.
           retry-on-snapshot-warnings: true
           retry-on-snapshot-warnings-timeout: 120

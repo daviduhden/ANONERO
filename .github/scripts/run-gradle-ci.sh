@@ -15,6 +15,10 @@
 # limitations under the License.
 #
 
+# Run Gradle and retry once only after an exit-code-1 pre-task configuration failure
+# caused by Maven Central GET/HEAD HTTP 429. Reject task/test, compilation, script,
+# multiple-failure, and mixed-error logs; keep the first log and return the final
+# failure status. Wait 120-180 seconds to stagger retries.
 set -euo pipefail
 
 log=$(mktemp)
@@ -25,15 +29,16 @@ else
     statuses=("${PIPESTATUS[@]}")
 fi
 
-# Retry one Maven Central throttle before tasks start. A dependency failure
-# during task execution can coexist with compiler or test failures.
+# Retry one Maven Central throttle before any task starts. This includes both
+# root-classpath configuration and lint/test compile-classpath resolution during
+# configuration, but never a failure once a task or test has begun.
 if ((statuses[1] != 0)); then
     exit "${statuses[1]}"
 fi
 if ((statuses[0] != 1)) ||
     grep -Eq '^[[:space:]]*> Task |^FAILURE: Build completed with [0-9]+ failures' "$log" ||
-    ! grep -Fq "A problem occurred configuring root project 'anonero'." "$log" ||
-    ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'." "$log" ||
+    grep -Eq '^e: |Script compilation error|Execution failed for task |Could not compile ' "$log" ||
+    ! grep -Eq 'Could not resolve all (artifacts|files) for configuration ' "$log" ||
     ! awk '
         /Could not (GET|HEAD) / && !/^Caused by:/ {
             if (!/Could not (GET|HEAD) \047https:\/\/repo\.maven\.apache\.org\/maven2\// ||

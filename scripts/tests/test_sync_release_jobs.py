@@ -17,6 +17,7 @@
 """CI-only regressions for the manual release-suite source synchronizer."""
 
 import importlib.util
+import re
 import unittest
 from pathlib import Path
 
@@ -48,6 +49,108 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         self.assertIn('"$CERT_SHA256" == "$EXPECTED_CERT_SHA256"', self.release)
         self.assertEqual(self.release.count("Unexpected minimum SDK or debuggable APK"), 2)
 
+    def test_all_workflows_are_manual_dispatch_only(self):
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            with self.subTest(workflow=path.name):
+                SYNC.require_manual_dispatch(path.read_text(encoding="utf-8"), path.name)
+
+    def test_android_sdk_setup_jobs_preserve_preinstalled_sdk(self):
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            jobs = SYNC.job_map(path.read_text(encoding="utf-8").split("\njobs:\n", 1)[1])
+            for name, job in jobs.items():
+                if "uses: android-actions/setup-android@" in job:
+                    commands = "\n".join(
+                        line for line in job.splitlines() if not line.lstrip().startswith("#")
+                    )
+                    with self.subTest(workflow=path.name, job=name):
+                        self.assertNotIn("/usr/local/lib/android", commands)
+                        if "free-runner-disk.sh" in commands:
+                            self.assertIn("free-runner-disk.sh --keep-android", commands)
+        helper = (ROOT / ".github/scripts/free-runner-disk.sh").read_text(encoding="utf-8")
+        self.assertIn("--keep-android", helper)
+        self.assertIn("/usr/local/lib/android", helper)
+
+    def test_every_workflow_preserves_owner_gate_and_pinned_actions(self):
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            jobs = SYNC.job_map(text.split("\njobs:\n", 1)[1])
+            authorize = jobs["authorize"]
+            with self.subTest(workflow=path.name, check="authorize"):
+                self.assertEqual(SYNC.job_permissions(authorize, "authorize"), {})
+                stripped = SYNC.strip_comments(authorize)
+                self.assertIn("github.actor == github.repository_owner", stripped)
+                self.assertIn("github.triggering_actor == github.repository_owner", stripped)
+            for name, job in jobs.items():
+                if name == "authorize":
+                    continue
+                with self.subTest(workflow=path.name, job=name):
+                    self.assertIn("authorize", SYNC.job_needs(job, name))
+            for line in SYNC.strip_comments(text).splitlines():
+                match = re.search(r"\buses:\s*(\S+)", line)
+                if match:
+                    self.assertRegex(
+                        match.group(1),
+                        r"^[^@]+@[0-9a-f]{40}$",
+                        f"{path.name}: unpinned action reference",
+                    )
+
+    def test_workflow_helper_scripts_are_used(self):
+        directory = ROOT / ".github/scripts"
+        workflows = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in sorted((ROOT / ".github/workflows").glob("*.yml"))
+        )
+        scripts = sorted(
+            path for path in directory.iterdir() if path.suffix in {".sh", ".py"} and path.is_file()
+        )
+        self.assertTrue(scripts)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                self.assertIn(script.name, workflows)
+
+    def test_setup_java_enforces_signature_verification(self):
+        for workflow in (self.source, self.release):
+            chunks = workflow.split("uses: actions/setup-java@")[1:]
+            self.assertTrue(chunks)
+            for chunk in chunks:
+                with self.subTest(workflow=workflow[:40], chunk=chunk[:60]):
+                    self.assertIn(
+                        "verify-signature: true",
+                        "\n".join(chunk.splitlines()[:8]),
+                    )
+
+    def test_lint_cache_is_read_only(self):
+        lint = self.source.split("\n  lint:\n", 1)[1].split("\n  jni-contract:\n", 1)[0]
+        self.assertIn("          cache-read-only: true\n", lint)
+        source = self.source.replace(
+            "          cache-read-only: true\n",
+            f"          cache-read-only: {SYNC.DEFAULT_BRANCH_CACHE_READ_ONLY}\n",
+            1,
+        )
+        self.assertNotEqual(source, self.source)
+        with self.assertRaisesRegex(ValueError, "cache-read-only"):
+            SYNC.synchronize(source, self.release)
+
+    def test_signed_apk_verification_accepts_both_build_tools_formats(self):
+        verify = self.release.split("name: Verify signed package identities and checksums", 1)[1]
+        self.assertIn(
+            "sed -En 's/^(Signer #1|V3\\.0 Signer:) certificate SHA-256 digest: //p'",
+            verify,
+        )
+        self.assertIn(
+            "sed -En 's/^(Signer #1|V3\\.0 Signer:) public key SHA-256 digest: //p'",
+            verify,
+        )
+        for expected in (
+            "Number of signers: 1",
+            "Verified using v1 scheme (JAR signing): false",
+            "Verified using v2 scheme (APK Signature Scheme v2): true",
+            "Verified using v3 scheme (APK Signature Scheme v3): true",
+            "Verified using v4 scheme (APK Signature Scheme v4): false",
+            "Duplicate ZIP entries in",
+        ):
+            self.assertIn(expected, verify)
+
     def test_stable_release_uses_the_exact_main_tag_and_version(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('versionName = "2.2.0"', gradle)
@@ -63,12 +166,85 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
             self.release,
         )
         self.assertEqual(self.release.count('git cat-file -t "refs/tags/${TAG}"'), 2)
-        self.assertEqual(self.release.count('"$target_sdk" == 37'), 2)
+        self.assertEqual(self.release.count('"$target_sdk" == "$ANDROID_TARGET_SDK"'), 2)
+        self.assertIn(
+            '[[ "$package_target_sdk" == "$ANDROID_TARGET_SDK" ]]',
+            self.release,
+        )
         self.assertIn("--draft --prerelease=false --latest=false", self.release)
         self.assertIn(
             '.draft == true and .prerelease == false and .tag_name == "v2.2.0"', self.release
         )
         self.assertIn('.name == "ANONERO 2.2.0"', self.release)
+
+    def test_mixed_flavor_artifacts_are_explicit(self):
+        for workflow in (self.source, self.release):
+            for expected in (
+                "unit-test-reports-anon-nero-",
+                "lint-reports-anon-nero-",
+                "debug-apks-anon-nero-",
+                "instrumented-api${{ matrix.api-level }}-anon-nero-reports-",
+            ):
+                with self.subTest(expected=expected):
+                    self.assertIn(expected, workflow)
+        for expected in (
+            "release-lint-reports-anon-nero-",
+            "anonero-signed-anon-nero-",
+            "unsigned-anon-",
+            "unsigned-nero-",
+            "signed-anon-",
+            "signed-nero-",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, self.release)
+
+    def test_debug_apk_upload_requires_successful_verification(self):
+        for workflow in (self.source, self.release):
+            upload = workflow.split("      - name: Upload debug APKs (ANON + NERO)\n", 1)[1]
+            upload = upload.split("\n\n", 1)[0]
+            self.assertNotIn("if: always()", upload)
+            self.assertIn("if-no-files-found: error", upload)
+
+    def test_publish_token_is_scoped_to_the_gh_step(self):
+        publish = self.release.split("\n  publish:\n", 1)[1]
+        self.assertNotIn("\n      GH_TOKEN:", publish)
+        self.assertNotIn("\n      GH_REPO:", publish)
+        self.assertIn("\n          GH_TOKEN: ${{ github.token }}\n", publish)
+        self.assertIn("\n          GH_REPO: ${{ github.repository }}\n", publish)
+        self.assertIn("for label in ANON NERO; do", publish)
+        self.assertIn('expected+=("$flavor-release.apk")', publish)
+
+    def test_release_signing_jobs_are_isolated_and_secret_scoped(self):
+        jobs = SYNC.job_map(self.release.split("\njobs:\n", 1)[1])
+        for flavor, prefix in (("anon", "ANON"), ("nero", "NERO")):
+            job = jobs[f"sign-{flavor}"]
+            self.assertNotIn("actions/checkout@", job)
+            self.assertNotIn("gradle/actions/", job)
+            self.assertIn("permissions: {}", job)
+            self.assertEqual(
+                set(SYNC.secret_references(job, f"sign-{flavor}")),
+                {
+                    f"{prefix}_KEYSTORE_BASE64",
+                    f"{prefix}_KEYSTORE_PASSWORD",
+                    f"{prefix}_KEY_PASSWORD",
+                },
+            )
+        mutated = self.release.replace(
+            "KEYSTORE_BASE64: ${{ secrets.ANON_KEYSTORE_BASE64 }}",
+            "KEYSTORE_BASE64: ${{ secrets.NERO_KEYSTORE_BASE64 }}",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "sign-anon must reference only"):
+            SYNC.synchronize(self.source, mutated)
+        with_checkout = self.release.replace(
+            "      - &release_java\n",
+            "      - name: Unsafe checkout\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+            "      - &release_java\n",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "sign-anon must not check out"):
+            SYNC.synchronize(self.source, with_checkout)
 
     def test_release_stops_for_review_of_the_verified_draft(self):
         job = self.release.split("\n  publish:\n", 1)[1]
@@ -96,7 +272,7 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
             ("unsigned-nero", "build"),
             ("signed-anon", "sign-anon"),
             ("signed-nero", "sign-nero"),
-            ("anonero-signed", "prepare"),
+            ("anonero-signed-anon-nero", "prepare"),
         ):
             job = self.release.split(f"\n  {producer}:\n", 1)[1].split("    steps:", 1)[0]
             self.assertIn("producer_attempt: ${{ github.run_attempt }}", job)
@@ -159,7 +335,10 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
             SYNC.synchronize(source, self.release)
 
     def test_release_job_drift_is_restored_from_authoritative_suite(self):
-        release = self.release.replace("    name: JNI symbol contract", "    name: Drifted JNI job")
+        release = self.release.replace(
+            "    name: Static contracts and policy checks",
+            "    name: Drifted static checks",
+        )
         self.assertNotEqual(release, self.release)
         self.assertEqual(SYNC.synchronize(self.source, release), self.release)
 
@@ -187,3 +366,242 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "sign-nero.*environment"):
             SYNC.synchronize(self.source, release)
+
+    def test_extra_shared_job_is_rejected(self):
+        source = self.source.rstrip() + (
+            "\n\n  extra-job:\n"
+            "    name: Extra job\n"
+            "    needs: authorize\n"
+            "    runs-on: ubuntu-latest\n"
+            "    permissions:\n"
+            "      contents: read\n"
+            "    steps:\n"
+            "      - run: echo extra\n"
+        )
+        with self.assertRaisesRegex(ValueError, "missing, duplicate or reserved"):
+            SYNC.synchronize(source, self.release)
+
+    def test_shared_job_must_depend_on_authorize(self):
+        source = self.source.replace(
+            "  i18n:\n    name: Localization and UI text\n    needs: authorize\n",
+            "  i18n:\n    name: Localization and UI text\n    needs: unit\n",
+            1,
+        )
+        self.assertNotEqual(source, self.source)
+        with self.assertRaisesRegex(ValueError, "i18n must depend on authorize"):
+            SYNC.synchronize(source, self.release)
+
+    def test_shared_job_rejects_dynamic_secret_access(self):
+        source = self.source.replace(
+            "  i18n:\n    name: Localization and UI text\n",
+            "  i18n:\n    name: Localization and UI text\n"
+            "    env:\n"
+            "      ALL_SECRETS: ${{ toJSON(secrets) }}\n",
+            1,
+        )
+        self.assertNotEqual(source, self.source)
+        with self.assertRaisesRegex(ValueError, "must not access secrets"):
+            SYNC.synchronize(source, self.release)
+
+    def test_authorize_and_prepare_gates_are_validated(self):
+        source = self.source.replace(
+            "    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner",
+            "    if: github.actor == github.repository_owner",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "authorize must preserve the owner condition"):
+            SYNC.synchronize(source, self.release)
+        extra_pre_suite = self.source.replace(
+            "  unit:\n",
+            "  extra-pre-suite:\n"
+            "    name: Unexpected pre-suite job\n"
+            "    needs: authorize\n"
+            "    runs-on: ubuntu-latest\n"
+            "    timeout-minutes: 1\n"
+            "    permissions: {}\n"
+            "    steps:\n"
+            "      - run: echo extra\n\n"
+            "  unit:\n",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "unexpected or missing pre-suite jobs"):
+            SYNC.synchronize(extra_pre_suite, self.release)
+        wrong_permissions = self.release.replace(
+            "    permissions: {}\n    steps:\n      - name: Confirm repository owner and release selection",
+            "    permissions:\n      contents: read\n    steps:\n      - name: Confirm repository owner and release selection",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "authorize must use empty permissions"):
+            SYNC.synchronize(self.source, wrong_permissions)
+        prepare_needs = self.release.replace(
+            "    needs: [authorize, build, sign-anon, sign-nero]\n",
+            "    needs: [authorize, build, sign-anon]\n",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "prepare must preserve its gate"):
+            SYNC.synchronize(self.source, prepare_needs)
+        prepare_condition = self.release.replace(
+            "  prepare:\n    name: Prepare verified release assets\n",
+            "  prepare:\n    name: Prepare verified release assets\n    if: always()\n",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "prepare must not override"):
+            SYNC.synchronize(self.source, prepare_condition)
+        prepare_permissions = self.release.replace(
+            "  prepare:\n    name: Prepare verified release assets\n    needs: [authorize, build, sign-anon, sign-nero]\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    permissions: {}\n",
+            "  prepare:\n    name: Prepare verified release assets\n    needs: [authorize, build, sign-anon, sign-nero]\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    permissions:\n      contents: read\n",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "prepare must use empty permissions"):
+            SYNC.synchronize(self.source, prepare_permissions)
+
+    def test_shared_job_rejects_write_or_missing_permissions(self):
+        original = "    permissions:\n      contents: read\n"
+        for replacement in (
+            "    permissions:\n      contents: write\n",
+            "    permissions:\n      contents: read\n      pull-requests: write\n",
+            "    permissions: {}\n",
+        ):
+            with self.subTest(replacement=replacement):
+                source = self.source.replace(original, replacement, 1)
+                self.assertNotEqual(source, self.source)
+                with self.assertRaisesRegex(ValueError, "unit must use read-only permissions"):
+                    SYNC.synchronize(source, self.release)
+
+    def test_shared_job_rejects_secrets(self):
+        source = self.source.replace(
+            "  i18n:\n    name: Localization and UI text\n",
+            "  i18n:\n    name: Localization and UI text\n"
+            "    env:\n"
+            "      TEST_TOKEN: ${{ secrets.TEST_TOKEN }}\n",
+            1,
+        )
+        self.assertNotEqual(source, self.source)
+        with self.assertRaisesRegex(ValueError, "i18n must not access secrets"):
+            SYNC.synchronize(source, self.release)
+
+    def test_shared_job_rejects_unreviewed_cache_action(self):
+        source = self.source.replace(
+            "      - name: Check localization catalogs and hardcoded UI text\n",
+            "      - uses: actions/cache/restore@0123456789abcdef0123456789abcdef01234567\n"
+            "      - name: Check localization catalogs and hardcoded UI text\n",
+            1,
+        )
+        self.assertNotEqual(source, self.source)
+        with self.assertRaisesRegex(ValueError, "i18n.*cache/ref format"):
+            SYNC.synchronize(source, self.release)
+
+    def test_build_requires_the_test_gate(self):
+        original = "    needs: [authorize, test]\n"
+        for replacement in ("    needs: [authorize]\n", "    needs: [authorize, test, prepare]\n"):
+            with self.subTest(replacement=replacement):
+                release = self.release.replace(original, replacement, 1)
+                self.assertNotEqual(release, self.release)
+                with self.assertRaisesRegex(ValueError, "build must preserve its gate \\(needs\\)"):
+                    SYNC.synchronize(self.source, release)
+
+    def test_build_rejects_write_permissions_and_secrets(self):
+        permissioned = self.release.replace(
+            "    permissions:\n      contents: read\n    outputs:\n      producer_attempt",
+            "    permissions:\n      contents: write\n    outputs:\n      producer_attempt",
+            1,
+        )
+        self.assertNotEqual(permissioned, self.release)
+        with self.assertRaisesRegex(ValueError, "build must use read-only permissions"):
+            SYNC.synchronize(self.source, permissioned)
+        with_secret = self.release.replace(
+            "      - name: Build release APKs\n",
+            "      - name: Build release APKs\n"
+            "        env:\n"
+            "          TEST_TOKEN: ${{ secrets.TEST_TOKEN }}\n",
+            1,
+        )
+        self.assertNotEqual(with_secret, self.release)
+        with self.assertRaisesRegex(ValueError, "build must not access secrets"):
+            SYNC.synchronize(self.source, with_secret)
+
+    def test_publish_requires_build_and_prepare_dependencies(self):
+        original = "    needs: [authorize, build, prepare]\n"
+        for replacement in ("    needs: [authorize, build]\n", "    needs: [authorize, prepare]\n"):
+            with self.subTest(replacement=replacement):
+                release = self.release.replace(original, replacement, 1)
+                self.assertNotEqual(release, self.release)
+                with self.assertRaisesRegex(
+                    ValueError, "publish must preserve its gate \\(needs\\)"
+                ):
+                    SYNC.synchronize(self.source, release)
+
+    def test_publish_rejects_bypassed_condition(self):
+        original = (
+            "    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && "
+            "inputs.run_instrumented == true && needs.build.outputs.is_release == 'true'\n"
+        )
+        for replacement in (
+            "    if: always()\n",
+            "    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && "
+            "needs.build.outputs.is_release == 'true'\n",
+            "    if: github.event_name == 'workflow_dispatch' && inputs.publish == false && "
+            "inputs.run_instrumented == true && needs.build.outputs.is_release == 'true'\n",
+        ):
+            with self.subTest(replacement=replacement):
+                release = self.release.replace(original, replacement, 1)
+                self.assertNotEqual(release, self.release)
+                with self.assertRaisesRegex(ValueError, "publish must preserve its gate \\(if\\)"):
+                    SYNC.synchronize(self.source, release)
+
+    def test_publish_rejects_wrong_environment(self):
+        release = self.release.replace(
+            "    environment: release\n", "    environment: android-anon-release\n", 1
+        )
+        self.assertNotEqual(release, self.release)
+        with self.assertRaisesRegex(ValueError, "publish must preserve its gate \\(environment\\)"):
+            SYNC.synchronize(self.source, release)
+
+    def test_publish_rejects_additional_permissions(self):
+        release = self.release.replace(
+            "      contents: write # create/upload release assets; gated by owner job and environment\n",
+            "      contents: write\n      pull-requests: write\n",
+            1,
+        )
+        self.assertNotEqual(release, self.release)
+        with self.assertRaisesRegex(ValueError, "publish permissions"):
+            SYNC.synchronize(self.source, release)
+
+    def test_publish_rejects_missing_or_drifted_tag_checks(self):
+        cases = (
+            (
+                "      TAG: ${{ needs.build.outputs.tag }}",
+                "      TAG: ${{ inputs.tag }}",
+                "tag source",
+            ),
+            ('git show-ref --verify --quiet "refs/tags/${TAG}"', "true", "tag checks"),
+            (
+                'gh release create "$TAG" --verify-tag --draft --prerelease=false --latest=false',
+                'gh release create "$TAG" --draft --prerelease=false --latest=false',
+                "tag checks",
+            ),
+            (
+                '[[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]',
+                "true",
+                "tag checks",
+            ),
+            (
+                '[[ "$TAG" == v2.2.0 && "$IS_PRERELEASE" == false ]]',
+                '[[ "$TAG" == v2.2.0 ]]',
+                "tag checks",
+            ),
+            (
+                'git show-ref --verify --quiet "refs/tags/${TAG}"',
+                '# git show-ref --verify --quiet "refs/tags/${TAG}"',
+                "tag checks",
+            ),
+        )
+        head, separator, publish = self.release.partition("\n  publish:\n")
+        self.assertTrue(separator)
+        for before, after, expected in cases:
+            with self.subTest(before=before):
+                mutated_publish = publish.replace(before, after, 1)
+                self.assertNotEqual(mutated_publish, publish)
+                release = head + separator + mutated_publish
+                with self.assertRaisesRegex(ValueError, expected):
+                    SYNC.synchronize(self.source, release)

@@ -87,6 +87,19 @@ class GradleCiRetryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn(int(waited), range(120, 181))
 
+    def test_lint_compile_classpath_throttle_before_tasks_is_retried(self):
+        lint = """FAILURE: Build failed with an exception.
+
+* What went wrong:
+> Could not resolve all files for configuration ':app:anonDebugAndroidTestCompileClasspath'.
+   > Could not resolve org.hamcrest:hamcrest-library:1.3.
+      > Could not GET 'https://repo.maven.apache.org/maven2/org/hamcrest/hamcrest-library/1.3/hamcrest-library-1.3.pom'.
+         > Received status code 429 from server: Too Many Requests
+"""
+        result, waited = self.invoke(lint)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn(int(waited), range(120, 181))
+
     def test_interruption_never_restarts_gradle(self):
         result, waited = self.invoke(THROTTLED, first_exit=143)
         self.assertEqual(result.returncode, 143)
@@ -96,10 +109,15 @@ class GradleCiRetryTest(unittest.TestCase):
         for log in (
             THROTTLED.replace("429", "404"),
             THROTTLED.replace("repo.maven.apache.org", "other.example"),
-            THROTTLED.replace("'classpath'", "'debugRuntimeClasspath'"),
+            THROTTLED.replace(
+                "Could not resolve all artifacts for configuration 'classpath'.",
+                "Other configuration error.",
+            ),
             THROTTLED + THROTTLED.replace("429", "403"),
             THROTTLED + THROTTLED.replace("repo.maven.apache.org", "other.example"),
             THROTTLED.replace("https://", "https://other.example/https://"),
+            THROTTLED + "Script compilation error:\n  Line 3: unexpected token\n",
+            THROTTLED + "e: file:///tmp/build.gradle.kts:3:1 Unresolved reference\n",
             "FAILURE: Build completed with 2 failures.\n" + THROTTLED,
             "   > Task :app:compileAnonDebugKotlin\n" + THROTTLED,
             "> Task :app:testAnonDebugUnitTest FAILED\n" + THROTTLED,

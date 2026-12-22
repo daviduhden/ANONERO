@@ -14,11 +14,13 @@
 # limitations under the License.
 #
 
-# Dependabot version updates for the ecosystems with supported manifests.
-# Dependabot alerts and security updates are repository settings and are not
-# enabled by this file. Native pins in external-libs/build.sh, the Monero
-# submodule, and the Containerfile base image are intentionally not automated:
-# they require patch-series, hash, and native-build validation in the same change.
+# Dependabot updates Gradle and GitHub Actions only. Dependabot alerts and
+# security updates are repository settings and are not enabled by this file.
+# Native downloads in external-libs/build.sh, the Monero submodule and patch
+# series, and the ARG-based external-libs/Containerfile digest set in
+# external-libs/Makefile are manual pins: Dependabot cannot reliably resolve
+# the container digest, and changes require patch, hash, and native-build
+# validation in the same change.
 version: 2
 
 updates:
