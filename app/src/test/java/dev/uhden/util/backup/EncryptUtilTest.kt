@@ -23,6 +23,7 @@ import org.bouncycastle.crypto.generators.PKCS5S2ParametersGenerator
 import org.bouncycastle.crypto.params.KeyParameter
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -116,6 +117,20 @@ class EncryptUtilTest {
             fail("a tampered backup must fail, not restore silently altered data")
         } catch (expected: Exception) {
         }
+    }
+
+    @Test
+    fun `v2 authentication failure leaves no plaintext output`() {
+        val enc = tmp.newFile("enc")
+        EncryptUtil.encryptFile("passphrase", file("in", "irreplaceable".toByteArray()), enc)
+        val bytes = enc.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
+        enc.writeBytes(bytes)
+        val dec = File(tmp.root, "tampered-output")
+        assertThrows(Exception::class.java) {
+            EncryptUtil.decryptFile("passphrase", enc, dec)
+        }
+        assertFalse(dec.exists())
     }
 
     // Construct the legacy CBC fixture independently of the current AEAD writer.

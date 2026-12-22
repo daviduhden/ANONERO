@@ -27,9 +27,10 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -203,18 +204,44 @@ object EncryptUtil {
         inputFile: File,
         outputFile: File,
     ) {
-        FileInputStream(inputFile).use { input ->
-            skipFully(input, V2_MAGIC.length.toLong())
-            val salt = ByteArray(V2_SALT_BYTES)
-            val iv = ByteArray(V2_IV_BYTES)
-            if (!readFully(input, salt) || !readFully(input, iv)) {
-                throw IllegalArgumentException("Backup header is truncated")
+        val parent =
+            outputFile.absoluteFile.parentFile
+                ?: throw IllegalArgumentException("Invalid backup output path")
+        val staged = File.createTempFile("${outputFile.name}.", ".tmp", parent)
+        try {
+            FileInputStream(inputFile).use { input ->
+                skipFully(input, V2_MAGIC.length.toLong())
+                val salt = ByteArray(V2_SALT_BYTES)
+                val iv = ByteArray(V2_IV_BYTES)
+                if (!readFully(input, salt) || !readFully(input, iv)) {
+                    throw IllegalArgumentException("Backup header is truncated")
+                }
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, v2Key(key, salt), GCMParameterSpec(V2_TAG_BITS, iv))
+                BufferedInputStream(input).use { encrypted ->
+                    staged.outputStream().use { plaintext ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        while (true) {
+                            val read = encrypted.read(buffer)
+                            if (read < 0) break
+                            if (read > 0) {
+                                val updated = cipher.update(buffer, 0, read)
+                                if (updated != null && updated.isNotEmpty()) plaintext.write(updated)
+                            }
+                        }
+                        val finalBytes = cipher.doFinal()
+                        if (finalBytes != null && finalBytes.isNotEmpty()) plaintext.write(finalBytes)
+                    }
+                }
             }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, v2Key(key, salt), GCMParameterSpec(V2_TAG_BITS, iv))
-            CipherInputStream(BufferedInputStream(input), cipher).use { decrypted ->
-                outputFile.outputStream().use { decrypted.copyTo(it, BUFFER_SIZE) }
-            }
+            Files.move(
+                staged.toPath(),
+                outputFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (failure: Exception) {
+            staged.delete()
+            throw failure
         }
     }
 
