@@ -15,7 +15,10 @@
 # limitations under the License.
 #
 
-"""Reject unresolved unqualified coroutine cancellation catches without compiling."""
+"""Reject unresolved unqualified coroutine cancellation catches without compiling.
+
+This is a regex import check only; it does not compile Kotlin or prove exception handling.
+"""
 
 import re
 from pathlib import Path

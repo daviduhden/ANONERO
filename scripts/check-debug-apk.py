@@ -15,7 +15,12 @@
 # limitations under the License.
 #
 
-"""Verify the two project JNI libraries packaged in an unsplit Debug APK."""
+"""Verify the two project JNI libraries packaged in an unsplit Debug APK.
+
+An unsplit APK must contain exactly one little-endian ET_DYN libanonero.so for
+arm64-v8a and armeabi-v7a with the expected ELF class and machine; extra or missing
+libanonero.so entries fail closed.
+"""
 
 import struct
 import sys

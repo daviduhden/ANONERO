@@ -15,7 +15,13 @@
 # limitations under the License.
 #
 
-"""Validate JVM and instrumented JUnit evidence and classify Android attach failures."""
+"""Validate JVM and instrumented JUnit evidence and classify Android attach failures.
+
+--verify requires successful device exit files, no sanitizer findings, both flavors,
+and no skipped or unexpected suites. Flavor modes classify only "failed to attach"
+reports as retryable and reject missing, zero-test, ambiguous, mixed, crash, install,
+or sanitizer failures.
+"""
 
 import re
 import sys

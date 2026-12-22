@@ -15,7 +15,12 @@
 # limitations under the License.
 #
 
-"""Read-only agent knowledge checks; Python 3.11+ and Git, no application execution."""
+"""Read-only agent knowledge checks; Python 3.11+ and Git, no application execution.
+
+Supports worktree and committed-range scopes, optional JSON/text output, Markdown
+reference checks, and instruction synchronization checks. It never runs builds, tests,
+workflows, or network calls.
+"""
 
 import argparse
 import fnmatch

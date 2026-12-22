@@ -15,7 +15,10 @@
 # limitations under the License.
 #
 
-"""Static guard against uncontrolled JNI diagnostics; does not execute wallet code."""
+"""Static guard against uncontrolled JNI diagnostics; does not execute wallet code.
+
+This is a textual policy check, not a runtime logging or security proof.
+"""
 
 import re
 from pathlib import Path
@@ -25,48 +28,80 @@ SOURCE = ROOT / "app/src/main/cpp/anonero.cpp"
 text = SOURCE.read_text(encoding="utf-8")
 failures = []
 
-# Inspect the project patch additions even when the submodule is uninitialized.
+# Inspect every applied patch addition even when the submodule is uninitialized.
+# The allowlists contain only reviewed existing diagnostics; adding or editing a
+# logged line requires an explicit security review.
 patches = ROOT / "external-libs/patches"
-for filename in ("0002-UR-functions.patch", "0005-coin-control.patch"):
-    allowed = (
-        {'LOG_ERROR("Invalid output public key");', 'LOG_ERROR("Output update failed");'}
-        if filename.startswith("0005-")
-        else set()
-    )
-    for number, line in enumerate((patches / filename).read_text().splitlines(), 1):
+patch_allowlists = {
+    "0003-add-dummy-device-for-ledger.patch": {
+        """MERROR("Device not found in registry: '" << device_descriptor << "'. Known devices: \\n");""",
+        'MERROR("MONERO compiled with #if !(defined(HIDAPI_DUMMY) && !defined(HAVE_HIDAPI))");',
+    },
+    "0005-coin-control.patch": {
+        'LOG_ERROR("Invalid output public key");',
+        'LOG_ERROR("Output update failed");',
+    },
+}
+for path in sorted(patches.glob("*.patch")):
+    allowed = patch_allowlists.get(path.name, set())
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.startswith("+"):
+            continue
+        addition = line[1:].strip()
+        if addition.startswith(("//", "/*")):
+            continue
         if (
-            line.startswith("+")
-            and re.search(r"\b(?:LOG_\w+|MERROR|MWARNING)\b", line)
-            and line[1:].strip() not in allowed
+            re.search(
+                r"\b(?:LOG_\w+|MERROR|MWARNING|__android_log_(?:print|vprint))\b"
+                r"|\bfprintf\s*\(\s*stderr\b|\bstd::cerr\b|\bstd::cout\b",
+                addition,
+            )
+            and addition not in allowed
         ):
-            failures.append(f"{filename}:{number}: unreviewed wallet diagnostic")
+            failures.append(f"{path.name}:{number}: unreviewed wallet diagnostic")
+
+# Patch additions must not copy arbitrary native exception text into errors or logs.
+for path in sorted(patches.glob("*.patch")):
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if line.startswith("+") and ".what()" in line:
+            failures.append(f"{path.name}:{number}: dynamic exception text in patch addition")
 
 # Adapter diagnostics must be fixed literals. Upstream exception text can contain
 # addresses, amounts, paths or key fragments; it is not a redaction boundary.
 # Ignore comments and macro definitions when inspecting call sites. Scan across
 # lines too, so formatting a dynamic call over multiple lines does not evade it.
 code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.DOTALL)
-code = re.sub(r"^#define[^\n]*", "", code, flags=re.MULTILINE)
+code = re.sub(r"^#define(?:[^\n]*\\\n)*[^\n]*", "", code, flags=re.MULTILINE)
 for call in re.finditer(r"\bLOG([VDIWE])\s*\((.*?)\)\s*;", code, flags=re.DOTALL):
     if call[1] in "VDI":
         failures.append("Routine native lifecycle diagnostics are forbidden")
     if not re.fullmatch(r'\s*"(?:[^"\\]|\\.)*"\s*', call[2]):
         failures.append("Dynamic native diagnostic is forbidden")
+if re.search(
+    r"\b__android_log_(?:print|vprint)\b|\bfprintf\s*\(\s*stderr\b|\bstd::cerr\b|\bstd::cout\b",
+    code,
+):
+    failures.append("Native diagnostics must use the reviewed logging macros")
 if re.search(r"^#define\s+LOG[VDI]\b", text, flags=re.MULTILINE):
     failures.append("Native diagnostics must expose warning/error macros only")
-for boundary in ("JNI_OnLoad(", "Java_io_anonero_model_WalletManager_initLogger("):
-    start = text.index(boundary)
-    end = text.index("\n}\n", start)
-    if "Monero::WalletManagerFactory::setLogLevel(-1);" not in text[start:end]:
+for boundary in ("JNI_OnLoad(",):
+    start = code.index(boundary)
+    end = code.index("\n}\n", start)
+    if "Monero::WalletManagerFactory::setLogLevel(-1);" not in code[start:end]:
         failures.append(f"{boundary}: native logging must initialize silently")
+if re.search(
+    r"Java_dev_uhden_model_WalletManager_(?:initLogger|setLogLevel|logDebug|logInfo|logWarning|logError)\b",
+    code,
+):
+    failures.append("Native logging controls must not be exposed through JNI")
 
-if re.search(r"\b\w+\s*\.\s*what\s*\(", text):
+if re.search(r"\b\w+\s*\.\s*what\s*\(", code):
     failures.append("JNI adapter must not disclose uncontrolled exception text")
 
 for operation in ("importKeyImages", "importOutputs", "submitTransaction", "signAndExportJ"):
-    start = text.index(f"Java_io_anonero_model_Wallet_{operation}(")
-    end = text.index("\n}\n", start)
-    if "errorString()" in text[start:end]:
+    start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
+    end = code.index("\n}\n", start)
+    if "errorString()" in code[start:end]:
         failures.append(f"{operation}: raw wallet2 error crosses the operation result boundary")
 
 # Snapshot conversion must fail atomically. Clearing a JVM error or skipping a
@@ -80,15 +115,15 @@ for function in (
     "newTransactionInfo",
     "cpp2java",
 ):
-    start = text.index(f"jobject {function}(")
-    end = text.index("\n}\n", start)
-    body = text[start:end]
+    start = code.index(f"jobject {function}(")
+    end = code.index("\n}\n", start)
+    body = code[start:end]
     if "ExceptionClear" in body or re.search(r"\bcontinue\s*;", body):
         failures.append(f"{function}: snapshot conversion must preserve errors and all records")
 for model in ("Coins", "TransactionHistory"):
-    start = text.index(f"Java_io_anonero_model_{model}_refreshJ(")
-    end = text.index("\n}\n", start)
-    body = text[start:end]
+    start = code.index(f"Java_dev_uhden_model_{model}_refreshJ(")
+    end = code.index("\n}\n", start)
+    body = code[start:end]
     if "catch (...)" not in body or "throwSnapshotFailure(env)" not in body:
         failures.append(
             f"{model}: refresh must contain native exceptions and reject null snapshots"
@@ -104,21 +139,27 @@ for operation in (
     "signMessageJ",
     "verifySignedMessageJ",
 ):
-    start = text.index(f"Java_io_anonero_model_Wallet_{operation}(")
-    end = text.index("\n}\n", start)
-    body = text[start:end]
+    start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
+    end = code.index("\n}\n", start)
+    body = code[start:end]
     preamble, _, implementation = body.partition("try {")
     if "java2cpp_" in preamble or "catch (...)" not in implementation:
         failures.append(f"{operation}: JNI input conversion must stay inside the native catch")
 
 for converter in ("java2cpp_long", "java2cpp_bytes", "java2cpp_string_array", "java2cpp_set"):
-    start = text.index(f"{converter}(")
-    end = text.index("\n}\n", start)
-    body = text[start:end]
+    start = code.index(f"{converter}(")
+    end = code.index("\n}\n", start)
+    body = code[start:end]
     if "ExceptionClear" in body:
         failures.append(f"{converter}: preserve pending JNI input errors")
     if converter == "java2cpp_set" and "IsInstanceOf(element.get()," not in body:
         failures.append("java2cpp_set: check runtime element type before casting to jstring")
+    if converter == "java2cpp_string_array" and (
+        "java/lang/String" not in body or "IsInstanceOf(element_ref.get()," not in body
+    ):
+        failures.append(
+            "java2cpp_string_array: check runtime element type before casting to jstring"
+        )
 
 # A failed Java string acquisition can leave a pending OOM. Further string
 # acquisitions and fallback allocations are invalid until the JVM handles it.
@@ -150,10 +191,11 @@ for owner, operation, call in (
     ("Wallet", "initJ", "->init("),
     ("Wallet", "setTrustedDaemon", "->setTrustedDaemon("),
     ("Wallet", "lightWalletLogin", "->lightWalletLogin("),
+    ("Wallet", "hasUnknownKeyImagesJ", "wallet->hasUnknownKeyImages("),
     ("Wallet", "startBackgroundSync", "->startBackgroundSync("),
     ("Wallet", "stopBackgroundSync", "->stopBackgroundSync("),
 ):
-    start = code.index(f"Java_io_anonero_model_{owner}_{operation}(")
+    start = code.index(f"Java_dev_uhden_model_{owner}_{operation}(")
     end = code.index("\n}\n", start)
     before_try, _, implementation = code[start:end].partition("try {")
     native_call, _, fallback = implementation.partition("catch (...)")
@@ -167,12 +209,130 @@ for owner, operation, call in (
     if operation == "initJ" and "upper_transaction_size_limit < 0" not in before_try:
         failures.append("Wallet.initJ: check size limit before converting to unsigned")
 
+# Refresh controls, status reads and OpenAlias resolution call wallet2 through
+# a wallet handle or the process manager. Preserve handle/argument guards,
+# contain native exceptions and return a fail-closed sentinel.
+for owner, operation, call, sentinel in (
+    ("Wallet", "setOffline", "wallet->setOffline(", None),
+    ("Wallet", "startRefresh", "wallet->startRefresh(", None),
+    ("Wallet", "pauseRefresh", "wallet->pauseRefresh(", None),
+    ("Wallet", "refresh", "wallet->refresh(", "return JNI_FALSE;"),
+    ("Wallet", "refreshAsync", "wallet->refreshAsync(", None),
+    ("Wallet", "rescanBlockchainAsyncJ", "wallet->rescanBlockchainAsync(", None),
+    ("Wallet", "getBlockChainHeight", "wallet->blockChainHeight(", "return 0;"),
+    (
+        "Wallet",
+        "getApproximateBlockChainHeight",
+        "wallet->approximateBlockChainHeight(",
+        "return 0;",
+    ),
+    (
+        "Wallet",
+        "getDaemonBlockChainHeight",
+        "wallet->daemonBlockChainHeight(",
+        "return 0;",
+    ),
+    (
+        "Wallet",
+        "getDaemonBlockChainTargetHeight",
+        "wallet->daemonBlockChainTargetHeight(",
+        "return 0;",
+    ),
+    ("WalletManager", "getDaemonVersion", "manager->connected(", "return 0;"),
+    ("WalletManager", "getBlockchainHeight", "manager->blockchainHeight(", "return 0;"),
+    (
+        "WalletManager",
+        "getBlockchainTargetHeight",
+        "manager->blockchainTargetHeight(",
+        "return 0;",
+    ),
+    ("WalletManager", "getNetworkDifficulty", "manager->networkDifficulty(", "return 0;"),
+    ("WalletManager", "getMiningHashRate", "manager->miningHashRate(", "return 0.0;"),
+    ("WalletManager", "getBlockTarget", "manager->blockTarget(", "return 0;"),
+    ("WalletManager", "isMining", "manager->isMining(", "return JNI_FALSE;"),
+    ("WalletManager", "startMining", "manager->startMining(", "return JNI_FALSE;"),
+    ("WalletManager", "stopMining", "manager->stopMining(", "return JNI_FALSE;"),
+    (
+        "WalletManager",
+        "resolveOpenAlias",
+        "manager->resolveOpenAlias(",
+        'return env->NewStringUTF("");',
+    ),
+    ("WalletManager", "setProxyJ", "manager->setProxy(", "return JNI_FALSE;"),
+):
+    start = code.index(f"Java_dev_uhden_model_{owner}_{operation}(")
+    body = code[start : code.index("\n}\n", start)]
+    before_try, try_sep, after_try = body.partition("try {")
+    implementation, catch_sep, failure = after_try.partition("catch (...)")
+    fixed_log = re.search(r'LOGE\s*\(\s*"(?:[^"\\]|\\.)*"\s*\)\s*;', failure)
+    if (
+        not try_sep
+        or not catch_sep
+        or call in before_try
+        or call not in implementation
+        or call in failure
+    ):
+        failures.append(f"{owner}.{operation}: native call must stay inside a catch")
+    elif not fixed_log:
+        failures.append(f"{owner}.{operation}: native catch must emit a fixed diagnostic")
+    elif sentinel is None and re.search(r"\breturn\s+[^;]+;", failure):
+        failures.append(f"{owner}.{operation}: void catch must not return a value")
+    elif sentinel is not None and sentinel not in failure:
+        failures.append(f"{owner}.{operation}: native catch must fail closed")
+
+    if owner == "Wallet":
+        handle_return = (
+            r"if\s*\(\s*wallet\s*==\s*nullptr\s*\)\s*(?:\{\s*)?return\s*;"
+            if sentinel is None
+            else r"if\s*\(\s*wallet\s*==\s*nullptr\s*\)\s*(?:\{\s*)?"
+            + re.escape(sentinel).replace(r"\ ", r"\s+")
+        )
+        if not re.search(handle_return, before_try):
+            failures.append(f"{owner}.{operation}: missing wallet handle null check")
+    else:
+        manager_guard = re.search(
+            r"if\s*\(\s*manager\s*==\s*nullptr\s*\)\s*\{(?P<body>.*?)\}",
+            implementation,
+            flags=re.DOTALL,
+        )
+        if manager_guard is None:
+            failures.append(f"{owner}.{operation}: missing manager null check")
+        else:
+            guard_body = manager_guard.group("body")
+            if "LOGE(" not in guard_body or (sentinel is not None and sentinel not in guard_body):
+                failures.append(f"{owner}.{operation}: manager null check must fail closed")
+            if implementation.find(call) < manager_guard.end():
+                failures.append(f"{owner}.{operation}: native call must follow manager null check")
+
+# String-taking manager controls must validate Java input before borrowing it.
+for operation, argument_sentinel in (
+    ("startMining", "JNI_FALSE"),
+    ("resolveOpenAlias", "nullptr"),
+    ("setProxyJ", "JNI_FALSE"),
+):
+    start = code.index(f"Java_dev_uhden_model_WalletManager_{operation}(")
+    body = code[start : code.index("\n}\n", start)]
+    before_try = body.partition("try {")[0]
+    if not re.search(
+        rf"if\s*\(\s*address\s*==\s*nullptr\s*\)\s*return\s+{argument_sentinel}\s*;",
+        before_try,
+    ):
+        failures.append(f"WalletManager.{operation}: validate null Java string")
+    if "ScopedUtfChars addressChars(env, address);" not in before_try:
+        failures.append(f"WalletManager.{operation}: acquire Java string with ScopedUtfChars")
+    if not re.search(
+        rf"if\s*\(\s*addressChars\.get\(\)\s*==\s*nullptr\s*\)\s*"
+        rf"return\s+{argument_sentinel}\s*;",
+        before_try,
+    ):
+        failures.append(f"WalletManager.{operation}: preserve UTF acquisition sentinel")
+
 # Errors on these paths cannot be represented by an empty address or a full wallet.
 for owner, operation, call in (
     ("WalletManager", "setDaemonAddressJ", "->setDaemonAddress("),
     ("Wallet", "isWatchOnly", "->watchOnly("),
 ):
-    start = code.index(f"Java_io_anonero_model_{owner}_{operation}(")
+    start = code.index(f"Java_dev_uhden_model_{owner}_{operation}(")
     body = code[start : code.index("\n}\n", start)]
     guarded, _, failure = body.partition("catch (...)")
     if call not in guarded.partition("try {")[2] or "throwWalletOperationFailure(" not in failure:
@@ -205,7 +365,7 @@ for owner, operation, call, fallback in (
     ),
     ("WalletManager", "queryWalletDeviceJ", "->queryWalletDevice(", "return -1;"),
 ):
-    start = code.index(f"Java_io_anonero_model_{owner}_{operation}(")
+    start = code.index(f"Java_dev_uhden_model_{owner}_{operation}(")
     end = code.index("\n}\n", start)
     before_try, _, implementation = code[start:end].partition("try {")
     native, _, failure = implementation.partition("catch (...)")
@@ -228,7 +388,7 @@ for operation, calls in (
     ("getSecretViewKey", ("->secretViewKey(",)),
     ("getSecretSpendKey", ("->secretSpendKey(",)),
 ):
-    start = code.index(f"Java_io_anonero_model_Wallet_{operation}(")
+    start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
     end = code.index("\n}\n", start)
     preamble, _, implementation = code[start:end].partition("try {")
     native_calls, _, failure = implementation.partition("catch (...)")
@@ -273,7 +433,7 @@ for owner, operations in (
     ),
 ):
     for operation, method in operations.items():
-        start = code.index(f"Java_io_anonero_model_{owner}_{operation}(")
+        start = code.index(f"Java_dev_uhden_model_{owner}_{operation}(")
         end = code.index("\n}\n", start)
         preamble, _, implementation = code[start:end].partition("try {")
         native, _, failure = implementation.partition("catch (...)")
@@ -294,7 +454,7 @@ for signature, expected in (
     ("jobject newTransferInstance(", 1),
     ("jobject newTransactionInfo(", 2),
     *(
-        (f"Java_io_anonero_model_Wallet_{name}(", 1)
+        (f"Java_dev_uhden_model_Wallet_{name}(", 1)
         for name in (
             "getBalance",
             "getBalanceAll",
@@ -306,13 +466,10 @@ for signature, expected in (
         )
     ),
     *(
-        (f"Java_io_anonero_model_PendingTransaction_{name}(", 1)
+        (f"Java_dev_uhden_model_PendingTransaction_{name}(", 1)
         for name in ("getAmount", "getFee", "getDust")
     ),
-    *(
-        (f"Java_io_anonero_model_UnsignedTransaction_{name}(", 1)
-        for name in ("getAmount", "getFee")
-    ),
+    *((f"Java_dev_uhden_model_UnsignedTransaction_{name}(", 1) for name in ("getAmount", "getFee")),
 ):
     start = code.index(signature)
     if code[start : code.index("\n}\n", start)].count("checkedAtomicAmount(") != expected:
@@ -329,7 +486,7 @@ for name in (
     "addAccount",
     "addSubaddress",
 ):
-    start = code.index(f"Java_io_anonero_model_Wallet_{name}(")
+    start = code.index(f"Java_dev_uhden_model_Wallet_{name}(")
     body = code[start : code.index("\n}\n", start)]
     if body.count("throwWalletOperationFailure(") < 2 or "catch (...)" not in body:
         failures.append(f"Wallet.{name}: require a Java failure for unavailable address operations")
@@ -338,7 +495,7 @@ for name in (
     if name == "addAccount" and "wallet->numSubaddressAccounts() != before + 1" not in body:
         failures.append("Wallet.addAccount: verify native account creation before storing")
 
-sign_start = code.index("Java_io_anonero_model_Wallet_signMessageJ(")
+sign_start = code.index("Java_dev_uhden_model_Wallet_signMessageJ(")
 sign_body = code[sign_start : code.index("\n}\n", sign_start)]
 if (
     "wallet->watchOnly()" not in sign_body
@@ -350,7 +507,7 @@ if (
 
 # Notes and transaction keys are nullable on failure in the Kotlin API.
 for reader in ("getUserNote", "getTxKey"):
-    start = code.index(f"Java_io_anonero_model_Wallet_{reader}(")
+    start = code.index(f"Java_dev_uhden_model_Wallet_{reader}(")
     body = code[start : code.index("\n}\n", start)]
     guarded, _, failure = body.partition("catch (...)")
     if (
@@ -360,7 +517,7 @@ for reader in ("getUserNote", "getTxKey"):
         failures.append(f"Wallet.{reader}: contain wallet2 exceptions and report unavailable data")
 
 # wallet2 does not serialize listener pointer swaps against callback delivery.
-listener_start = code.index("Java_io_anonero_model_Wallet_setListenerJ(")
+listener_start = code.index("Java_dev_uhden_model_Wallet_setListenerJ(")
 listener_end = code.index("\n}\n", listener_start)
 listener_setup = code[listener_start:listener_end]
 if (
@@ -371,7 +528,7 @@ if (
 ):
     failures.append("Wallet.setListenerJ: replace only the installed adapter's Java target")
 
-close_start = code.index("Java_io_anonero_model_WalletManager_closeJ(")
+close_start = code.index("Java_dev_uhden_model_WalletManager_closeJ(")
 close_end = code.index("\n}\n", close_start)
 lookups, _, close_result = code[close_start:close_end].partition("->closeWallet(")
 if (
@@ -386,6 +543,92 @@ if (
     failures.append(
         "WalletManager.closeJ: clear fields and free the listener after successful close"
     )
+
+# Verification rejects empty message/address/signature arrays before wallet2.
+verify_start = code.index("Java_dev_uhden_model_Wallet_verifySignedMessageJ(")
+verify_body = code[verify_start : code.index("\n}\n", verify_start)]
+if (
+    "messageBytes.empty() || addressBytes.empty() || signatureBytes.empty()" not in verify_body
+    or verify_body.index("messageBytes.empty()") > verify_body.index("->verifySignedMessage(")
+):
+    failures.append("Wallet.verifySignedMessageJ must reject empty inputs before wallet2")
+# The native payment-ID maximum exceeds jlong; clamp instead of throwing on every call.
+max_start = code.index("Java_dev_uhden_model_Wallet_getMaximumAllowedAmount(")
+max_body = code[max_start : code.index("\n}\n", max_start)]
+if "maximum > maxAndroidAmount ? maxAndroidAmount : maximum" not in max_body:
+    failures.append("Wallet.getMaximumAllowedAmount must clamp the native uint64 limit")
+
+if "getWalletManager()->" in code:
+    failures.append(
+        "WalletManager exports must null-check the factory manager before dereferencing"
+    )
+net_start = code.index("Java_dev_uhden_model_Wallet_nettype(")
+net_body = code[net_start : code.index("\n}\n", net_start)]
+if net_body.count("return -1;") < 2 or "return 0;" in net_body:
+    failures.append("Wallet.nettype must return -1 on invalid handle or native failure")
+
+# Every JNI export must contain a native exception boundary. Parsing the
+# function body with brace matching prevents a catch in a neighboring function
+# from satisfying the check.
+for match in re.finditer(r"JNIEXPORT\s+\w+\s+JNICALL\s+(Java_dev_uhden_\w+)\s*\(", code):
+    symbol = match.group(1)
+    open_brace = code.find("{", match.end())
+    if open_brace < 0:
+        failures.append(f"{symbol}: missing native function body")
+        continue
+    depth = 0
+    index = open_brace
+    while index < len(code):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        index += 1
+    body = code[open_brace : index + 1]
+    if "catch (...)" not in body:
+        failures.append(f"{symbol}: JNI export must contain a catch-all native exception boundary")
+
+# Patch hunk headers must match their actual old/new line counts. A line edit in
+# a patch addition that leaves a stale @@ count makes git apply reject the series.
+for patch in sorted(patches.glob("*.patch")):
+    lines = patch.read_text(encoding="utf-8").splitlines()
+    index = 0
+    while index < len(lines):
+        header = re.match(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@", lines[index])
+        if not header:
+            index += 1
+            continue
+        declared = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", lines[index])
+        declared_old = int(declared.group(2) or "1")
+        declared_new = int(declared.group(4) or "1")
+        old_count = 0
+        new_count = 0
+        cursor = index + 1
+        while cursor < len(lines) and not lines[cursor].startswith(("@@ ", "diff --git ")):
+            line = lines[cursor]
+            if line.startswith("\\ No newline"):
+                cursor += 1
+                continue
+            if line.startswith(" "):
+                old_count += 1
+                new_count += 1
+            elif line.startswith("-"):
+                old_count += 1
+            elif line.startswith("+"):
+                new_count += 1
+            else:
+                break
+            cursor += 1
+            if old_count == declared_old and new_count == declared_new:
+                break
+        if (declared_old, declared_new) != (old_count, new_count):
+            failures.append(
+                f"{patch.name}:{index + 1}: stale patch hunk counts "
+                f"(declared {declared_old}/{declared_new}, actual {old_count}/{new_count})"
+            )
+        index = cursor
 
 if failures:
     raise SystemExit("\n".join(failures))

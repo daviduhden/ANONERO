@@ -28,6 +28,22 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class NativePatchGuardTest(unittest.TestCase):
+    def test_patch_application_stays_direct_and_checks_commit_ur(self):
+        apply = (ROOT / "external-libs/patches/apply.sh").read_text(encoding="utf-8")
+        self.assertNotIn("--3way", apply)
+        self.assertIn('git -C "$MONERO" apply --index "$patch"', apply)
+        self.assertIn("awk -f check-commit-ur.awk", apply)
+
+    def test_added_native_code_does_not_regress_dead_or_tautological_checks(self):
+        coin_control = (ROOT / "external-libs/patches/0005-coin-control.patch").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("amountSum", coin_control)
+        self.assertNotIn("maxAllowedSpend", coin_control)
+        polyseed = (ROOT / "external-libs/patches/0004-polyseed.patch").read_text(encoding="utf-8")
+        self.assertNotIn("status < sizeof(error_desc)", polyseed)
+        self.assertIn("static_cast<size_t>(status)", polyseed)
+
     def test_upstream_commit_and_patched_commit_ur_have_distinct_log_policy(self):
         guard = ROOT / "external-libs/patches/check-commit-ur.awk"
         log = '    LOG_PRINT_L3("m_pending_tx size: " << m_pending_tx.size());\n'

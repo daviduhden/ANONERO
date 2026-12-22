@@ -39,15 +39,21 @@ class ConstructorContractTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
-        self.models = root / "io/anonero/model"
+        self.models = root / "dev/uhden/model"
         self.models.mkdir(parents=True)
         for name in (*JNI.MODEL_CONSTRUCTORS, "WalletListener"):
-            source = JNI.KOTLIN_ROOT / "io/anonero/model" / f"{name}.kt"
+            source = JNI.KOTLIN_ROOT / "dev/uhden/model" / f"{name}.kt"
             (self.models / source.name).write_text(
                 source.read_text(encoding="utf-8"), encoding="utf-8"
             )
         self.cpp = root / "adapter.cpp"
         self.cpp.write_text(JNI.CPP.read_text(encoding="utf-8"), encoding="utf-8")
+        proguard = root / "app/proguard-rules.pro"
+        proguard.parent.mkdir(parents=True, exist_ok=True)
+        proguard.write_text(
+            (ROOT / "app/proguard-rules.pro").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        self.proguard = proguard
         root_patch = patch.object(JNI, "ROOT", root)
         root_patch.start()
         self.addCleanup(root_patch.stop)
@@ -90,7 +96,7 @@ class ConstructorContractTest(unittest.TestCase):
     def test_duplicate_export_is_rejected(self):
         with self.cpp.open("a", encoding="utf-8") as adapter:
             adapter.write(
-                "\nJNIEXPORT jlong JNICALL Java_io_anonero_model_Wallet_getBalanceAll(JNIEnv *, jobject) {}\n"
+                "\nJNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBalanceAll(JNIEnv *, jobject) {}\n"
             )
         self.assertTrue(any("duplicate JNI" in error for error in JNI.native_exports()[1]))
 
@@ -117,6 +123,26 @@ class ConstructorContractTest(unittest.TestCase):
         self.mutate(self.cpp, "_key_images);", "{});")
         self.assertTrue(
             any("pass the converted selection" in error for error in JNI.coin_selection_errors())
+        )
+
+    def test_r8_keep_rules_match_jni_lookup(self):
+        self.assertEqual(JNI.r8_keep_errors(), [])
+        self.mutate(
+            self.proguard,
+            "-keep class dev.uhden.model.CoinsInfo { *; }",
+            "-keep class dev.uhden.model.Other { *; }",
+        )
+        self.assertTrue(any("CoinsInfo" in error for error in JNI.r8_keep_errors()))
+
+    def test_r8_keep_fields_are_bound_to_each_jni_class(self):
+        self.mutate(
+            self.proguard,
+            " -keepclassmembers class dev.uhden.model.Wallet {\n     long handle;\n",
+            " -keepclassmembers class dev.uhden.model.Wallet {\n",
+        )
+        errors = JNI.r8_keep_errors()
+        self.assertTrue(
+            any("Wallet.handle" in error and "missing JNI field keep" in error for error in errors)
         )
 
     def test_current_contracts_match(self):
