@@ -27,13 +27,13 @@ if(NOT DEFINED ANON_ABI)
 endif()
 message(STATUS ABI_INFO  = ${ANON_ABI})
 
-add_library( anonero
-             SHARED
-             src/main/cpp/anonero.cpp )
-
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library( anonero
+             SHARED
+             src/main/cpp/anonero.cpp )
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # Project-owned code only. Third-party include trees below are marked SYSTEM.

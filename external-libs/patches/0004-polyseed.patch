@@ -1076,7 +1076,7 @@ index 4187bf9e..c59d9638 100644
 +  setup_keys(password);
 +
 +  if (recover) {
-+      m_refresh_from_block_height = estimate_blockchain_height(restoreHeight > 0 ? restoreHeight : seed.birthday());
++      m_refresh_from_block_height = restoreHeight > 0 ? restoreHeight : estimate_blockchain_height(seed.birthday());
 +  } else {
 +      m_refresh_from_block_height = estimate_blockchain_height();
 +  }
