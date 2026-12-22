@@ -57,8 +57,8 @@ overwriting them.
   healthy. Reopening a wallet resets the active account, sync state, and shortcuts.
 - **Accounts** are subaddress accounts inside one wallet file, not separate wallets. The
   active account controls balances, history, coins, and transaction construction.
-- **Subaddresses** are created on demand with labels. The receive screen uses the latest
-  subaddress and does not intentionally reuse old ones.
+- **Subaddresses** are created on demand with labels. The receive screen issues a fresh
+  subaddress by default; the + action requests another and does not intentionally reuse old ones.
 - **Receive** displays the active account/subaddress, supports QR display, and copies
   addresses through `SecureClipboard`.
 - **Transaction history** shows incoming/outgoing/pending transactions, confirmation count,

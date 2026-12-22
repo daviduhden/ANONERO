@@ -146,10 +146,10 @@ fun ReceiveScreen(
             }
         loading = true
         loadFailed = false
-        val latest =
+        val issuedAddress =
             try {
                 withContext(Dispatchers.IO) {
-                    walletState.latestReceiveAddress(currentOwner)
+                    walletState.issueReceiveAddress(currentOwner)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -157,8 +157,8 @@ fun ReceiveScreen(
                 null
             }
         if (walletState.isCurrentAccount(currentOwner)) {
-            if (latest != null) {
-                address = latest
+            if (issuedAddress != null) {
+                address = issuedAddress
                 loadFailed = false
             } else if (address == null) {
                 loadFailed = true

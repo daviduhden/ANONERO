@@ -787,7 +787,9 @@ fun SendScreen(
         }
     }
 
-    BackHandler(enabled = preparingTx) { }
+    BackHandler {
+        if (!preparingTx) onBackPress()
+    }
 
     Scaffold(
         modifier = modifier,

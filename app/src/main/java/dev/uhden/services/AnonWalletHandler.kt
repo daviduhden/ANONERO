@@ -392,7 +392,7 @@ class AnonWalletHandler(
         transportApplyMutex.withLock { revokeWalletTransportLocked(wallet, profile) }
     }
 
-    private suspend fun failClosedWalletRoute(
+    internal suspend fun failClosedWalletRoute(
         wallet: Wallet,
         profile: WalletProfile,
     ) {
@@ -1203,15 +1203,19 @@ class AnonWalletHandler(
         val passwordKey = nodePreferenceKey(NodeFields.RPC_PASSWORD, profile)
         val networkKey = nodePreferenceKey(NodeFields.RPC_NETWORK, profile)
         val nameKey = nodePreferenceKey(NodeFields.NODE_NAME, profile)
-        val previous =
-            listOf(
-                hostKey to prefs.safeString(hostKey, null),
-                portKey to prefs.safeInt(portKey, 0),
-                usernameKey to prefs.safeString(usernameKey, ""),
-                passwordKey to prefs.safeString(passwordKey, ""),
-                networkKey to prefs.safeString(networkKey, null),
-                nameKey to prefs.safeString(nameKey, null),
-            )
+        val hadHost = prefs.contains(hostKey)
+        val hadPort = prefs.contains(portKey)
+        val hadUsername = prefs.contains(usernameKey)
+        val hadPassword = prefs.contains(passwordKey)
+        val hadNetwork = prefs.contains(networkKey)
+        val hadName = prefs.contains(nameKey)
+        val hadTls = prefs.contains(tlsKey)
+        val previousHost = prefs.safeString(hostKey, null)
+        val previousPort = prefs.safeInt(portKey, 0)
+        val previousUsername = prefs.safeString(usernameKey, "")
+        val previousPassword = prefs.safeString(passwordKey, "")
+        val previousNetwork = prefs.safeString(networkKey, null)
+        val previousName = prefs.safeString(nameKey, null)
         val previousTls = prefs.safeBoolean(tlsKey, false)
         val saved =
             prefs.commitEdit {
@@ -1229,22 +1233,13 @@ class AnonWalletHandler(
         val restored =
             runCatching {
                 prefs.commitEdit {
-                    for ((key, value) in previous) {
-                        when (key) {
-                            hostKey, networkKey, nameKey -> {
-                                if (value == null) remove(key) else putString(key, value as String)
-                            }
-
-                            portKey -> {
-                                putInt(key, value as Int)
-                            }
-
-                            usernameKey, passwordKey -> {
-                                putString(key, value as String)
-                            }
-                        }
-                    }
-                    putBoolean(tlsKey, previousTls)
+                    if (hadHost) putString(hostKey, previousHost) else remove(hostKey)
+                    if (hadPort) putInt(portKey, previousPort) else remove(portKey)
+                    if (hadUsername) putString(usernameKey, previousUsername) else remove(usernameKey)
+                    if (hadPassword) putString(passwordKey, previousPassword) else remove(passwordKey)
+                    if (hadNetwork) putString(networkKey, previousNetwork) else remove(networkKey)
+                    if (hadName) putString(nameKey, previousName) else remove(nameKey)
+                    if (hadTls) putBoolean(tlsKey, previousTls) else remove(tlsKey)
                 }
             }.getOrDefault(false)
         check(restored) { "Node preference rollback failed" }

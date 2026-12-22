@@ -223,14 +223,16 @@ class NetworkSettingsViewModel(
 
         fun isCurrent() = WalletSession.profile == profile && WalletManager.instance === manager && manager?.wallet === wallet
 
-        fun failClosedRoute() {
+        suspend fun failClosedRoute() {
             if (!isCurrent()) return
-            wallet?.pauseRefresh()
-            wallet?.setOffline(true)
-            walletState.setOffline(true)
-            walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-            walletState.setLoading(false)
-            walletState.clearSyncState()
+            if (wallet != null) {
+                walletHandler.failClosedWalletRoute(wallet, profile)
+            } else {
+                walletState.setOffline(true)
+                walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                walletState.setLoading(false)
+                walletState.clearSyncState()
+            }
         }
 
         viewModelScope.launch {
@@ -357,12 +359,7 @@ class NetworkSettingsViewModel(
                             requestDraftReset()
                             return@withLock
                         }
-                        wallet?.pauseRefresh()
-                        wallet?.setOffline(true)
-                        walletState.setOffline(true)
-                        walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                        walletState.setLoading(false)
-                        walletState.clearSyncState()
+                        failClosedRoute()
                         Timber.tag("NetworkSettings").w("Transport change failed")
                         _error.postValue(errorFor(e))
                         requestDraftReset()
@@ -407,24 +404,18 @@ class NetworkSettingsViewModel(
                         _error.postValue(null)
                     } catch (e: CancellationException) {
                         withContext(NonCancellable) {
-                            if (wallet != null && WalletManager.instance?.wallet === wallet && WalletSession.profile == profile) {
-                                wallet.pauseRefresh()
-                                wallet.setOffline(true)
-                                walletState.setOffline(true)
-                                walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                                walletState.setLoading(false)
-                                walletState.clearSyncState()
+                            if (WalletSession.profile == profile && WalletManager.instance?.wallet === wallet) {
+                                if (wallet != null) {
+                                    walletHandler.failClosedWalletRoute(wallet, profile)
+                                } else {
+                                    failClosedRoute()
+                                }
                             }
                         }
                         throw e
                     } catch (e: Exception) {
-                        if (wallet != null && WalletManager.instance?.wallet === wallet && WalletSession.profile == profile) {
-                            wallet.pauseRefresh()
-                            wallet.setOffline(true)
-                            walletState.setOffline(true)
-                            walletState.setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                            walletState.setLoading(false)
-                            walletState.clearSyncState()
+                        if (WalletSession.profile == profile && WalletManager.instance?.wallet === wallet) {
+                            failClosedRoute()
                         }
                         Timber.tag("NetworkSettings").w("Node selection failed")
                         _error.postValue(errorFor(e))

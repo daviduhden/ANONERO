@@ -400,14 +400,16 @@ data class LwsConfig(
                 }
             if (!saved) {
                 // A failed commit may already have changed the in-memory preferences.
+                // Restore the saved endpoint fields but force LWS off so a failed write
+                // cannot leave view-key disclosure enabled.
                 check(
                     prefs.commitEdit {
-                        putBoolean(keys[0], previous.enabled)
+                        putBoolean(keys[0], false)
                         putString(keys[1], previous.host)
                         putInt(keys[2], previous.port)
                         putBoolean(keys[3], previous.useTls)
                     },
-                ) { "Could not restore LWS configuration after write failure" }
+                ) { "Could not disable LWS after write failure" }
                 error("Could not persist LWS configuration")
             }
         }

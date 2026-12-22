@@ -568,6 +568,7 @@ fun HomeScreenComposable(
                             SubAddressDetailScreen(
                                 subAddress = subAddress,
                                 onBackPress = {
+                                    ProcessRoutePayloads.removeSubaddress(token)
                                     bottomNavController.popBackStack()
                                 },
                                 onTransactionClick = {

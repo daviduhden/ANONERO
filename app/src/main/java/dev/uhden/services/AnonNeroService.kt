@@ -139,13 +139,13 @@ class AnonNeroService : Service() {
                 }
                 launch(Dispatchers.Main) {
                     StealthMode.enabled.collect {
-                        lastForegroundContent = null
                         if (StealthMode.isEnabled(prefs)) {
                             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                             updateNotificationSafely { manager.cancel(NOTIFICATION_ID + 1) }
                             lastForegroundContent = getString(R.string.loading_wallet)
                             updateNotificationSafely { manager.notify(NOTIFICATION_ID, foregroundNotification()) }
                         } else {
+                            lastForegroundContent = null
                             updates.trySend(Unit)
                         }
                     }
