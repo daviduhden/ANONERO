@@ -16,7 +16,7 @@
 #
 
  # These rules accompany the release build configuration. Release minification is
- # currently disabled in app/build.gradle.kts.
+ # disabled in app/build.gradle.kts; keep the rules aligned if it is ever enabled.
 
  # Preserve the companion field used to find a generated serializer.
  -if @kotlinx.serialization.Serializable class **
@@ -57,3 +57,34 @@
  -keepclassmembers public class **$$serializer {
      private ** descriptor;
  }
+
+ # JNI contract: native exports resolve these class names and member descriptors
+ # directly. Keep the classes and JNI-invoked constructors/methods if minification
+ # or resource shrinking is enabled for a future release.
+ -keepclasseswithmembernames,includedescriptorclasses class dev.uhden.model.** {
+     native <methods>;
+ }
+ -keepclasseswithmembernames,includedescriptorclasses class dev.uhden.util.KeyStoreHelper {
+     native <methods>;
+ }
+ -keepclassmembers class dev.uhden.model.Wallet {
+     long handle;
+     long listenerHandle;
+ }
+ -keepclassmembers class dev.uhden.model.TransactionHistory {
+     long handle;
+ }
+ -keepclassmembers class dev.uhden.model.Coins {
+     long handle;
+ }
+ -keepclassmembers class dev.uhden.model.PendingTransaction {
+     long handle;
+ }
+ -keepclassmembers class dev.uhden.model.UnsignedTransaction {
+     long handle;
+ }
+ -keep class dev.uhden.model.TransactionInfo { *; }
+ -keep class dev.uhden.model.Transfer { *; }
+ -keep class dev.uhden.model.CoinsInfo { *; }
+ -keep class dev.uhden.model.WalletListener { *; }
+ -keep class dev.uhden.model.Wallet$Status { *; }

@@ -28,7 +28,7 @@ plugins {
 val disableAbiSplitsForTests = providers.gradleProperty("anonDisableSplits").isPresent
 
 android {
-    namespace = "io.anonero"
+    namespace = "dev.uhden"
     // compile/target are independent of the minimum. Android 10 (API 29) is the
     // supported floor; raising targetSdk changes runtime behavior and needs tests.
     // Compile against the pinned API 37 minor revision while targeting API 37.
@@ -39,6 +39,8 @@ android {
         applicationId = "dev.uhden"
         minSdk = 29
         targetSdk = 37
+        // Keep versionName/versionCode in sync with the release tag and the version
+        // checks in .github/workflows/release.yml and docs/build-and-release.md.
         versionCode = 10
         versionName = "2.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -68,6 +70,8 @@ android {
             // Never fall back to the debug key for a release build.
             signingConfig = null
         }
+        // Debug-signed stagenet build for testing; it is debuggable, uses its own
+        // package suffix, and is not a production release artifact.
         create("stageNet") {
             isMinifyEnabled = false
             isDebuggable = true
@@ -86,7 +90,7 @@ android {
     }
 
     // The JNI adapter is compiled here; Monero itself is prebuilt by external-libs.
-    // Use the current Android SDK CMake; app/CMakeLists.txt requires >= 3.22.
+    // Pin the Android SDK CMake package; app/CMakeLists.txt requires >= 3.22.
     externalNativeBuild {
         cmake {
             path = file("CMakeLists.txt")
@@ -115,6 +119,8 @@ android {
     }
 
     packaging {
+        // Keep legacy native-library packaging; changing it affects extraction and
+        // System.loadLibrary behavior and requires device validation.
         jniLibs.useLegacyPackaging = true
         resources {
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
@@ -146,8 +152,9 @@ android {
         getByName("nero").setRoot("src/dev/uhden/nero")
     }
 
-    // Keep these in sync with ANDROID_BUILD_TOOLS / ANDROID_NDK in the workflows and
-    // with NDK_REVISION in external-libs/build.sh. The native archives are built there.
+    // Keep these in sync with ANDROID_BUILD_TOOLS / ANDROID_NDK / ANDROID_CMAKE in the
+    // workflows and with NDK_REVISION in external-libs/build.sh. The standalone native
+    // archives use their own CMake toolchain pin in external-libs/build.sh.
     buildToolsVersion = "37.0.0"
     ndkVersion = "30.0.16248370"
 }

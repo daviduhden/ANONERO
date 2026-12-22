@@ -33,6 +33,8 @@ coroutines = "1.11.0"
 coreSplashScreen = "1.2.0"
 cameraXversion = "1.7.0"
 accompanistVersion = "0.37.3"
+# Keep the kmp-tor runtime and resource-exec-tor executable pins separate; update both
+# together only after transport/device validation.
 kmpTor = "2.6.0"
 vKmpTorResource = "409.5.0"
 haze = "2.3.0"

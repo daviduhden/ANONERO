@@ -38,5 +38,6 @@ dependencyResolutionManagement {
     }
 }
 
+// Historical project name; the Android namespace and application IDs use dev.uhden.
 rootProject.name = "anonero"
 include(":app")

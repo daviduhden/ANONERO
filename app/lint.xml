@@ -15,8 +15,9 @@
   limitations under the License.
 -->
 <lint>
-    <!-- Reference Monero mnemonic dictionary. It is kept for local seed
-         validation work even though no Kotlin code reads it yet. -->
+    <!-- Reference 2048-word mnemonic list kept for local seed validation work even
+         though no Kotlin code reads it yet. Verify its provenance and license before
+         shipping it in a release artifact. -->
     <issue id="UnusedResources">
         <ignore path="src/main/res/raw/words.txt" />
     </issue>

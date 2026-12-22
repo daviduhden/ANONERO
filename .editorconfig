@@ -46,8 +46,3 @@ binary_next_line = false
 indent_style = space
 indent_size = 4
 max_line_length = 100
-
-[**/NavGraph.kt]
-# Deliberate legacy stub, documented in docs/; remove in a dedicated cleanup.
-ktlint_standard_no-empty-file = disabled
-ktlint_standard_no-consecutive-comments = disabled

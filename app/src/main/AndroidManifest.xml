@@ -30,12 +30,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- Package visibility for the official I2P for Android app. This is used only to
-         show setup instructions; ANONERO never starts or configures the external app. -->
+    <!-- Package visibility for official I2P for Android variants. Used to detect
+         installation for I2P_JAVA route validation and setup guidance; ANONERO never
+         starts or configures the external app. -->
     <queries>
         <package android:name="net.i2p.android" />
         <package android:name="net.i2p.android.donate" />
@@ -43,8 +42,8 @@
     </queries>
 
     <!-- Backups are disabled and excluded again by both XML rule files. FLAG_SECURE
-         is set in MainActivity. Cleartext is permitted for node/LWS compatibility;
-         proxy enforcement is application-level, not an OS network-security policy. -->
+         is set in MainActivity. Framework cleartext stays denied; wallet2 and LWS
+         HTTP traffic is native and remains restricted by the selected transport. -->
     <application
         android:name=".AnonApplication"
         android:allowBackup="false"
@@ -54,8 +53,10 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
-        tools:targetApi="34">
+        android:usesCleartextTraffic="false"
+        tools:targetApi="37">
+        <!-- Keep one launcher task and a portrait-only window; the UI and PIN flows
+             are designed and tested for portrait phone layouts. -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
@@ -71,8 +72,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares only cache/logs, cache/backup and cache/exports. Never expose
-             wallet files or Keystore material. -->
+        <!-- Shares only fresh diagnostic files under cache/logs. Never expose
+             wallet files, backups, transaction exports or Keystore material. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.shareProvider"
