@@ -357,10 +357,6 @@ jobs:
           set -euo pipefail
           echo "artifact=anonero-native-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
-      - name: Free runner disk
-        shell: bash
-        run: bash .github/scripts/free-runner-disk.sh
-
       - name: Check out source and pinned Monero submodule
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -368,6 +364,10 @@ jobs:
           submodules: recursive
           persist-credentials: false
           ref: ${{ github.sha }}
+
+      - name: Free runner disk
+        shell: bash
+        run: bash .github/scripts/free-runner-disk.sh
 
       - name: Verify pinned native inputs
         shell: bash
