@@ -1,8 +1,8 @@
 # ANONERO Monero wallet-API patch series
 
-These patches extend the official Monero wallet API with the calls ANONERO's JNI
-adapter uses. `apply.sh` applies 0001–0008 in lexical order with
-`git apply --index`. Apply against the pinned tree directly. Intermediate
+These patches extend the official Monero wallet API with support used by ANONERO's
+JNI adapter and related wallet-API surface. `apply.sh` applies 0001–0008 in lexical
+order with `git apply --index`. Apply against the pinned tree directly. Intermediate
 blob hashes from patch development may be absent from a shallow checkout.
 A rejected hunk must stop the build. The [Containerfile](../Containerfile) applies
 0009 and 0010 only to its source copy after nested submodule checkout.
@@ -17,7 +17,7 @@ A rejected hunk must stop the build. The [Containerfile](../Containerfile) appli
 Seven patches are adapted from the Monero patches in
 `MrCyjaneK/monero_c` (`patches/monero/`, `develop`):
 
-| Local patch | Original patch | Author credit | Commit ID from patch header |
+| Local patch | Original patch | Author credit | Upstream commit ID |
 | --- | --- | --- | --- |
 | 0001 | `0004-use-proper-error-handling-in-get_seed.patch` | Czarek Nakamoto | `abc34b5463b9e0b2269093f77d22b4fa6483eee0` |
 | 0002 | `0005-UR-functions.patch` | tobtoht | `dff5baee79f5e6785f5a7d0b168c2b9fc02bffda` |
@@ -28,9 +28,11 @@ Seven patches are adapted from the Monero patches in
 | 0007 | `0011-add-monero-submodule-support.patch` | cyan | `45d10eb089ba60483a8d25bd22020f9673576995` |
 
 `monero_c` is licensed under LGPL-3.0; the license text is in
-`LICENSE-LGPL-3.0`. The patches modify Monero, which remains under its own
-BSD-3-Clause license. Keep this directory's licensing separate from the
-Apache-2.0 application code.
+`LICENSE-LGPL-3.0`. Adapted patch content retains that LGPL-3.0 licensing, while
+Monero itself remains under its own BSD-3-Clause license. Project-original
+scripts and patches in this directory remain Apache-2.0. Keep the applicable
+notices with source and binary distributions, and review LGPL static-linking and
+source-offer obligations before release.
 
 `0008-enforce-tls-for-https-daemon-address.patch` is project-original and is
 provided under Apache-2.0. It is not part of the `monero_c` series.
@@ -63,16 +65,28 @@ provided under Apache-2.0. It is not part of the `monero_c` series.
   `85f036ba7019cd36f08e8a38a27c37ea7b522618`.
 - The `monero_c` RandomX-fork context in `.gitmodules` was replaced with the
   official `tevador/RandomX` entry. ANONERO does not need the iOS RandomX fork.
-- No application source, wallet format, or consensus rule is changed. The
-  patches add wallet-API surface and wire it to existing wallet2 code.
+- No ANONERO application source, network, or consensus rule is changed. Patch 0004
+  extends Monero's encrypted account keys blob and keys-file JSON with Polyseed data;
+  existing-wallet compatibility requires native/device verification.
+- Safety-only corrections applied to the adapted patches: 0002 keeps the upstream
+  `AUTO_LOCK_CMD` mutex acquisition and adds a clarifying comment, uses fixed UR
+  error text/status, `unique_ptr` ownership for loaded UR transactions, and
+  `std::memcpy` for unaligned key-image records; 0003 initializes the device query
+  result before assignment; 0004 wipes Polyseed normalization/PBKDF2 buffers, passes
+  `restoreHeight`, and returns null on failed Polyseed creation; 0005 avoids a raw
+  coin-row allocation leak, locks explicit coin-control transfer reads, and
+  initializes `m_coinbase`. Network and consensus formats are unchanged; the
+  Polyseed additions extend the encrypted wallet keys representation.
 
 ## What the series adds
 
-- Polyseed creation, recovery, language list, and seed export.
+- Polyseed creation, recovery, language list, and seed export. A zero restore
+  height uses the embedded birthday; new-wallet generation ignores the override.
 - Coin control: `Monero::Coins`, `Monero::CoinsInfo`, `Wallet::coins()`,
   `Wallet::viewOnlyBalance()`, and preferred-input parameters on
   `createTransaction`/`createTransactionMultDest`.
-- UR signing/export helpers and `Wallet::hasUnknownKeyImages()`.
+- UR signing/export helpers and `Wallet::hasUnknownKeyImages()` (the UR helpers
+  remain available in the patched API even where not exposed by the adapter).
 - A dummy hardware-device implementation so `createWalletFromDevice` and
   `queryWalletDevice` build without a Ledger dependency.
 - Proper `get_seed` error handling used by the legacy-mnemonic fallback.
@@ -83,9 +97,10 @@ provided under Apache-2.0. It is not part of the `monero_c` series.
 - A `wallet_rpc_server` call-site update for the new preferred-input parameter, plus
   `CMAKE_CURRENT_SOURCE_DIR` paths so the submodule build does not touch the parent tree.
 - Enforced TLS for `https://` daemon/LWS addresses: wallet2's autodetect mode would
-  otherwise retry in cleartext when the TLS handshake fails. Plain `http://` endpoints
-  keep the upstream autodetect behaviour; `.onion`/`.i2p` endpoints use `http://` and rely
-  on their transport.
+  otherwise retry in cleartext when the TLS handshake fails. A true JNI `use_tls` flag
+  also forces TLS regardless of scheme. Plain `http://` endpoints use upstream autodetect
+  only when `use_tls` is false; `.onion`/`.i2p` endpoints use `http://` and rely on their
+  transport.
 
 ## Nested submodules
 
@@ -130,7 +145,7 @@ Review each patch's license and attribution before redistribution.
 ### Diagnostic policy for patched sources
 
 ANONERO omits activity diagnostics from the UR and coin-control changes in
-0002 and 0005. Only fixed output-update failures are logged in the latter.
+0002 and 0005. Only fixed invalid-key and output-update failures are logged in the latter.
 Start from a fresh pinned source tree when updating a previously patched
 build. The helper rejects known old diagnostic markers without cleaning
 the checkout. Validate both ARM builds and check that native logs stay

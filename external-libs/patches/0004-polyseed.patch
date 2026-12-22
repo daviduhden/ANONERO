@@ -357,7 +357,7 @@ index 00000000..1c45f470
 +        memcpy(&buf[i * 32], T, clen);
 +    }
 +    sodium_memzero((void*)&Phctx, sizeof Phctx);
-+    sodium_memzero((void*)&PShctx, sizeof PShctx);
++    sodium_memzero((void*)&PShctx, sizeof PShctx); sodium_memzero((void*)&hctx, sizeof hctx); sodium_memzero(U, sizeof U); sodium_memzero(T, sizeof T); sodium_memzero(ivec, sizeof ivec);
 +}
 \ No newline at end of file
 diff --git a/src/polyseed/pbkdf2.h b/src/polyseed/pbkdf2.h
@@ -418,7 +418,7 @@ new file mode 100644
 index 00000000..231a48a9
 --- /dev/null
 +++ b/src/polyseed/polyseed.cpp
-@@ -0,0 +1,182 @@
+@@ -0,0 +1,183 @@
 +// Copyright (c) 2023, The Monero Project
 +// Copyright (c) 2021, tevador <tevador@gmail.com>
 +//
@@ -465,16 +465,16 @@ index 00000000..231a48a9
 +
 +      result = utf8proc_decompose(reinterpret_cast<const uint8_t*>(str), 0, buffer, POLYSEED_STR_SIZE, options);
 +      if (result < 0 || result > (POLYSEED_STR_SIZE - 1)) {
-+        throw std::runtime_error("Unicode normalization failed");
++        sodium_memzero(buffer, sizeof(buffer)); throw std::runtime_error("Unicode normalization failed");
 +      }
 +
 +      result = utf8proc_reencode(buffer, result, options);
-+      if (result < 0 || result > POLYSEED_STR_SIZE) {
-+        throw std::runtime_error("Unicode normalization failed");
++      if (result < 0 || result >= POLYSEED_STR_SIZE) {
++        sodium_memzero(buffer, sizeof(buffer)); throw std::runtime_error("Unicode normalization failed");
 +      }
 +
-+      strcpy(norm, reinterpret_cast<const char*>(buffer));
-+      sodium_memzero(buffer, POLYSEED_STR_SIZE);
++      std::memcpy(norm, buffer, result); norm[result] = '\0';
++      sodium_memzero(buffer, sizeof(buffer));
 +      return result;
 +    }
 +
@@ -553,8 +553,9 @@ index 00000000..231a48a9
 +    };
 +
 +    static error get_error(polyseed_status status) {
-+        if (status > 0 && status < sizeof(error_desc) / sizeof(const char*)) {
-+            return error(error_desc[(int)status], status);
++        const size_t index = static_cast<size_t>(status);
++        if (index > 0 && index < error_desc.size()) {
++            return error(error_desc[index], status);
 +        }
 +        return error("Unknown error", status);
 +    }
@@ -795,10 +796,10 @@ index 30969ce0..cddc2b20 100644
 +    try {
 +        auto lang = polyseed.decode(seed.data());
 +        m_wallet->set_seed_language(lang.name());
-+        m_wallet->generate(path, password, polyseed, passphrase, !newWallet);
++        m_wallet->generate(path, password, polyseed, passphrase, !newWallet, restoreHeight);
 +    }
-+    catch (const std::exception &e) {
-+        setStatusError(e.what());
++    catch (const std::exception &) {
++        setStatusError(tr("Failed to create wallet from Polyseed"));
 +        return false;
 +    }
 +
@@ -853,8 +854,8 @@ index 30969ce0..cddc2b20 100644
 +
 +    seed_words.assign(seed_words_epee.data(), seed_words_epee.size());
 +  }
-+  catch (const std::exception &e) {
-+    err = e.what();
++  catch (const std::exception &) {
++    err = "Polyseed decoding failed";
 +    return false;
 +  }
 +
@@ -914,7 +915,7 @@ index 9f57708d..2bb8cbc2 100644
 +     * \param mnemonic                     Polyseed mnemonic
 +     * \param passphrase                   Optional seed offset passphrase
 +     * \param newWallet                    Whether it is a new wallet
-+     * \param restoreHeight                Override the embedded restore height
++     * \param restoreHeight                Override the embedded birthday when newWallet is false; 0 uses it
 +     * \param kdf_rounds                   Number of rounds for key derivation function
 +     * @return
 +     */
@@ -943,7 +944,7 @@ index 277be6ac..da2056d8 100644
 +                                                    bool newWallet, uint64_t restoreHeight, uint64_t kdf_rounds)
 +{
 +    WalletImpl * wallet = new WalletImpl(nettype, kdf_rounds);
-+    wallet->createFromPolyseed(path, password, mnemonic, passphrase, newWallet, restoreHeight);
++    if (!wallet->createFromPolyseed(path, password, mnemonic, passphrase, newWallet, restoreHeight)) { delete wallet; return nullptr; }
 +    return wallet;
 +}
 +
@@ -1047,14 +1048,14 @@ index 4187bf9e..c59d9638 100644
  }
  
 +/*!
-+ * \brief  Generates a polyseed wallet or restores one.
++ * \brief  Generates a Polyseed wallet or restores one.
 + * \param  wallet_                 Name of wallet file
 + * \param  password                Password of wallet file
 + * \param  passphrase              Seed offset passphrase
 + * \param  recover                 Whether it is a restore
-+ * \param  seed_words              If it is a restore, the polyseed
++ * \param  seed                    Decoded Polyseed
 + * \param  create_address_file     Whether to create an address file
-+ * \return                         The secret key of the generated wallet
++ * \return                         No value; restoreHeight applies on restore (0=birthday), ignored on new
 + */
 +void wallet2::generate(const std::string& wallet_, const epee::wipeable_string& password,
 +                  const polyseed::data &seed, const epee::wipeable_string& passphrase, bool recover, uint64_t restoreHeight, bool create_address_file)
@@ -1190,7 +1191,7 @@ index 05139c3b..922446e7 100644
 +     * @param seed                 Polyseed data
 +     * @param passphrase           Optional seed offset passphrase
 +     * @param recover              Whether it is a restore
-+     * @param restoreHeight        Override the embedded restore height
++     * @param restoreHeight        Birthday override for restore; 0 uses seed.birthday()
 +     * @param create_address_file  Whether to create an address file
 +     */
 +    void generate(const std::string& wallet_, const epee::wipeable_string& password,

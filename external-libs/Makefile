@@ -25,10 +25,11 @@ ifneq (,$(findstring podman,$(notdir $(CONTAINER))))
 CONTAINER_RUN_FLAGS += --userns=keep-id
 endif
 # Pinned to a digest for reproducibility; bump deliberately.
-BASE              ?= debian@sha256:6ebd97fa83deb272194a2cf015b3d26a4d538e9ad3a7a79d544c8af5b0a01443   # debian:bookworm
+override BASE              := debian@sha256:6ebd97fa83deb272194a2cf015b3d26a4d538e9ad3a7a79d544c8af5b0a01443   # debian:bookworm
 # Debian snapshot the toolchain is frozen to (time-stable reproducibility).
-SNAPSHOT          ?= 20260824T000000Z
-SOURCE_DATE_EPOCH ?= 1704067200
+override SNAPSHOT          := 20260824T000000Z
+# Fixed timestamp for deterministic archive metadata; do not derive it from the wall clock.
+override SOURCE_DATE_EPOCH := 1704067200
 
 .PHONY: all android linux clean purge distclean help patches check-monero
 

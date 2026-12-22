@@ -63,11 +63,11 @@ index 6dde4a56..7e4be634 100644
 +    /* ======================================================================= */
      
      //automatic lock one more level on device ensuring the current thread is allowed to use it
-+    #pragma message ("Warning AUTO_LOCK_CMD is intentionally left broken. This is yet to be fixed.")
++    /* AUTO_LOCK_CMD locks both mutexes without deadlock. */
      #define AUTO_LOCK_CMD() \
        /* lock both mutexes without deadlock*/ \
 -      boost::lock(device_locker, command_locker); \
-+      /* boost::lock(device_locker, command_locker); */ \
++      boost::lock(device_locker, command_locker); \
        /* make sure both already-locked mutexes are unlocked at the end of scope */ \
        boost::lock_guard<boost::recursive_mutex> lock1(device_locker, boost::adopt_lock); \
        boost::lock_guard<boost::mutex> lock2(command_locker, boost::adopt_lock)
@@ -121,8 +121,8 @@ index 70a70279..410eea50 100644
 +            output.append("\n"+encoder.next_part());
 +        }
 +        return output;
-+    } catch (const std::exception &e) {
-+        m_errorString = string(tr("Unknown exception: ")) + e.what();
++    } catch (const std::exception &) {
++        m_errorString = tr("Transaction encoding failed");
 +        m_status = Status_Error;
 +        return "";
 +    }
@@ -192,9 +192,9 @@ index ed2740cb..e62410b5 100644
 +        }
 +        return output;
 +    }
-+    catch (const std::exception &e)
++    catch (const std::exception &)
 +    {
-+        m_errorString = string(tr("Failed to sign transaction")) + e.what();
++        m_errorString = tr("Failed to sign transaction");
 +        m_status = Status_Error;
 +        return "";
 +    }
@@ -260,7 +260,7 @@ index c2ba5e8b..28477b7e 100644
 +
 +UnsignedTransaction *WalletImpl::loadUnsignedTxUR(const std::string &input) {
 +    clearStatus();
-+    UnsignedTransactionImpl * transaction = new UnsignedTransactionImpl(*this);
++    std::unique_ptr<UnsignedTransactionImpl> transaction(new UnsignedTransactionImpl(*this));
 +    auto decoder = ur::URDecoder();
 +
 +    std::string delimiter = "\n";
@@ -275,17 +275,17 @@ index c2ba5e8b..28477b7e 100644
 +    decoder.receive_part(inp);
 +
 +    if (decoder.is_failure()) {
-+        setStatusError(decoder.result_error().what());
++        setStatusError(tr("Failed to decode UR payload"));
 +        transaction->m_status = UnsignedTransaction::Status::Status_Error;
 +        transaction->m_errorString = errorString();
-+        return transaction;
++        return transaction.release();
 +    }
 +
 +    if (!decoder.is_complete()) {
 +        setStatusError("file ended but ur didn't complete");
 +        transaction->m_status = UnsignedTransaction::Status::Status_Error;
 +        transaction->m_errorString = errorString();
-+        return transaction;
++        return transaction.release();
 +    }
 +
 +    std::string data;
@@ -299,7 +299,7 @@ index c2ba5e8b..28477b7e 100644
 +        transaction->m_status = UnsignedTransaction::Status::Status_Error;
 +        transaction->m_errorString = errorString();
 +
-+        return transaction;
++        return transaction.release();
 +    }
 +
 +    // Check tx data and construct confirmation message
@@ -309,7 +309,7 @@ index c2ba5e8b..28477b7e 100644
 +    transaction->checkLoadedTx([&transaction](){return transaction->m_unsigned_tx_set.txes.size();}, [&transaction](size_t n)->const tools::wallet2::tx_construction_data&{return transaction->m_unsigned_tx_set.txes[n];}, extra_message);
 +    setStatus(transaction->status(), transaction->errorString());
 +
-+    return transaction;
++    return transaction.release();
 +}
 +
  bool WalletImpl::submitTransaction(const string &fileName) {
@@ -337,7 +337,7 @@ index c2ba5e8b..28477b7e 100644
 +    decoder.receive_part(inp);
 +
 +    if (decoder.is_failure()) {
-+        setStatusError(decoder.result_error().what());
++        setStatusError(tr("Failed to decode UR payload"));
 +        return false;
 +    }
 +
@@ -357,7 +357,7 @@ index c2ba5e8b..28477b7e 100644
 +
 +    bool r = m_wallet->parse_tx_from_str(data, transaction->m_pending_tx, NULL);
 +    if (!r) {
-+        setStatus(Status_Ok, tr("Failed to load transaction from file"));
++        setStatusError(tr("Failed to load transaction from file"));
 +        return false;
 +    }
 +
@@ -407,9 +407,9 @@ index c2ba5e8b..28477b7e 100644
 +        }
 +        return output;
 +    }
-+    catch (const std::exception &e)
++    catch (const std::exception &)
 +    {
-+        setStatusError(e.what());
++        setStatusError(tr("Failed to decode UR payload"));
 +        return "";
 +    }
 +    return "";
@@ -446,7 +446,7 @@ index c2ba5e8b..28477b7e 100644
 +        decoder.receive_part(inp);
 +
 +        if (decoder.is_failure()) {
-+            setStatusError(decoder.result_error().what());
++            setStatusError(tr("Failed to decode UR payload"));
 +            return false;
 +        }
 +
@@ -465,9 +465,9 @@ index c2ba5e8b..28477b7e 100644
 +
 +        m_wallet->import_key_images_str(data, spent, unspent);
 +    }
-+    catch (const std::exception &e)
++    catch (const std::exception &)
 +    {
-+        setStatusError(string(tr("Failed to import key images: ")) + e.what());
++        setStatusError(tr("Failed to import key images"));
 +        return false;
 +    }
 +
@@ -507,9 +507,9 @@ index c2ba5e8b..28477b7e 100644
 +        }
 +        return output;
 +    }
-+    catch (const std::exception &e)
++    catch (const std::exception &)
 +    {
-+        setStatusError(string(tr("Error exporting outputs: ")) + e.what());
++        setStatusError(tr("Error exporting outputs"));
 +        return "";
 +    }
 +}
@@ -549,7 +549,7 @@ index c2ba5e8b..28477b7e 100644
 +        decoder.receive_part(inp);
 +
 +        if (decoder.is_failure()) {
-+            setStatusError(decoder.result_error().what());
++            setStatusError(tr("Failed to decode UR payload"));
 +            return false;
 +        }
 +
@@ -565,9 +565,9 @@ index c2ba5e8b..28477b7e 100644
 +        ur::CborLite::decodeBytes(i, end, data);
 +        m_wallet->import_outputs_from_str(std::string(data));
 +    }
-+    catch (const std::exception &e)
++    catch (const std::exception &)
 +    {
-+        setStatusError(string(tr("Failed to import outputs: ")) + e.what());
++        setStatusError(tr("Failed to import outputs"));
 +        return false;
 +    }
 +
@@ -773,7 +773,7 @@ index 18d21c15..4187bf9e 100644
  
 -  if (unused_dust_indices_per_subaddr.empty() && unused_transfers_indices_per_subaddr.empty())
 -    return std::vector<wallet2::pending_tx>();
-+  // use tobotoht's code path on view-only wallet, otherwise default to upstream
++  // Throw on empty source for watch-only, multisig, background, and cold-device wallets.
 +  bool throwOnNoEnotes = m_account.get_device().device_protocol() == hw::device::PROTOCOL_COLD || m_watch_only || m_multisig || m_is_background_wallet;
  
 +  if (throwOnNoEnotes) {
@@ -889,7 +889,7 @@ index 18d21c15..4187bf9e 100644
    catch (const std::exception &e)
    {
 -    THROW_WALLET_EXCEPTION(error::wallet_internal_error, std::string("Failed to decrypt ") + filename + ": " + e.what());
-+    THROW_WALLET_EXCEPTION(error::wallet_internal_error, std::string("Failed to decrypt ") + ": " + e.what());
++    THROW_WALLET_EXCEPTION(error::wallet_internal_error, std::string("Failed to decrypt key images"));
    }
  
    const size_t headerlen = 4 + 2 * sizeof(crypto::public_key);
@@ -923,8 +923,8 @@ index 18d21c15..4187bf9e 100644
    {
 -    crypto::key_image key_image = *reinterpret_cast<const crypto::key_image*>(&data[headerlen + n * record_size]);
 -    crypto::signature signature = *reinterpret_cast<const crypto::signature*>(&data[headerlen + n * record_size + sizeof(crypto::key_image)]);
-+    crypto::key_image key_image = *reinterpret_cast<const crypto::key_image*>(&data_local[headerlen + n * record_size]);
-+    crypto::signature signature = *reinterpret_cast<const crypto::signature*>(&data_local[headerlen + n * record_size + sizeof(crypto::key_image)]);
++    crypto::key_image key_image; memcpy(&key_image, &data_local[headerlen + n * record_size], sizeof(key_image));
++    crypto::signature signature; memcpy(&signature, &data_local[headerlen + n * record_size + sizeof(crypto::key_image)], sizeof(signature));
  
      ski.push_back(std::make_pair(key_image, signature));
    }

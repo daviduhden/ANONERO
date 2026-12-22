@@ -16,6 +16,8 @@
 #
 
 cmake_minimum_required(VERSION 3.22)
+# `anonero` is the historical project and native-library name; the Android namespace
+# and application IDs use dev.uhden.
 project(anonero LANGUAGES C CXX)
 
 # Gradle supplies ANDROID_ABI. The desktop build passes the archive directory
@@ -29,9 +31,15 @@ add_library( anonero
              SHARED
              src/main/cpp/anonero.cpp )
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # Project-owned code only. Third-party include trees below are marked SYSTEM.
-    target_compile_options(anonero PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    # The JNI adapter catches C++ exceptions internally; keep exceptions and RTTI
+    # enabled and never let exceptions cross into Kotlin.
+    target_compile_options(anonero PRIVATE -Wall -Wextra -Wpedantic -Werror -fexceptions -frtti)
 endif()
 
 set(EXTERNAL_LIBS_DIR ${CMAKE_SOURCE_DIR}/../external-libs)
@@ -229,7 +237,13 @@ set_target_properties(cryptonote_format_utils_basic PROPERTIES IMPORTED_LOCATION
 if(ANDROID)
     find_library( log-lib log )
     set(PLATFORM_LIBS ${log-lib})
-    set(PLATFORM_LINK_OPTS "")
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        # Android 15+ devices may use 16 KiB pages; align arm64-v8a LOAD segments to
+        # 16 KiB. The release workflow verifies the packaged library alignment.
+        set(PLATFORM_LINK_OPTS "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+    else()
+        set(PLATFORM_LINK_OPTS "")
+    endif()
 else()
     # jni.h comes from the JDK, not a sysroot; zlib comes from our prefix rather than
     # the platform (Android gets it from the NDK).

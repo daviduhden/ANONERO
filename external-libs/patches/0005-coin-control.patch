@@ -108,7 +108,7 @@ index 00000000..0846858d
 +    {
 +        const tools::wallet2::transfer_details &td = m_wallet->m_wallet->get_transfer_details(i);
 +
-+        auto ci = new CoinsInfoImpl();
++        std::unique_ptr<CoinsInfoImpl> ci(new CoinsInfoImpl());
 +        ci->m_blockHeight = td.m_block_height;
 +        ci->m_hash = string_tools::pod_to_hex(td.m_txid);
 +        ci->m_internalOutputIndex = td.m_internal_output_index;
@@ -131,7 +131,7 @@ index 00000000..0846858d
 +        ci->m_coinbase = td.m_tx.vin.size() == 1 && td.m_tx.vin[0].type() == typeid(cryptonote::txin_gen);
 +        ci->m_description = m_wallet->m_wallet->get_tx_note(td.m_txid);
 +
-+        m_rows.push_back(ci);
++        m_rows.push_back(ci.release());
 +    }
 +}
 +
@@ -302,7 +302,7 @@ index 00000000..5f2c4e1e
 +        , m_subaddrAccount(0)
 +        , m_subaddrIndex(0)
 +        , m_unlockTime(0)
-+        , m_unlocked(false)
++        , m_unlocked(false), m_coinbase(false)
 +{
 +
 +}
@@ -508,7 +508,7 @@ index 6c26a9aa..6db6a60d 100644
  
  {
      clearStatus();
-@@ -2093,57 +2095,107 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2093,57 +2095,99 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
                  break;
              }
          }
@@ -527,7 +527,6 @@ index 6c26a9aa..6db6a60d 100644
 +            uint64_t max_frozen_input = 0;
 +        try {
 +            bool error = false;
-+            uint64_t amountSum = 0;
 +            for (size_t i = 0; i < dst_addr.size() && !error; i++) {
 +                if(!cryptonote::get_account_address_from_str(info, m_wallet->nettype(), dst_addr[i])) {
 +                    // TODO: copy-paste 'if treating as an address fails, try as url' from simplewallet.cpp:1982
@@ -550,7 +549,6 @@ index 6c26a9aa..6db6a60d 100644
 +                    de.original = dst_addr[i];
 +                    de.addr = info.address;
 +                    de.amount = (*amount)[i];
-+                    amountSum += (*amount)[i];
 +                    de.is_subaddress = info.is_subaddress;
 +                    de.is_integrated = info.has_payment_id;
 +                    dsts.push_back(de);
@@ -561,15 +559,9 @@ index 6c26a9aa..6db6a60d 100644
 +                    }
 +                }
              }
-+            // uint64_t maxAllowedSpend = m_wallet->unlocked_balance(subaddr_account, true);
-+            // if (maxAllowedSpend < amountSum) {
-+            //   error = true;
-+            //   setStatusError(tr("Amount you are trying to spend is larger than unlocked amount"));
-+            //   break;
-+            // }
 +            std::vector<crypto::key_image> preferred_input_list;
 +            if (!preferred_inputs.empty()) {
-+
++            boost::shared_lock<boost::shared_mutex> transfers_lock(m_wallet->m_transfers_mutex);
 +            for (const auto &public_key : preferred_inputs) {
 +                crypto::key_image keyImage;
 +                bool r = epee::string_tools::hex_to_pod(public_key, keyImage);
@@ -650,7 +642,7 @@ index 6c26a9aa..6db6a60d 100644
              }
              pendingTxPostProcess(transaction);
  
-@@ -2167,6 +2219,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2167,6 +2211,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
              writer << boost::format(tr("not enough money to transfer, available only %s, sent amount %s")) %
                        print_money(e.available()) %
                        print_money(e.tx_amount());
@@ -661,13 +653,13 @@ index 6c26a9aa..6db6a60d 100644
 +            }
 +            if (max_frozen_input != 0 &&
 +                max_frozen_input != e.available()) {
-+                writer << std::endl << boost::format(tr("In addition, some a total of %s is frozen. Make sure that you have enough outputs unforzen outputs in coin control")) %
++                writer << std::endl << boost::format(tr("In addition, %s is frozen. Select enough unfrozen outputs in coin control.")) %
 +                    print_money(max_frozen_input);
 +            }
              setStatusError(writer.str());
          } catch (const tools::error::not_enough_money& e) {
              std::ostringstream writer;
-@@ -2174,6 +2236,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2174,6 +2228,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
              writer << boost::format(tr("not enough money to transfer, overall balance only %s, sent amount %s")) %
                        print_money(e.available()) %
                        print_money(e.tx_amount());
@@ -678,13 +670,13 @@ index 6c26a9aa..6db6a60d 100644
 +            }
 +            if (max_frozen_input != 0 &&
 +                max_frozen_input != e.available()) {
-+                writer << std::endl << boost::format(tr("In addition, some a total of %s is frozen. Make sure that you have enough outputs unforzen outputs in coin control")) %
++                writer << std::endl << boost::format(tr("In addition, %s is frozen. Select enough unfrozen outputs in coin control.")) %
 +                    print_money(max_frozen_input);
 +            }
              setStatusError(writer.str());
          } catch (const tools::error::tx_not_possible& e) {
              std::ostringstream writer;
-@@ -2183,6 +2255,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2183,6 +2247,16 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
                        print_money(e.tx_amount() + e.fee())  %
                        print_money(e.tx_amount()) %
                        print_money(e.fee());
@@ -695,13 +687,13 @@ index 6c26a9aa..6db6a60d 100644
 +            }
 +            if (max_frozen_input != 0 &&
 +                max_frozen_input != e.available()) {
-+                writer << std::endl << boost::format(tr("In addition, some a total of %s is frozen. Make sure that you have enough outputs unforzen outputs in coin control")) %
++                writer << std::endl << boost::format(tr("In addition, %s is frozen. Select enough unfrozen outputs in coin control.")) %
 +                    print_money(max_frozen_input);
 +            }
              setStatusError(writer.str());
          } catch (const tools::error::not_enough_outs_to_mix& e) {
              std::ostringstream writer;
-@@ -2224,10 +2306,10 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
+@@ -2224,10 +2298,10 @@ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<stri
  }
  
  PendingTransaction *WalletImpl::createTransaction(const string &dst_addr, const string &payment_id, optional<uint64_t> amount, uint32_t mixin_count,
@@ -714,7 +706,7 @@ index 6c26a9aa..6db6a60d 100644
  }
  
  PendingTransaction *WalletImpl::createSweepUnmixableTransaction()
-@@ -2352,6 +2434,11 @@ AddressBook *WalletImpl::addressBook()
+@@ -2352,6 +2426,11 @@ AddressBook *WalletImpl::addressBook()
      return m_addressBook.get();
  }
  

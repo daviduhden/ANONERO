@@ -49,10 +49,10 @@ EOF
 fi
 
 if grep -q "$MARKER" "$API"; then
-    # The seven original patches may be present from an earlier checkout while the
-    # TLS-enforcement patch is new. Do not treat the CoinsInfo marker as proof that
-    # every patch was applied: a missing TLS patch would silently restore wallet2's
-    # cleartext autodetect fallback.
+    # Patches 0001-0007 may already be applied in an older checkout; check the TLS
+    # patch separately before treating the tree as ready. Do not treat the CoinsInfo
+    # marker as proof that every patch was applied: a missing TLS patch would silently
+    # restore wallet2's cleartext autodetect fallback.
     TLS_WALLET="$MONERO/src/wallet/api/wallet.cpp"
     TLS_MARKER="An explicit https:// endpoint must never fall back to cleartext"
     if grep -q "$TLS_MARKER" "$TLS_WALLET"; then

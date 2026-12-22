@@ -623,9 +623,9 @@ index e81b8f83..277be6ac 100644
 -    device_type = static_cast<Wallet::Device>(type);
 -    return r;
 +    try {
-+        hw::device::device_type type;
++        hw::device::device_type type = {};
 +        bool r = tools::wallet2::query_device(type, keys_file_name, password, kdf_rounds);
-+        device_type = static_cast<Wallet::Device>(type);
++        if (r) device_type = static_cast<Wallet::Device>(type);
 +        return r;
 +    } catch (...) {
 +        return false;

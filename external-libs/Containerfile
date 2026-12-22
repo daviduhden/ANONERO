@@ -49,7 +49,8 @@ RUN set -x \
     done \
  && rm -rf /var/lib/apt/lists/*
 
-# Downloads every dependency once; all three target builds reuse this layer.
+# Downloads every source tarball once; all three target builds reuse this layer. The
+# NDK and CMake toolchains are installed per target in the toolchain step.
 FROM base AS sources
 WORKDIR /external-libs
 COPY build.sh /external-libs/

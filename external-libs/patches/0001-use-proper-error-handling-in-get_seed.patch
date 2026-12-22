@@ -22,8 +22,8 @@ index dc457439..c2ba5e8b 100644
 +        if (m_wallet)
 +            m_wallet->get_seed(seed, seed_offset);
 +        return std::string(seed.data(), seed.size()); // TODO
-+    } catch (const std::exception &e) {
-+        setStatusError(e.what());
++    } catch (const std::exception &) {
++        setStatusError(tr("Unable to read wallet seed"));
 +        return std::string();
 +    }
  }
