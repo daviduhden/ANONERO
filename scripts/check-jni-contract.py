@@ -390,8 +390,18 @@ def r8_keep_errors() -> list[str]:
         for field in fields:
             if not re.search(rf"\b{re.escape(field)}\s*;", rules[0]):
                 errors.append(f"R8: missing JNI field keep for dev.uhden.model.{model}.{field}")
-    if "native <methods>;" not in text:
-        errors.append("R8: native method names must be preserved")
+    native_rules = re.findall(
+        r"-keepclasseswithmembernames,includedescriptorclasses\s+class\s+(\S+)\s*\{([^}]*)\}",
+        text,
+    )
+    for scope in ("dev.uhden.model.**", "dev.uhden.util.KeyStoreHelper"):
+        matches = [
+            body
+            for target, body in native_rules
+            if target == scope and re.search(r"\bnative\s+<methods>\s*;", body)
+        ]
+        if len(matches) != 1:
+            errors.append(f"R8: native method keep rule must target {scope} exactly once")
     return errors
 
 

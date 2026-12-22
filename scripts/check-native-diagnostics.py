@@ -608,6 +608,8 @@ for patch in sorted(patches.glob("*.patch")):
         cursor = index + 1
         while cursor < len(lines) and not lines[cursor].startswith(("@@ ", "diff --git ")):
             line = lines[cursor]
+            if line == "-- ":
+                break
             if line.startswith("\\ No newline"):
                 cursor += 1
                 continue
@@ -621,8 +623,6 @@ for patch in sorted(patches.glob("*.patch")):
             else:
                 break
             cursor += 1
-            if old_count == declared_old and new_count == declared_new:
-                break
         if (declared_old, declared_new) != (old_count, new_count):
             failures.append(
                 f"{patch.name}:{index + 1}: stale patch hunk counts "
