@@ -62,7 +62,7 @@ The release workflow checks that the tag is annotated and points at the dispatch
 required, verify its signature independently before authorizing distribution.
 
 Require instrumentation, package and certificate checks, and verification of
-all ten signed APKs and all four universal aliases against the draft assets. Test installation
+all ten signed APKs, including the four byte-identical universal aliases, against the draft assets. Test installation
 and upgrades for both packages. ZIP alignment alone cannot establish behavior
 on a 16 KiB device. Stop on failure. Preserve the tag and keys, investigate the
 draft, and use a new `v<SemVer>` tag and higher version code for a published
