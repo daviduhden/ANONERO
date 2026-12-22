@@ -33,7 +33,7 @@ class NativeHandleFailureTest {
     private val invalidWallet = Wallet(0L)
 
     @Test
-    fun `invalid wallet handle reports critical status and safe zero values`() {
+    fun invalidWalletHandleReportsCriticalStatusAndSafeZeroValues() {
         val status = invalidWallet.status
         assertSame(Wallet.StatusEnum.Status_Critical, status.status)
         assertEquals("wallet unavailable", status.errorString)
@@ -57,7 +57,7 @@ class NativeHandleFailureTest {
     }
 
     @Test
-    fun `invalid wallet handle rejects value reads and mutations with fixed failures`() {
+    fun invalidWalletHandleRejectsValueReadsAndMutationsWithFixedFailures() {
         for (operation in listOf<() -> Any?>(
             { invalidWallet.getAddress(0) },
             { invalidWallet.getAddress(-1) },
@@ -71,7 +71,11 @@ class NativeHandleFailureTest {
             { invalidWallet.getNumAccounts() },
             { invalidWallet.getNumSubaddressesFor(0) },
         )) {
-            val failure = assertThrows(IllegalStateException::class.java) { operation() }
+            val failure =
+                assertThrows(IllegalStateException::class.java) {
+                    operation()
+                    Unit
+                }
             assertNotNull(failure.message)
         }
         assertFalse(invalidWallet.setPassword("synthetic-password"))
@@ -88,7 +92,7 @@ class NativeHandleFailureTest {
     }
 
     @Test
-    fun `invalid staging transaction handles never report success`() {
+    fun invalidStagingTransactionHandlesNeverReportSuccess() {
         val pending = PendingTransaction(0L)
         assertSame(PendingTransaction.Status.Status_Error, pending.status)
         assertNull(pending.getErrorString())
@@ -113,7 +117,7 @@ class NativeHandleFailureTest {
     }
 
     @Test
-    fun `invalid borrowed collections reject snapshot refresh and stay empty`() {
+    fun invalidBorrowedCollectionsRejectSnapshotRefreshAndStayEmpty() {
         val coins = checkNotNull(invalidWallet.coins)
         assertEquals(0, coins.getCount())
         assertTrue(coins.all.isEmpty())
@@ -131,7 +135,7 @@ class NativeHandleFailureTest {
     }
 
     @Test
-    fun `slow hash validates variant and input length bounds`() {
+    fun slowHashValidatesVariantAndInputLengthBounds() {
         val input = byteArrayOf(1, 2, 3, 4)
         assertNull(KeyStoreHelper.slowHash(input, -1))
         assertNull(KeyStoreHelper.slowHash(input, 3))
@@ -145,7 +149,7 @@ class NativeHandleFailureTest {
     }
 
     @Test
-    fun `payment id helpers reject malformed input and roundtrip generated ids`() {
+    fun paymentIdHelpersRejectMalformedInputAndRoundtripGeneratedIds() {
         assertFalse(Wallet.isPaymentIdValid(""))
         assertFalse(Wallet.isPaymentIdValid("not-a-payment-id"))
         assertFalse(Wallet.isPaymentIdValid("ab".repeat(31)))

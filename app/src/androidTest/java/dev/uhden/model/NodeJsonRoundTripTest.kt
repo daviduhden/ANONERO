@@ -33,7 +33,7 @@ import org.junit.Test
 
 class NodeJsonRoundTripTest {
     @Test
-    fun `toJson password field round trips through fromJson`() {
+    fun toJsonPasswordFieldRoundTripsThroughFromJson() {
         val node =
             Node().apply {
                 host = "node.example"
@@ -50,7 +50,7 @@ class NodeJsonRoundTripTest {
     }
 
     @Test
-    fun `legacy password key is still read when passphrase is absent`() {
+    fun legacyPasswordKeyIsStillReadWhenPassphraseIsAbsent() {
         val json =
             JSONObject()
                 .apply {
@@ -64,7 +64,7 @@ class NodeJsonRoundTripTest {
     }
 
     @Test
-    fun `missing port defaults and invalid node records are rejected`() {
+    fun missingPortDefaultsAndInvalidNodeRecordsAreRejected() {
         val missingPort =
             JSONObject()
                 .apply {
@@ -103,7 +103,7 @@ class NodeJsonRoundTripTest {
     }
 
     @Test
-    fun `IPv6 URLs TLS flags copy equality and mismatched networks are handled`() {
+    fun ipv6UrlsTlsFlagsCopyEqualityAndMismatchedNetworksAreHandled() {
         val node =
             Node().apply {
                 host = "2001:db8::1"

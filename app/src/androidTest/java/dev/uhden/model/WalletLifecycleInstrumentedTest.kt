@@ -21,6 +21,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.uhden.AnonConfig
+import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -164,7 +165,15 @@ class WalletLifecycleInstrumentedTest {
                 assertFalse(closed.status.isOk)
             }
         } finally {
-            created?.let { runCatching { manager.close(it) } }
+            created?.let { wallet ->
+                try {
+                    manager.close(wallet)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Best-effort cleanup of a test wallet.
+                }
+            }
             assertTrue(manager.isManagedWalletIdle())
             directory.deleteRecursively()
         }
@@ -242,8 +251,15 @@ class WalletLifecycleInstrumentedTest {
             }
             assertThrows(IllegalStateException::class.java) { coins.refresh() }
         } finally {
-            created?.let { runCatching { manager.closeUnmanaged(it) } }
-            reopened?.let { runCatching { manager.closeUnmanaged(it) } }
+            for (wallet in listOfNotNull(created, reopened)) {
+                try {
+                    manager.closeUnmanaged(wallet)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Best-effort cleanup of a test wallet.
+                }
+            }
             directory.deleteRecursively()
         }
     }
