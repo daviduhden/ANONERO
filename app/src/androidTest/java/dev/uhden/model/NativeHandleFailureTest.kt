@@ -71,12 +71,9 @@ class NativeHandleFailureTest {
             { invalidWallet.getNumAccounts() },
             { invalidWallet.getNumSubaddressesFor(0) },
         )) {
-            val failure =
-                assertThrows(IllegalStateException::class.java) {
-                    operation()
-                    Unit
-                }
-            assertNotNull(failure.message)
+            val failure = runCatching(operation).exceptionOrNull()
+            assertTrue("Expected IllegalStateException", failure is IllegalStateException)
+            assertNotNull(failure?.message)
         }
         assertFalse(invalidWallet.setPassword("synthetic-password"))
         assertFalse(invalidWallet.store())
