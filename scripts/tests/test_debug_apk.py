@@ -48,6 +48,101 @@ class DebugApkTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         CHECK.verify(apk)
 
+    def test_debug_verifier_reads_instrumentation_target_from_manifest_tree(self):
+        import os
+        import stat
+        import subprocess
+        import tempfile
+
+        verifier = Path(__file__).resolve().parents[2] / ".github/scripts/verify-debug-apks.sh"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            aapt2 = root / "sdk/build-tools/37.0.0/aapt2"
+            aapt2.parent.mkdir(parents=True)
+            aapt2.write_text(
+                """#!/usr/bin/env bash
+set -euo pipefail
+mode="${1:-}:${2:-}"
+target="${!#}"
+case "$mode" in
+    dump:badging)
+        case "$target" in
+            *app-anon-debug.apk)
+                printf "package: name='dev.uhden.anon.debug' versionCode='11' versionName='2.3.0'\n"
+                printf "sdkVersion:'29'\ntargetSdkVersion:'37'\n"
+                ;;
+            *app-nero-debug.apk)
+                printf "package: name='dev.uhden.nero.debug' versionCode='11' versionName='2.3.0'\n"
+                printf "sdkVersion:'29'\ntargetSdkVersion:'37'\n"
+                ;;
+            *app-anon-debug-androidTest.apk)
+                printf "package: name='dev.uhden.anon.debug.test' versionCode='11' versionName='2.3.0'\n"
+                ;;
+            *app-nero-debug-androidTest.apk)
+                printf "package: name='dev.uhden.nero.debug.test' versionCode='11' versionName='2.3.0'\n"
+                ;;
+            *) exit 1 ;;
+        esac
+        ;;
+    dump:xmltree)
+        case "$target" in
+            *app-anon-debug-androidTest.apk) package=dev.uhden.anon.debug ;;
+            *app-nero-debug-androidTest.apk) package=dev.uhden.nero.debug ;;
+            *) exit 1 ;;
+        esac
+        package="${FAKE_INSTRUMENTATION_TARGET:-$package}"
+        printf 'N: android=http://schemas.android.com/apk/res/android\n'
+        printf '  E: manifest (line=7)\n'
+        printf '    E: instrumentation (line=14)\n'
+        printf '      A: http://schemas.android.com/apk/res/android:name(0x01010003)="androidx.test.runner.AndroidJUnitRunner"\n'
+        printf '      A: http://schemas.android.com/apk/res/android:targetPackage(0x01010021)="%s" (Raw: "%s")\n' "$package" "$package"
+        ;;
+    *) exit 1 ;;
+esac
+""",
+                encoding="utf-8",
+            )
+            aapt2.chmod(aapt2.stat().st_mode | stat.S_IXUSR)
+            (root / "scripts").mkdir()
+            (root / "scripts/check-debug-apk.py").write_text(
+                "raise SystemExit(0)\n", encoding="utf-8"
+            )
+            for flavor in ("anon", "nero"):
+                debug_dir = root / f"app/build/outputs/apk/{flavor}/debug"
+                test_dir = root / f"app/build/outputs/apk/androidTest/{flavor}/debug"
+                debug_dir.mkdir(parents=True)
+                test_dir.mkdir(parents=True)
+                (debug_dir / f"app-{flavor}-debug.apk").write_bytes(b"debug")
+                (test_dir / f"app-{flavor}-debug-androidTest.apk").write_bytes(b"test")
+            env = {
+                **os.environ,
+                "ANDROID_SDK_ROOT": str(root / "sdk"),
+                "ANDROID_BUILD_TOOLS": "37.0.0",
+                "ANDROID_MIN_SDK": "29",
+                "ANDROID_TARGET_SDK": "37",
+            }
+            ok = subprocess.run(
+                ["bash", str(verifier), "--require-test-apks"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+            bad = subprocess.run(
+                ["bash", str(verifier), "--require-test-apks"],
+                cwd=root,
+                env={**env, "FAKE_INSTRUMENTATION_TARGET": "dev.uhden.other"},
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("targetPackage is 'dev.uhden.other'", bad.stderr)
+
     def test_release_checks_reject_executable_in_place_of_shared_library(self):
         import subprocess
         import sys

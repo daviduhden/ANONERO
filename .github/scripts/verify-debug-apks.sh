@@ -104,7 +104,25 @@ for flavor in anon nero; do
         }
         test_badging="$("$AAPT2" dump badging "$test_apk")"
         test_package_id="$(printf '%s\n' "$test_badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
-        instrumentation_target="$(printf '%s\n' "$test_badging" | sed -n "s/^instrumentation: targetPackage='\([^']*\)'.*/\1/p" | head -n 1)"
+        # Build-tools 37 aapt2 omits the instrumentation line from badging output.
+        test_manifest="$("$AAPT2" dump xmltree --file AndroidManifest.xml "$test_apk")"
+        instrumentation_target="$(
+            printf '%s\n' "$test_manifest" | awk '
+                /^[[:space:]]*E: instrumentation([[:space:]]|$)/ {
+                    in_instrumentation = 1
+                    next
+                }
+                in_instrumentation && /^[[:space:]]*E: / {
+                    in_instrumentation = 0
+                }
+                in_instrumentation && /A: .*:targetPackage\(/ {
+                    if (match($0, /="[^"]*"/)) {
+                        print substr($0, RSTART + 2, RLENGTH - 3)
+                        exit
+                    }
+                }
+            '
+        )"
         [[ "$test_package_id" == "${expected_id}.test" ]] || {
             echo "::error::$test_apk test applicationId is '$test_package_id', expected '${expected_id}.test'" >&2
             exit 1
