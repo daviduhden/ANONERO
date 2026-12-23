@@ -35,7 +35,7 @@ pluginManagement {
 // retain AGP's older transitive Bouncy Castle version.
 gradle.beforeProject {
     buildscript {
-        configurations.all {
+        configurations.classpath {
             resolutionStrategy.force(
                 "org.bouncycastle:bcprov-jdk18on:1.87",
                 "org.bouncycastle:bcpkix-jdk18on:1.87",

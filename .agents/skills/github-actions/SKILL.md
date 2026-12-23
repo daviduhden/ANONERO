@@ -43,8 +43,12 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   newer JAR. Declare AGP on the forced root `buildscript` classpath (with no root
   `plugins {}` AGP alias), apply it in the app with `apply(plugin = "com.android.application")`,
   and configure the extension via `configure<ApplicationExtension>`. Keep the
-  `settings.gradle.kts` beforeProject force as defense in depth. Verify the submitted
-  snapshot has one reviewed Bouncy Castle set and no open high-severity alert before release.
+  `settings.gradle.kts` beforeProject force as defense in depth. Configure the force on
+  `buildscript { configurations.classpath { resolutionStrategy.force(...) } }`, not a
+  generic configuration block, and declare dependency configurations with
+  `add("implementation", ...)` when AGP is applied outside the `plugins {}` block.
+  Verify the submitted snapshot has one reviewed Bouncy Castle set and no open
+  high-severity alert before release.
 
 ## Invariants
 

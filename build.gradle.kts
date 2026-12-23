@@ -22,7 +22,7 @@ buildscript {
         mavenCentral()
         gradlePluginPortal()
     }
-    configurations.all {
+    configurations.classpath {
         // AGP 9.5.3 brings Bouncy Castle 1.80.2 onto the buildscript classpath.
         // Keep the build-time graph aligned with the reviewed app dependency 1.87.
         resolutionStrategy.force(
