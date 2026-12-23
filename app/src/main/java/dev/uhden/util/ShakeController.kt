@@ -50,10 +50,11 @@ class ShakeController {
     }
 
     suspend fun shake(view: View) {
-        ShakeConfig(
-            6,
-            translateX = 5f,
-        )
+        shakeConfig =
+            ShakeConfig(
+                6,
+                translateX = 5f,
+            )
         repeat(6) {
             delay(50)
             view.performHapticFeedback(

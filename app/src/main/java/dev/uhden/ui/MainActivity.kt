@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(lightBars) { applySystemBars(lightBars) }
                 val startAtHome =
                     remember {
-                        WalletManager.instance?.wallet != null && !walletState.backgroundSync
+                        WalletManager.instance?.wallet != null
                     }
                 AnonNeroTheme(mode = themeMode) {
                     val navController = rememberNavController()
@@ -317,7 +317,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
-            permissionPrompt = false
+            endPermissionPrompt()
             if (isGranted) launchWalletService()
         }
 
@@ -328,11 +328,11 @@ class MainActivity : ComponentActivity() {
                 Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            permissionPrompt = true
+            beginPermissionPrompt()
             try {
                 requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } catch (_: RuntimeException) {
-                permissionPrompt = false
+                endPermissionPrompt()
             }
         } else {
             launchWalletService()
@@ -367,6 +367,7 @@ class MainActivity : ComponentActivity() {
         // prompt guard armed after its result/cancel, and finish clipboard recovery now
         // that the process is foregrounded.
         endPermissionPrompt()
+        externalActivityInFlight = false
         SecureClipboard.recoverPending(this)
     }
 
@@ -391,6 +392,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun launchGuardedExternalActivity(action: () -> Unit) {
+        externalActivityInFlight = true
+        try {
+            action()
+        } catch (failure: RuntimeException) {
+            externalActivityInFlight = false
+            throw failure
+        }
+    }
+
     // Intercepts every app-initiated external activity (document pickers, permission
     // and settings screens) so an in-flight picker is not treated as leaving the app.
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -400,13 +411,22 @@ class MainActivity : ComponentActivity() {
         options: Bundle?,
     ) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        externalActivityInFlight = true
-        try {
+        launchGuardedExternalActivity {
             super.startActivityForResult(intent, requestCode, options)
-        } catch (failure: RuntimeException) {
-            externalActivityInFlight = false
-            throw failure
         }
+    }
+
+    override fun startActivity(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        launchGuardedExternalActivity { super.startActivity(intent) }
+    }
+
+    override fun startActivity(
+        intent: Intent,
+        options: Bundle?,
+    ) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        launchGuardedExternalActivity { super.startActivity(intent, options) }
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")

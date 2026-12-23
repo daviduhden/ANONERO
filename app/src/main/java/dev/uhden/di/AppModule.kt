@@ -28,6 +28,7 @@ import dev.uhden.services.WalletState
 import dev.uhden.store.LogRepository
 import dev.uhden.store.NodesRepository
 import dev.uhden.ui.home.SendViewModel
+import dev.uhden.ui.home.settings.DecoySettingsViewModel
 import dev.uhden.ui.home.settings.LogViewModel
 import dev.uhden.ui.home.settings.NetworkSettingsViewModel
 import dev.uhden.ui.home.settings.NodeSettingsViewModel
@@ -79,6 +80,7 @@ val appModule =
         viewModel { SecureWipeViewModel(get(), get(named(WALLET_PREFERENCES)), get(), get(), get(), get()) }
         viewModel { NodeSettingsViewModel(get(named(WALLET_PREFERENCES)), get<NodesRepository>(), get()) }
         viewModel { ProxySettingsViewModel(get()) }
+        viewModel { DecoySettingsViewModel() }
         viewModel {
             NetworkSettingsViewModel(
                 get(named(WALLET_PREFERENCES)),

@@ -79,7 +79,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -171,7 +170,6 @@ fun TransactionScreen(
     modifier: Modifier = Modifier,
     onItemClick: (TransactionInfo) -> Unit = {},
     navigateTo: (route: Any) -> Unit = {},
-    navigateToShortCut: (shortcut: LockScreenShortCut) -> Unit = {},
     animatedContentScope: AnimatedContentScope,
     sharedTransitionScope: SharedTransitionScope,
 ) {
@@ -180,8 +178,6 @@ fun TransactionScreen(
     val transactions by transactionsViewModel.transactions.observeAsState(listOf())
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior { true }
     var showExitDialog by remember { mutableStateOf(false) }
-    var spendDialog by remember { mutableStateOf<String?>(null) }
-    var settingBSync by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
     var qrScannerParam by remember { mutableStateOf<SpendQRExchangeParam?>(null) }
     var showMenu by remember { mutableStateOf(false) }
@@ -197,14 +193,12 @@ fun TransactionScreen(
     val scope = rememberCoroutineScope()
     val toastState = rememberToasterState()
     val activity = LocalActivity.current
-    val context = LocalContext.current
     val resources = LocalResources.current
 
     LaunchedEffect(showLockScreen) {
         if (showLockScreen) {
             showMenu = false
             showExitDialog = false
-            spendDialog = null
             showScanner = false
             qrScannerParam = null
             ProcessRoutePayloads.clearWalletPayloads()
@@ -397,70 +391,6 @@ fun TransactionScreen(
         )
     }
 
-    if (spendDialog != null && !showLockScreen) {
-        CenteredAlertDialog(
-            modifier =
-                Modifier
-                    .border(
-                        1.dp,
-                        color =
-                            MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = .2f,
-                            ),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            containerColor = MaterialTheme.colorScheme.background,
-            properties =
-                DialogProperties(
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                    dismissOnBackPress = false,
-                ),
-            title = {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    textAlign = TextAlign.Center,
-                    style =
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 18.sp,
-                        ),
-                )
-            },
-            text = {
-                Text("$spendDialog")
-            },
-            onDismissRequest = {
-                spendDialog = null
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        spendDialog = null
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(R.string.ok),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color =
-                                    MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = 0.8f,
-                                    ),
-                            ),
-                    )
-                }
-            },
-        )
-    }
     val showIndefiniteLoading by walletState.isLoading.collectAsState(false)
     val connectionStatus by walletState.walletConnectionStatus.collectAsState(
         Wallet.ConnectionStatus.ConnectionStatus_Disconnected,

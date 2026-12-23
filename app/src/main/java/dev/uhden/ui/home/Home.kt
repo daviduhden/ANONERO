@@ -288,19 +288,6 @@ fun HomeScreenComposable(
                                     )
                                 }
                             },
-                            navigateToShortCut = {
-                                when (it) {
-                                    LockScreenShortCut.HOME -> {}
-
-                                    LockScreenShortCut.RECEIVE -> {
-                                        bottomNavController.navigate(ReceiveRoute)
-                                    }
-
-                                    LockScreenShortCut.SEND -> {
-                                        bottomNavController.navigate(SendRoute())
-                                    }
-                                }
-                            },
                             navigateTo = {
                                 if (it is CoinsScreenRoute || it is AccountsRoute ||
                                     it is SignVerifyRoute || it is PayToManyRoute ||

@@ -512,7 +512,7 @@ fun ReviewTransactionScreen(
     // form again, one tap from sending the same payment twice. Mid-broadcast it waits.
     val leave = {
         if (!signing) {
-            when (viewModel.getBroadcastingTxState.value) {
+            when (broadcastState) {
                 BroadcastState.SUCCESS -> onFinished()
                 BroadcastState.IN_PROGRESS -> Unit
                 BroadcastState.ERROR -> onFinished()

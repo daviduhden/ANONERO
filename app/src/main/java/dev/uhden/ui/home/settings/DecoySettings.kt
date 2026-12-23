@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import dev.uhden.AnonConfig
 import dev.uhden.R
 import dev.uhden.model.WalletManager
@@ -84,6 +85,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
 import timber.log.Timber
@@ -108,6 +110,10 @@ enum class DecoyError(
     PASSPHRASE_DIFFERS(R.string.decoy_passphrase_differs),
 }
 
+class DecoySettingsViewModel : ViewModel() {
+    var pendingSeed by mutableStateOf<List<String>?>(null)
+}
+
 private enum class DuressChangeResult {
     SAME_AS_MAIN,
     UPDATED,
@@ -129,6 +135,7 @@ fun DecoySettingsScreen(
 ) {
     val prefs = koinInject<android.content.SharedPreferences>(named(WALLET_PREFERENCES))
     val walletState = koinInject<WalletState>()
+    val decoyViewModel: DecoySettingsViewModel = koinViewModel()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
     val context = AnonConfig.context
     val scope = rememberCoroutineScope()
@@ -143,7 +150,8 @@ fun DecoySettingsScreen(
     val confirmPassphraseState = remember { TextFieldState() }
     var error by remember { mutableStateOf<DecoyError?>(null) }
     var creating by remember { mutableStateOf(false) }
-    var seed: List<String>? by remember { mutableStateOf(null) }
+    var changingDuress by remember { mutableStateOf(false) }
+    val pendingSeed = decoyViewModel.pendingSeed
 
     BackHandler { if (!creating) onBackPress() }
 
@@ -160,7 +168,6 @@ fun DecoySettingsScreen(
             passphraseState.undoState.clearHistory()
             confirmPassphraseState.clearText()
             confirmPassphraseState.undoState.clearHistory()
-            seed = null
             error = null
         }
     }
@@ -190,11 +197,11 @@ fun DecoySettingsScreen(
         return
     }
 
-    if (seed != null) {
+    if (pendingSeed != null) {
         dev.uhden.ui.onboard.SeedSetup(
-            seed = seed!!,
+            seed = pendingSeed,
             oNextPressed = {
-                seed = null
+                decoyViewModel.pendingSeed = null
                 configured = true
             },
             onBackPressed = {
@@ -231,38 +238,54 @@ fun DecoySettingsScreen(
             },
             onNext = next@{ pin ->
                 if (creating) return@next
+                creating = true
                 scope.launch(Dispatchers.IO) {
-                    val sameAsMain =
-                        PinHash.matches(
-                            pin,
-                            prefs.safeString(PREFS_PIN_HASH, ""),
-                        )
-                    withContext(Dispatchers.Main) {
-                        if (sameAsMain) {
-                            error = DecoyError.DURESS_PIN_DIFFERS
-                            showDuressPin = false
-                            showPassphrase = true
-                        } else {
-                            creating = true
-                            createDecoy(
+                    try {
+                        val sameAsMain =
+                            PinHash.matches(
                                 pin,
-                                passphraseState.text.toString(),
-                                context,
-                                prefs,
-                                scope,
-                                owner,
-                                walletState,
-                            ) { result, message ->
-                                showDuressPin = false
+                                prefs.safeString(PREFS_PIN_HASH, ""),
+                            )
+                        withContext(Dispatchers.Main) {
+                            if (sameAsMain) {
                                 creating = false
-                                if (result == null) {
-                                    error = message
-                                    showPassphrase = true
-                                } else {
-                                    configured = true
-                                    seed = result
+                                error = DecoyError.DURESS_PIN_DIFFERS
+                                showDuressPin = false
+                                showPassphrase = true
+                            } else {
+                                createDecoy(
+                                    pin,
+                                    passphraseState.text.toString(),
+                                    context,
+                                    prefs,
+                                    scope,
+                                    owner,
+                                    walletState,
+                                ) { result, message ->
+                                    showDuressPin = false
+                                    creating = false
+                                    if (result == null) {
+                                        error = message
+                                        showPassphrase = true
+                                    } else {
+                                        error = null
+                                        configured = true
+                                        decoyViewModel.pendingSeed = result
+                                    }
                                 }
                             }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                            creating = false
+                        }
+                        throw cancelled
+                    } catch (_: Exception) {
+                        withContext(Dispatchers.Main) {
+                            creating = false
+                            error = DecoyError.CREATION_FAILED
+                            showDuressPin = false
+                            showPassphrase = true
                         }
                     }
                 }
@@ -274,54 +297,69 @@ fun DecoySettingsScreen(
     if (showChangeDuress) {
         PinSetup(
             enterLabel = stringResource(R.string.new_duress_pin),
-            onBackPress = { showChangeDuress = false },
-            onNext = { pin ->
+            onBackPress = { if (!changingDuress) showChangeDuress = false },
+            onNext = next@{ pin ->
+                if (changingDuress) return@next
+                changingDuress = true
                 scope.launch(Dispatchers.IO) {
-                    val outcome =
-                        if (context == null) {
-                            DuressChangeResult.FAILED
-                        } else {
-                            WalletProfileStore.tryProfileMutation(onBusy = { DuressChangeResult.FAILED }) {
-                                val mainHash = prefs.safeString(PREFS_PIN_HASH, null)
-                                when {
-                                    mainHash.isNullOrEmpty() -> {
-                                        DuressChangeResult.FAILED
-                                    }
+                    try {
+                        val outcome =
+                            if (context == null) {
+                                DuressChangeResult.FAILED
+                            } else {
+                                WalletProfileStore.tryProfileMutation(onBusy = { DuressChangeResult.FAILED }) {
+                                    val mainHash = prefs.safeString(PREFS_PIN_HASH, null)
+                                    when {
+                                        mainHash.isNullOrEmpty() -> {
+                                            DuressChangeResult.FAILED
+                                        }
 
-                                    PinHash.matches(pin, mainHash) -> {
-                                        DuressChangeResult.SAME_AS_MAIN
-                                    }
+                                        PinHash.matches(pin, mainHash) -> {
+                                            DuressChangeResult.SAME_AS_MAIN
+                                        }
 
-                                    !owner.current() ||
-                                        walletState.backgroundSync ||
-                                        walletState.backgroundSyncRunning ||
-                                        !WalletProfileStore.isDecoyConfigured(context, prefs) -> {
-                                        DuressChangeResult.FAILED
-                                    }
+                                        !owner.current() ||
+                                            walletState.backgroundSync ||
+                                            walletState.backgroundSyncRunning ||
+                                            !WalletProfileStore.isDecoyConfigured(context, prefs) -> {
+                                            DuressChangeResult.FAILED
+                                        }
 
-                                    prefs.commitEdit { putString(PREFS_DURESS_PIN_HASH, PinHash.hash(pin)) } -> {
-                                        DuressChangeResult.UPDATED
-                                    }
+                                        prefs.commitEdit { putString(PREFS_DURESS_PIN_HASH, PinHash.hash(pin)) } -> {
+                                            DuressChangeResult.UPDATED
+                                        }
 
-                                    else -> {
-                                        DuressChangeResult.FAILED
+                                        else -> {
+                                            DuressChangeResult.FAILED
+                                        }
                                     }
                                 }
                             }
+                        withContext(Dispatchers.Main) {
+                            changingDuress = false
+                            when (outcome) {
+                                DuressChangeResult.SAME_AS_MAIN -> {
+                                    error = DecoyError.DURESS_PIN_DIFFERS
+                                }
+
+                                DuressChangeResult.UPDATED -> {
+                                    showChangeDuress = false
+                                }
+
+                                DuressChangeResult.FAILED -> {
+                                    error = DecoyError.CREDENTIALS_FAILED
+                                }
+                            }
                         }
-                    withContext(Dispatchers.Main) {
-                        when (outcome) {
-                            DuressChangeResult.SAME_AS_MAIN -> {
-                                error = DecoyError.DURESS_PIN_DIFFERS
-                            }
-
-                            DuressChangeResult.UPDATED -> {
-                                showChangeDuress = false
-                            }
-
-                            DuressChangeResult.FAILED -> {
-                                error = DecoyError.CREDENTIALS_FAILED
-                            }
+                    } catch (cancelled: CancellationException) {
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                            changingDuress = false
+                        }
+                        throw cancelled
+                    } catch (_: Exception) {
+                        withContext(Dispatchers.Main) {
+                            changingDuress = false
+                            error = DecoyError.CREDENTIALS_FAILED
                         }
                     }
                 }
@@ -358,6 +396,7 @@ fun DecoySettingsScreen(
                         withContext(Dispatchers.Main) {
                             if (removed) {
                                 configured = false
+                                decoyViewModel.pendingSeed = null
                                 error = null
                             } else {
                                 error = DecoyError.WRITE_FAILED
