@@ -383,7 +383,6 @@ fun NodeSettings(onBackPress: () -> Unit = {}) {
     val connectionError by nodeSettingsVM.connectionError.observeAsState(null)
     val scope = rememberCoroutineScope()
     val toastState = rememberToasterState()
-    val context = LocalContext.current
     val resources = LocalResources.current
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
 

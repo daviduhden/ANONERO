@@ -221,6 +221,7 @@ class OnboardViewModel(
                     commitCredentials {
                         putString(PREFS_PASSPHRASE_HASH, crazyPass)
                         putString(PREFS_PIN_HASH, PinHash.hash(pin))
+                        putLong(RESTORE_HEIGHT, payload.restoreHeight)
                     }
                 } catch (e: Exception) {
                     cleanupFailedMain(context)

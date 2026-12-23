@@ -89,7 +89,6 @@ fun RestoreFromKeys(
     var restoreHeight by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var showScanner by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val resources = LocalResources.current
 
     fun clearKeyInputs() {

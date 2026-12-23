@@ -165,15 +165,7 @@ fun LwsSettingsScreen(
                 throw cancelled
             } catch (e: Exception) {
                 pendingConsent = null
-                val failure = (e as? LwsSettingsException)?.failure
-                if (failure == LwsSettingsFailure.SESSION_CHANGED ||
-                    failure == LwsSettingsFailure.CONSENT_REQUIRED ||
-                    failure == LwsSettingsFailure.CONFIG_CHANGED
-                ) {
-                    resetFromSaved()
-                } else {
-                    enabled = LwsConfig.load(prefs, profile).enabled
-                }
+                resetFromSaved()
                 error =
                     if (e is IllegalArgumentException) {
                         LwsConfig.validate(config.host, config.port, config.useTls)?.messageRes()

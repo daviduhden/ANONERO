@@ -657,10 +657,12 @@ if (
     or "LWS_ENABLE_RESTART_REQUIRED" not in network_settings
     or "LWS_DISABLE_RESTART_REQUIRED" not in network_settings
     or "LWS_INVALID" not in network_settings
-    or "willStayRpc" not in network_settings
+    or "selectedNodeFor" not in network_settings
+    or "NO_COMPATIBLE_NODE" not in network_settings
+    or "failClosedRoute()" not in network_settings
 ):
     failures.append(
-        "Network settings must refresh saved state and validate LWS/node state before transport writes"
+        "Network settings must refresh saved state, validate LWS/node state and keep an offline fallback when no compatible node exists"
     )
 
 if "SimpleDateFormat" in backup or 'File(backupCacheDir, "backup.anon")' not in backup:

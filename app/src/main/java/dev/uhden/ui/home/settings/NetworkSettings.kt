@@ -287,12 +287,6 @@ class NetworkSettingsViewModel(
                                     .safeString(nodePreferenceKey(NodeFields.RPC_HOST, profile), "")
                                     .orEmpty()
                                     .isBlank()
-                        val willStayRpc = wallet != null && !lws.enabled && !wallet.isLightWallet
-                        if (willStayRpc && selectedNodeFor(config) == null && !offlineSigner) {
-                            _error.postValue(NetworkSettingsError.NO_COMPATIBLE_NODE)
-                            requestDraftReset()
-                            return@withLock
-                        }
                         if (wallet != null) {
                             // Cancellation while waiting for a replacement route must leave
                             // callbacks and foreground operations offline as well as wallet2.
@@ -337,15 +331,20 @@ class NetworkSettingsViewModel(
                                 val selected = selectedNodeFor(config)
                                 if (selected != null) {
                                     walletHandler.connectRpcNode(selected, wallet, profile)
-                                } else if (!offlineSigner) {
-                                    throw IllegalStateException("No compatible node")
                                 } else {
-                                    // Offline signer remains offline after saving its transport.
+                                    // Keep the saved transport but leave the wallet offline until a
+                                    // compatible node is added or selected for the new network.
+                                    failClosedRoute()
                                     walletState.setOffline(true)
                                     walletState.setConnectionStatus(
                                         Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
                                     )
                                     walletState.clearSyncState()
+                                    if (!offlineSigner) {
+                                        _error.postValue(NetworkSettingsError.NO_COMPATIBLE_NODE)
+                                        requestDraftReset()
+                                        return@withLock
+                                    }
                                 }
                             }
                         }
@@ -454,14 +453,29 @@ class NetworkSettingsViewModel(
                         return@withLock
                     }
                     val current = transportController.config.value
-                    walletHandler
-                        .saveTransportConfig(
+                    val result =
+                        walletHandler.saveTransportConfig(
                             current.copy(
                                 autoSelectNode = autoSelectNode ?: current.autoSelectNode,
                                 preferTrustedNode = preferTrustedNode ?: current.preferTrustedNode,
                             ),
                             profile,
-                        ).onFailure { e -> _error.postValue(errorFor(e)) }
+                        )
+                    result.onFailure { e ->
+                        if (WalletSession.profile == profile && WalletManager.instance?.wallet === wallet) {
+                            if (wallet != null) {
+                                walletHandler.failClosedWalletRoute(wallet, profile)
+                            } else {
+                                walletState.setOffline(true)
+                                walletState.setConnectionStatus(
+                                    Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
+                                )
+                                walletState.setLoading(false)
+                                walletState.clearSyncState()
+                            }
+                        }
+                        _error.postValue(errorFor(e))
+                    }
                 } finally {
                     _busy.postValue(false)
                 }

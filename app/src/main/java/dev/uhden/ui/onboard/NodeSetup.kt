@@ -20,6 +20,7 @@ package dev.uhden.ui.onboard
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -152,6 +153,8 @@ fun SetupNodeComposable(
             rpcPassPhrase.undoState.clearHistory()
         }
     }
+
+    BackHandler(enabled = saving) {}
 
     val labelColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
     Scaffold { paddingValues ->
@@ -346,107 +349,135 @@ fun SetupNodeComposable(
                                     val passwordKey = nodePreferenceKey(NodeFields.RPC_PASSWORD, profile)
                                     val networkKey = nodePreferenceKey(NodeFields.RPC_NETWORK, profile)
                                     val nameKey = nodePreferenceKey(NodeFields.NODE_NAME, profile)
-                                    try {
-                                        if (enteredHost.isNotEmpty()) {
-                                            val parsed =
-                                                NodeAddressParser.parse(enteredHost)
-                                                    ?: return@withContext R.string.invalid_url
-                                            val nodeJson =
-                                                JSONObject()
-                                                    .apply {
-                                                        put(NodeFields.RPC_HOST.value, parsed.host)
-                                                        put(NodeFields.NODE_TLS.value, parsed.useTls)
-                                                        put(NodeFields.RPC_PORT.value, parsed.port)
-                                                        put(NodeFields.RPC_USERNAME.value, enteredUsername)
-                                                        put(NodeFields.RPC_PASSWORD.value, rpcPassword)
-                                                        put(
-                                                            NodeFields.RPC_NETWORK.value,
-                                                            AnonConfig.getNetworkType().toString(),
-                                                        )
-                                                        put(NodeFields.NODE_NAME.value, "anon")
-                                                    }
-                                            val node = Node.fromJson(nodeJson)
-                                            if (node == null ||
-                                                !NodeSelectionPolicy.accepts(
-                                                    transportController.config.value,
-                                                    node,
-                                                    AnonConfig.getNetworkType(),
-                                                )
-                                            ) {
-                                                return@withContext when {
-                                                    node != null &&
-                                                        NodeSelectionPolicy.clearnetTlsRequired(
-                                                            transportController.config.value,
-                                                            node,
-                                                        ) -> R.string.clearnet_node_requires_tls
+                                    val hadHost = prefs.contains(hostKey)
+                                    val hadTls = prefs.contains(tlsKey)
+                                    val hadPort = prefs.contains(portKey)
+                                    val hadUsername = prefs.contains(usernameKey)
+                                    val hadPassword = prefs.contains(passwordKey)
+                                    val hadNetwork = prefs.contains(networkKey)
+                                    val hadName = prefs.contains(nameKey)
+                                    val previousHost = prefs.safeString(hostKey, null)
+                                    val previousTls = prefs.safeBoolean(tlsKey, false)
+                                    val previousPort = prefs.safeInt(portKey, Node.defaultRpcPort)
+                                    val previousUsername = prefs.safeString(usernameKey, "").orEmpty()
+                                    val previousPassword = prefs.safeString(passwordKey, "").orEmpty()
+                                    val previousNetwork = prefs.safeString(networkKey, null)
+                                    val previousName = prefs.safeString(nameKey, null)
 
-                                                    NodeSelectionPolicy.remoteProxyTlsRequired(
-                                                        transportController.config.value,
-                                                    ) -> R.string.remote_proxy_requires_tls
-
-                                                    else -> R.string.node_network_mismatch
+                                    fun rollback(): Boolean =
+                                        runCatching {
+                                            prefs.commitEdit {
+                                                if (hadHost) putString(hostKey, previousHost) else remove(hostKey)
+                                                if (hadTls) putBoolean(tlsKey, previousTls) else remove(tlsKey)
+                                                if (hadPort) putInt(portKey, previousPort) else remove(portKey)
+                                                if (hadUsername) {
+                                                    putString(usernameKey, previousUsername)
+                                                } else {
+                                                    remove(usernameKey)
                                                 }
+                                                if (hadPassword) {
+                                                    putString(passwordKey, previousPassword)
+                                                } else {
+                                                    remove(passwordKey)
+                                                }
+                                                if (hadNetwork) {
+                                                    putString(networkKey, previousNetwork)
+                                                } else {
+                                                    remove(networkKey)
+                                                }
+                                                if (hadName) putString(nameKey, previousName) else remove(nameKey)
                                             }
-                                            val previousHost = prefs.safeString(hostKey, null)
-                                            val previousTls = prefs.safeBoolean(tlsKey, false)
-                                            val previousPort = prefs.safeInt(portKey, Node.defaultRpcPort)
-                                            val previousUsername = prefs.safeString(usernameKey, "").orEmpty()
-                                            val previousPassword = prefs.safeString(passwordKey, "").orEmpty()
-                                            val previousNetwork = prefs.safeString(networkKey, null)
-                                            val previousName = prefs.safeString(nameKey, null)
+                                        }.getOrDefault(false)
 
-                                            fun rollback(): Boolean =
-                                                runCatching {
-                                                    prefs.commitEdit {
-                                                        if (previousHost == null) {
-                                                            remove(hostKey)
-                                                        } else {
-                                                            putString(hostKey, previousHost)
-                                                        }
-                                                        putBoolean(tlsKey, previousTls)
-                                                        putInt(portKey, previousPort)
-                                                        putString(usernameKey, previousUsername)
-                                                        putString(passwordKey, previousPassword)
-                                                        if (previousNetwork == null) {
-                                                            remove(networkKey)
-                                                        } else {
-                                                            putString(networkKey, previousNetwork)
-                                                        }
-                                                        if (previousName == null) {
-                                                            remove(nameKey)
-                                                        } else {
-                                                            putString(nameKey, previousName)
-                                                        }
-                                                    }
-                                                }.getOrDefault(false)
-                                            val persisted =
+                                    try {
+                                        if (enteredHost.isEmpty()) {
+                                            if (AnonConfig.viewOnly) {
+                                                return@withContext R.string.node_required_view_only
+                                            }
+                                            // Explicitly cleared host selects offline-signer mode;
+                                            // remove the old profile-scoped endpoint instead of
+                                            // silently reconnecting to it on startup.
+                                            val cleared =
                                                 prefs.commitEdit {
-                                                    putString(hostKey, parsed.host)
-                                                    putBoolean(tlsKey, parsed.useTls)
-                                                    putInt(portKey, parsed.port)
-                                                    putString(usernameKey, enteredUsername)
-                                                    putString(passwordKey, rpcPassword)
-                                                    putString(
-                                                        networkKey,
+                                                    remove(hostKey)
+                                                    remove(tlsKey)
+                                                    remove(portKey)
+                                                    remove(usernameKey)
+                                                    remove(passwordKey)
+                                                    remove(networkKey)
+                                                    remove(nameKey)
+                                                }
+                                            if (!cleared) {
+                                                if (!rollback()) {
+                                                    Timber.tag(TAG).w("Node preference rollback failed")
+                                                }
+                                                return@withContext R.string.node_storage_unavailable
+                                            }
+                                            return@withContext null
+                                        }
+                                        val parsed =
+                                            NodeAddressParser.parse(enteredHost)
+                                                ?: return@withContext R.string.invalid_url
+                                        val nodeJson =
+                                            JSONObject()
+                                                .apply {
+                                                    put(NodeFields.RPC_HOST.value, parsed.host)
+                                                    put(NodeFields.NODE_TLS.value, parsed.useTls)
+                                                    put(NodeFields.RPC_PORT.value, parsed.port)
+                                                    put(NodeFields.RPC_USERNAME.value, enteredUsername)
+                                                    put(NodeFields.RPC_PASSWORD.value, rpcPassword)
+                                                    put(
+                                                        NodeFields.RPC_NETWORK.value,
                                                         AnonConfig.getNetworkType().toString(),
                                                     )
-                                                    putString(nameKey, "anon")
+                                                    put(NodeFields.NODE_NAME.value, "anon")
                                                 }
-                                            if (!persisted) {
-                                                if (!rollback()) {
-                                                    Timber.tag(TAG).w("Node preference rollback failed")
-                                                }
-                                                return@withContext R.string.node_storage_unavailable
-                                            }
-                                            if (!nodesRepository.addItem(node)) {
-                                                if (!rollback()) {
-                                                    Timber.tag(TAG).w("Node preference rollback failed")
-                                                }
-                                                return@withContext R.string.node_storage_unavailable
+                                        val node = Node.fromJson(nodeJson)
+                                        if (node == null ||
+                                            !NodeSelectionPolicy.accepts(
+                                                transportController.config.value,
+                                                node,
+                                                AnonConfig.getNetworkType(),
+                                            )
+                                        ) {
+                                            return@withContext when {
+                                                node != null &&
+                                                    NodeSelectionPolicy.clearnetTlsRequired(
+                                                        transportController.config.value,
+                                                        node,
+                                                    ) -> R.string.clearnet_node_requires_tls
+
+                                                NodeSelectionPolicy.remoteProxyTlsRequired(
+                                                    transportController.config.value,
+                                                ) -> R.string.remote_proxy_requires_tls
+
+                                                else -> R.string.node_network_mismatch
                                             }
                                         }
-                                        if (enteredHost.isEmpty() && AnonConfig.viewOnly) {
-                                            return@withContext R.string.node_required_view_only
+                                        val persisted =
+                                            prefs.commitEdit {
+                                                putString(hostKey, parsed.host)
+                                                putBoolean(tlsKey, parsed.useTls)
+                                                putInt(portKey, parsed.port)
+                                                putString(usernameKey, enteredUsername)
+                                                putString(passwordKey, rpcPassword)
+                                                putString(
+                                                    networkKey,
+                                                    AnonConfig.getNetworkType().toString(),
+                                                )
+                                                putString(nameKey, "anon")
+                                            }
+                                        if (!persisted) {
+                                            if (!rollback()) {
+                                                Timber.tag(TAG).w("Node preference rollback failed")
+                                            }
+                                            return@withContext R.string.node_storage_unavailable
+                                        }
+                                        if (!nodesRepository.addItem(node)) {
+                                            if (!rollback()) {
+                                                Timber.tag(TAG).w("Node preference rollback failed")
+                                            }
+                                            return@withContext R.string.node_storage_unavailable
                                         }
                                         null
                                     } catch (cancelled: CancellationException) {
