@@ -127,7 +127,8 @@ State these limits explicitly in reviews and user-facing text.
 
 - A background-sync fault and any failed light-wallet/offline lock close must set
   `freshWalletUnlockRequired`, clear clipboard, spend-cache files, route payloads and
-  pending drafts, and leave the overlay up. Fresh unlock must run on the process-owned
+  pending drafts through the WalletState disposal seam (so JVM tests do not initialize
+  native WalletManager), and leave the overlay up. Fresh unlock must run on the process-owned
   wallet scope and clear the lock only after the Main-thread handoff and log/clipboard/
   notification sanitation. Never route a fault back through normal `exitBackgroundSync`.
 - On NERO, a fresh view-only wallet has unknown key images and a zero view-only balance.

@@ -589,7 +589,9 @@ See [the validation contract](docs/agent-knowledge-validation.md) for rules and 
 
 A background-sync fault must require a fresh PIN-authenticated wallet open, clear
 sensitive lock state and pending drafts, and keep the lock overlay until the Main-thread
-handoff and session sanitation complete. Fresh unlock runs on the process-owned wallet
+handoff and session sanitation complete. Route pending-draft disposal through the
+WalletState seam installed by AnonWalletHandler so pure JVM fault tests do not load
+WalletManager or the native wallet library. Fresh unlock runs on the process-owned wallet
 scope rather than a composition scope. NERO Send/Pay to Many must reach the
 unknown-key-image preflight before enforcing a view-only balance, then resubmit from
 refreshed state after import. Clearing the onboarding host must remove profile-scoped
