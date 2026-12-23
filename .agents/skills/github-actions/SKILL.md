@@ -199,6 +199,15 @@ gh api repos/daviduhden/ANONERO/private-vulnerability-reporting
 
 If PyYAML is unavailable, do not install it; inspect the YAML manually and say so.
 
+### Instrumented packaging constraints
+
+Build Tools 37 `aapt2 dump badging` no longer emits the `instrumentation` line.
+Read the test APK's `targetPackage` from `dump xmltree --file AndroidManifest.xml`
+and keep the shared `verify-debug-apks.sh` regression in `scripts/tests`.
+D8 rejects spaces in method names before DEX version 040, so keep
+`app/src/androidTest` test method names as camelCase identifiers rather than
+backticked phrases. JVM unit tests are not dexed and may keep backticked names.
+
 ### Instrumented orchestration
 
 `ReactiveCircus/android-emulator-runner` executes the `script` input line by line. Do not

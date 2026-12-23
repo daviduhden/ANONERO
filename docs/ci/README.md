@@ -88,6 +88,8 @@ suite and release workflow execute the same checks:
 - [verify-debug-apks.sh](../../.github/scripts/verify-debug-apks.sh) checks
   flavor package IDs, the API 29 floor, `targetSdk`, JNI libraries, and, when
   requested, exactly one AndroidTest APK with the matching target package.
+  Build Tools 37 `aapt2 dump badging` omits the instrumentation element, so read
+  `targetPackage` from `aapt2 dump xmltree --file AndroidManifest.xml` instead.
 - [lint-summary.py](../../.github/scripts/lint-summary.py) verifies both
   lint XML reports use the `<issues>` root and writes only per-flavor counts.
 - [check-kotlin-cpp-policy.sh](../../.github/scripts/check-kotlin-cpp-policy.sh)
@@ -99,6 +101,15 @@ suite and release workflow execute the same checks:
 - [run-instrumented.sh](../../.github/scripts/run-instrumented.sh) waits for
   guest services, orchestrates both flavors, captures diagnostics, and retries
   only attachment-only failures from a healthy guest.
+
+## Instrumented test source
+
+AndroidTest method names must not contain spaces or other characters rejected
+by D8 prior to DEX version 040. Do not use backticked test names in
+`app/src/androidTest`; use camelCase identifiers so API 29-compatible dexing
+succeeds. JVM unit tests may keep backticked names because they are not dexed.
+The common debug APK verifier parses instrumentation `targetPackage` from the
+manifest XML tree because Build Tools 37 badging output does not report it.
 
 ## Test reports and emulator failures
 

@@ -286,6 +286,13 @@ For each unsplit Debug APK, verify the packaged adapter for both supported
 ABIs. Test its ELF class and machine as well as the entry name. A successful
 ARM archive build alone cannot establish what was copied into the APK.
 
+Build Tools 37 `aapt2 dump badging` omits the instrumentation element, so
+AndroidTest pairing checks must read `targetPackage` from
+`aapt2 dump xmltree --file AndroidManifest.xml`. Keep AndroidTest method names
+free of spaces and backticked descriptive names because D8 rejects them before
+DEX version 040; use camelCase identifiers in `app/src/androidTest` while JVM
+unit tests may retain backticked names.
+
 Run the common instrumentation report check at both verdict points. Archive the original XML and per-case logcat before a permitted attach retry. Report acceptance alone does not establish sanitizer coverage.
 
 Keep lint eligible after an authorized JVM job fails. Waiting for a successful
