@@ -193,6 +193,10 @@
 - Keep log sharing usable during onboarding while bound to the current session, clear
   stale QR exports on lock/session changes, fix onboarding back-stack/restore mode and
   clear onboarding secrets on completion.
+- Force the reviewed Bouncy Castle 1.87 set across the root AGP buildscript
+  classpath, settings beforeProject hook and all project configurations, applying
+  AGP from the root buildscript classpath so the submitted dependency graph no
+  longer carries AGP's transitive 1.80.2 artifacts.
 - Harden the anonymity, native-diagnostic and release-sync checks; consume only
   approved shared test jobs and release gates; fix shell/ktlint gate failures.
 

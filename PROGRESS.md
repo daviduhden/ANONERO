@@ -11,11 +11,17 @@ lock-overlay/modal isolation, off-main refresh work, LWS
 IPv6/typed-consent/remote-proxy TLS hardening, node selection/setup validation
 and rollback fixes, ANON/NERO QR/UR and payment-ID interoperability hardening,
 cancellation-safe diagnostic cleanup, a `dev.uhden` Kotlin/JNI namespace move,
-expanded synthetic test coverage and stronger static checks. No
-owner-authorized Tests or Release evidence for a `v2.3.0` tag is recorded at
-this candidate commit yet; record exact run IDs, commit SHA and tag evidence
-after those runs, while the [device matrix](ROADMAP.md) and [open checks](TODO.md)
-remain separate requirements. No historical report substitutes for the
+expanded synthetic test coverage and stronger static checks. Owner-authorized
+Tests run `51225476517` passed at `87d76922a365429809c418d9a147f87a8a2d2306`
+with JVM tests, zero lint warnings, native/JNI archive build, debug APK
+assembly and API 35 instrumented tests green for ANON and NERO; Agent Knowledge
+Validation run `51225480567`, CodeQL run `51225476338`, Dependency Review run
+`51226357384` and Automatic Dependency Submission run `51225475873` also
+succeeded, and the Bouncy Castle dependency alert is fixed. The final `v2.3.0`
+tag commit carries only this release-status documentation update and is
+validated by the Release workflow before draft staging; the
+[device matrix](ROADMAP.md) and [open checks](TODO.md) remain separate
+requirements. No historical report substitutes for the
 updated JNI signature, namespace, patch-series, signing, or physical-device
 evidence.
 
