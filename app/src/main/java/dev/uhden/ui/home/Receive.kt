@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,12 +89,15 @@ fun ReceiveScreen(
     val account by walletState.accountOwner.collectAsState(null)
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
     val owner = account.takeUnless { locked }
-    var address by remember(owner) { mutableStateOf<Subaddress?>(null) }
-    var labelDialog by remember(owner) { mutableStateOf(false) }
-    var issuing by remember(owner) { mutableStateOf(false) }
-    var loading by remember(owner) { mutableStateOf(true) }
-    var loadFailed by remember(owner) { mutableStateOf(false) }
-    var reloadKey by remember(owner) { mutableIntStateOf(0) }
+    var address by remember(account) { mutableStateOf<Subaddress?>(null) }
+    var savedAddressIndex by rememberSaveable(account) { mutableStateOf<Int?>(null) }
+    var savedAddress by rememberSaveable(account) { mutableStateOf("") }
+    var savedAddressLabel by rememberSaveable(account) { mutableStateOf("") }
+    var labelDialog by remember(account) { mutableStateOf(false) }
+    var issuing by remember(account) { mutableStateOf(false) }
+    var loading by remember(account) { mutableStateOf(true) }
+    var loadFailed by remember(account) { mutableStateOf(false) }
+    var reloadKey by remember(account) { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -110,6 +114,9 @@ fun ReceiveScreen(
                     }
                 if (issued != null && walletState.isCurrentAccount(currentOwner)) {
                     address = issued
+                    savedAddressIndex = issued.addressIndex
+                    savedAddress = issued.address
+                    savedAddressLabel = issued.label
                     loadFailed = false
                 } else if (walletState.isCurrentAccount(currentOwner)) {
                     if (address == null) {
@@ -134,17 +141,29 @@ fun ReceiveScreen(
         }
     }
 
-    LaunchedEffect(owner, locked, reloadKey) {
+    LaunchedEffect(account, locked, reloadKey) {
         if (locked) {
             labelDialog = false
             loading = false
             return@LaunchedEffect
         }
         val currentOwner =
-            owner ?: run {
+            account ?: run {
                 loading = false
                 return@LaunchedEffect
             }
+        if (address != null) {
+            loading = false
+            issuing = false
+            return@LaunchedEffect
+        }
+        val savedIndex = savedAddressIndex
+        if (savedAddress.isNotEmpty() && savedIndex != null) {
+            address = Subaddress(currentOwner.index, savedIndex, savedAddress, savedAddressLabel)
+            loading = false
+            issuing = false
+            return@LaunchedEffect
+        }
         loading = true
         loadFailed = false
         issuing = true
@@ -163,6 +182,9 @@ fun ReceiveScreen(
         if (walletState.isCurrentAccount(currentOwner)) {
             if (issuedAddress != null) {
                 address = issuedAddress
+                savedAddressIndex = issuedAddress.addressIndex
+                savedAddress = issuedAddress.address
+                savedAddressLabel = issuedAddress.label
                 loadFailed = false
             } else if (address == null) {
                 loadFailed = true
@@ -185,6 +207,7 @@ fun ReceiveScreen(
                         val saved = withContext(Dispatchers.IO) { walletState.updateAddressLabel(label, issued) }
                         if (saved && walletState.isCurrentAccount(currentOwner)) {
                             address = Subaddress(issued.accountIndex, issued.addressIndex, issued.address, label)
+                            savedAddressLabel = label
                         } else if (!saved) {
                             Toast.makeText(context, R.string.wallet_operation_failed, Toast.LENGTH_SHORT).show()
                         }

@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -534,6 +535,7 @@ fun SendScreen(
     var showCoinSelection by remember { mutableStateOf(false) }
     var showScanner by remember { mutableStateOf(false) }
     var qrScannerParam by remember { mutableStateOf<SpendQRExchangeParam?>(null) }
+    var keyImageResubmit by remember { mutableIntStateOf(0) }
     var checkedAddress by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var draftOwner by remember { mutableStateOf<WalletAccount?>(null) }
     val labelColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
@@ -569,6 +571,7 @@ fun SendScreen(
         showCoinSelection = false
         showScanner = false
         qrScannerParam = null
+        keyImageResubmit = 0
         addressField = ""
         amountField = ""
         paymentId = ""
@@ -671,7 +674,7 @@ fun SendScreen(
                 R.string.positive_amount
             }
 
-            availableBalance != null && amountAtomic >= availableBalance -> {
+            !AnonConfig.viewOnly && availableBalance != null && amountAtomic >= availableBalance -> {
                 R.string.total_exceeds_balance
             }
 
@@ -682,7 +685,7 @@ fun SendScreen(
     val validSpend =
         !locked && !offline && owner != null && addressValid == true && coinSelection != null &&
             availableBalance != null && !showIndefiniteLoading && amountErrorRes == null &&
-            (sweep || (amountAtomic != null && amountAtomic < availableBalance))
+            (sweep || (amountAtomic != null && (AnonConfig.viewOnly || amountAtomic < availableBalance)))
     val resources = LocalResources.current
 
     fun prepare(checkKeyImages: Boolean = false) {
@@ -750,6 +753,12 @@ fun SendScreen(
             } finally {
                 preparingTx = false
             }
+        }
+    }
+
+    LaunchedEffect(keyImageResubmit) {
+        if (keyImageResubmit > 0) {
+            prepare(checkKeyImages = AnonConfig.viewOnly)
         }
     }
 
@@ -1062,7 +1071,7 @@ fun SendScreen(
                     }
 
                     ImportEvents.IMPORT_KEY_IMAGES -> {
-                        prepare(checkKeyImages = AnonConfig.viewOnly)
+                        keyImageResubmit++
                     }
 
                     ImportEvents.IMPORT_UNSIGNED_TX -> {

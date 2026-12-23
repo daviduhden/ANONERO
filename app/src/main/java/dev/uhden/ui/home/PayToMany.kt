@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -365,6 +366,7 @@ private fun PaymentForm(
     var showScanner by remember { mutableStateOf(false) }
     var scanningRecipient by remember { mutableStateOf<Int?>(null) }
     var qrScannerParam by remember { mutableStateOf<SpendQRExchangeParam?>(null) }
+    var keyImageResubmit by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val resources = LocalResources.current
 
@@ -376,6 +378,7 @@ private fun PaymentForm(
         showScanner = false
         scanningRecipient = null
         qrScannerParam = null
+        keyImageResubmit = 0
         viewModel.clearError()
     }
 
@@ -411,7 +414,7 @@ private fun PaymentForm(
     val total = MultiPaymentPolicy.totalOrNull(request)
     val valid =
         !locked && !offline && owner != null && validation?.allValidFor(addresses) == true && amountsValid &&
-            total != null && total < unlockedBalance
+            total != null && (AnonConfig.viewOnly || total < unlockedBalance)
 
     fun submit(checkKeyImages: Boolean) {
         if (locked || preparing || submitted) return
@@ -426,7 +429,7 @@ private fun PaymentForm(
             destinations.add(recipient.address to clickAmount)
         }
         val clickTotal = MultiPaymentPolicy.totalOrNull(destinations) ?: return
-        if (clickTotal >= unlockedBalance) {
+        if (!checkKeyImages && clickTotal >= unlockedBalance) {
             viewModel.reportError(PayToManyError.INSUFFICIENT_FUNDS)
             return
         }
@@ -469,6 +472,12 @@ private fun PaymentForm(
             } finally {
                 submitted = false
             }
+        }
+    }
+
+    LaunchedEffect(keyImageResubmit) {
+        if (keyImageResubmit > 0) {
+            submit(checkKeyImages = true)
         }
     }
 
@@ -740,7 +749,7 @@ private fun PaymentForm(
 
                         ImportEvents.IMPORT_KEY_IMAGES -> {
                             showScanner = false
-                            submit(checkKeyImages = true)
+                            keyImageResubmit++
                         }
 
                         ImportEvents.IMPORT_UNSIGNED_TX -> {
