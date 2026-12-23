@@ -17,12 +17,13 @@
  */
 
 plugins {
-    // Apply the AGP version declared and BC-constrained on the root plugin classpath.
-    // Repeating the versioned alias here resolves a second unconstrained plugin classpath.
-    id("com.android.application")
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.compose.compiler)
 }
+
+// Apply AGP from the root forced buildscript classpath instead of resolving it again
+// through pluginManagement with AGP's older transitive Bouncy Castle artifacts.
+apply(plugin = "com.android.application")
 
 // Connected Android tests install the debug APK directly; ABI splits produce
 // several APKs and make that installation ambiguous. The test workflow sets this
@@ -34,7 +35,7 @@ val disableAbiSplitsForTests =
         .orElse(false)
         .get()
 
-android {
+configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "dev.uhden"
     // compile/target are independent of the minimum. Android 10 (API 29) is the
     // supported floor; raising targetSdk changes runtime behavior and needs tests.

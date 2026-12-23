@@ -37,14 +37,14 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 
 ## Dependency graph hygiene
 
-- Root `buildscript` force rules only cover the root plugin classpath; subproject
-  `plugins {}` resolution can report AGP's older transitive Bouncy Castle version in the
-  GitHub dependency graph even when runtime conflict resolution picks the newer app JAR.
-  Apply the same forced Bouncy Castle set in `settings.gradle.kts` via
-  `gradle.beforeProject { buildscript { configurations.all { resolutionStrategy.force(...) } } }`
-  and keep the app module's AGP plugin declaration versionless so it reuses the root
-  constrained classpath. Verify the submitted snapshot has one reviewed Bouncy Castle set
-  and no open high-severity alert before release.
+- Root `buildscript` force rules only cover the root buildscript classpath;
+  `plugins {}`/pluginManagement resolution can report AGP's older transitive Bouncy
+  Castle version in the GitHub dependency graph even when the app runtime resolves the
+  newer JAR. Declare AGP on the forced root `buildscript` classpath (with no root
+  `plugins {}` AGP alias), apply it in the app with `apply(plugin = "com.android.application")`,
+  and configure the extension via `configure<ApplicationExtension>`. Keep the
+  `settings.gradle.kts` beforeProject force as defense in depth. Verify the submitted
+  snapshot has one reviewed Bouncy Castle set and no open high-severity alert before release.
 
 ## Invariants
 
