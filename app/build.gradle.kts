@@ -17,7 +17,9 @@
  */
 
 plugins {
-    alias(libs.plugins.androidApplication)
+    // Apply the AGP version declared and BC-constrained on the root plugin classpath.
+    // Repeating the versioned alias here resolves a second unconstrained plugin classpath.
+    id("com.android.application")
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.compose.compiler)
 }

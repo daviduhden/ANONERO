@@ -38,7 +38,9 @@ Group the compatibility checks by the behavior each dependency controls.
   profile settings and failure cases. Review changes in exception behavior
   as well as serialized bytes. The root buildscript forces Bouncy Castle 1.87
   for the Android Gradle Plugin classpath so build-time transitive artifacts match
-  the reviewed app dependency; recheck this override when updating AGP.
+  the reviewed app dependency; the app module applies `com.android.application`
+  without repeating the versioned plugin alias so it reuses that constrained root
+  plugin classpath. Recheck this override and plugin declaration when updating AGP.
 - **Network access.** Review the kmp-tor runtime alongside the packaged Tor
   executable. Check startup, listener loss, restart and offline behavior
   through the [transport policy](network-transport.md).
