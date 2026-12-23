@@ -15,12 +15,6 @@
   limitations under the License.
 -->
 <lint>
-    <!-- Reference 2048-word mnemonic list kept for local seed validation work even
-         though no Kotlin code reads it yet. Verify its provenance and license before
-         shipping it in a release artifact. -->
-    <issue id="UnusedResources">
-        <ignore path="src/main/res/raw/words.txt" />
-    </issue>
     <!-- The Gradle/AGP pins are upgraded deliberately with a validated toolchain
          change; the "newer version available" advisory is not a code defect. -->
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
