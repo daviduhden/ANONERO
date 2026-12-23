@@ -27,6 +27,28 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.net.InetSocketAddress
 
+private fun JSONObject.requireString(name: String): String {
+    val value = opt(name)
+    require(value is String) { "Invalid node string field" }
+    return value
+}
+
+private fun JSONObject.requireBoolean(name: String): Boolean {
+    val value = opt(name)
+    require(value is Boolean) { "Invalid node boolean field" }
+    return value
+}
+
+private fun JSONObject.requireInt(name: String): Int {
+    val value = opt(name)
+    require(value is Number) { "Invalid node integer field" }
+    val long = value.toLong()
+    require(value.toDouble() == long.toDouble() && long in Int.MIN_VALUE..Int.MAX_VALUE) {
+        "Invalid node integer field"
+    }
+    return long.toInt()
+}
+
 enum class NodeFields(
     val value: String,
 ) {
@@ -68,29 +90,29 @@ open class Node {
     private constructor(jsonObject: JSONObject?) : this() {
         requireNotNull(jsonObject) { "daemon is empty" }
         if (jsonObject.has(NodeFields.RPC_USERNAME.value)) {
-            username = jsonObject.getString(NodeFields.RPC_USERNAME.value)
+            username = jsonObject.requireString(NodeFields.RPC_USERNAME.value)
         }
         if (jsonObject.has(NodeFields.RPC_PASSWORD.value)) {
-            password = jsonObject.getString(NodeFields.RPC_PASSWORD.value)
+            password = jsonObject.requireString(NodeFields.RPC_PASSWORD.value)
         } else if (jsonObject.has("password")) {
             // Legacy files written before the field name matched the preference key.
-            password = jsonObject.getString("password")
+            password = jsonObject.requireString("password")
         }
         if (jsonObject.has(NodeFields.RPC_HOST.value)) {
-            this.host = jsonObject.getString(NodeFields.RPC_HOST.value)
+            this.host = jsonObject.requireString(NodeFields.RPC_HOST.value)
         }
         this.rpcPort =
             if (jsonObject.has(NodeFields.RPC_PORT.value)) {
-                jsonObject.getInt(NodeFields.RPC_PORT.value)
+                jsonObject.requireInt(NodeFields.RPC_PORT.value)
             } else {
                 defaultRpcPort
             }
         if (jsonObject.has(NodeFields.NODE_NAME.value)) {
-            this.name = jsonObject.getString(NodeFields.NODE_NAME.value)
+            this.name = jsonObject.requireString(NodeFields.NODE_NAME.value)
         }
         if (jsonObject.has(NodeFields.RPC_NETWORK.value)) {
             networkType =
-                when (jsonObject.getString(NodeFields.RPC_NETWORK.value)) {
+                when (jsonObject.requireString(NodeFields.RPC_NETWORK.value)) {
                     MAINNET -> NetworkType.NetworkType_Mainnet
                     STAGENET -> NetworkType.NetworkType_Stagenet
                     TESTNET -> NetworkType.NetworkType_Testnet
@@ -99,10 +121,10 @@ open class Node {
             require(networkType == AnonConfig.getNetworkType()) { "Node network does not match the build" }
         }
         if (jsonObject.has(NodeFields.NODE_TRUSTED.value)) {
-            this.trusted = jsonObject.getBoolean(NodeFields.NODE_TRUSTED.value)
+            this.trusted = jsonObject.requireBoolean(NodeFields.NODE_TRUSTED.value)
         }
         if (jsonObject.has(NodeFields.NODE_TLS.value)) {
-            this.useTls = jsonObject.getBoolean(NodeFields.NODE_TLS.value)
+            this.useTls = jsonObject.requireBoolean(NodeFields.NODE_TLS.value)
         }
     }
 

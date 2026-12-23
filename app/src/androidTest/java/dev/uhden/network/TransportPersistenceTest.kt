@@ -20,6 +20,7 @@ package dev.uhden.network
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.uhden.model.node.NodeFields
 import dev.uhden.util.WALLET_PROXY
 import dev.uhden.util.WALLET_PROXY_PORT
@@ -31,7 +32,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class TransportPersistenceTest {
     @Test
     fun legacyProxyMigrationRequiresAnEntirelyLegacyRecord() {
@@ -62,7 +65,16 @@ class TransportPersistenceTest {
             for (key in listOf(PREFS_TRANSPORT_MODE, PREFS_TRANSPORT_HOST, PREFS_TRANSPORT_PORT, PREFS_TRANSPORT_NETWORK)) {
                 assertTrue(modern.save(prefs))
                 assertEquals(modern, TransportConfig.load(prefs))
-                assertTrue(prefs.edit().remove(key).commit())
+                assertTrue(
+                    prefs
+                        .edit()
+                        .remove(WALLET_USE_TOR)
+                        .remove(WALLET_PROXY)
+                        .remove(WALLET_PROXY_PORT)
+                        .remove(NodeFields.RPC_HOST.value)
+                        .remove(key)
+                        .commit(),
+                )
                 val incomplete = TransportConfig.load(prefs)
                 assertNotNull(incomplete.validationError())
                 assertNull(incomplete.proxyEndpoint)
