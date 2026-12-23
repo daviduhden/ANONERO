@@ -99,6 +99,9 @@ class WalletState {
     @Volatile
     internal var hasManagedWallet: () -> Boolean = { WalletManager.instance?.wallet != null }
 
+    @Volatile
+    internal var disposePendingDraft: () -> Unit = {}
+
     private var _blockUpdates = AtomicBoolean(false)
     val hideAmountsFlow = MutableStateFlow(false)
     private val _isLoading = MutableStateFlow(false)
@@ -639,7 +642,7 @@ class WalletState {
         freshWalletUnlockRequired = true
         clearSensitiveLockState()
         try {
-            WalletManager.instance?.wallet?.disposePendingTransaction()
+            disposePendingDraft()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

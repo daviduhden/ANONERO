@@ -141,6 +141,9 @@ class AnonWalletHandler(
 
     init {
         walletState.isTransportApplied = ::hasAppliedTransport
+        walletState.disposePendingDraft = {
+            WalletManager.instance?.wallet?.disposePendingTransaction()
+        }
         scope.launch {
             torService.socksFlow.collect { socket ->
                 if (!transportController.config.value.mode.usesEmbeddedTor) {
