@@ -154,7 +154,7 @@ class NativeHandleFailureTest {
         assertFalse(Wallet.isPaymentIdValid("not-a-payment-id"))
         assertFalse(Wallet.isPaymentIdValid("ab".repeat(31)))
         val generated = Wallet.generatePaymentId()
-        assertEquals(64, generated.length)
+        assertEquals(16, generated.length)
         assertTrue(Wallet.isPaymentIdValid(generated))
         assertFalse(Wallet.isAddressValid(null, 0))
         assertFalse(Wallet.isAddressValid("not-an-address", 0))

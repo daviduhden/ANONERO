@@ -174,12 +174,14 @@ class WalletManager {
             }
         val heightApplied =
             try {
-                if (height > 0L) {
-                    wallet.setRestoreHeight(height)
-                    wallet.getRestoreHeight() == height
-                } else {
-                    wallet.getRestoreHeight() > 0L
-                }
+                val applied =
+                    if (height > 0L) {
+                        wallet.setRestoreHeight(height)
+                        wallet.getRestoreHeight() == height
+                    } else {
+                        wallet.getRestoreHeight() > 0L
+                    }
+                applied && wallet.setPassword(password)
             } catch (_: Exception) {
                 false
             }

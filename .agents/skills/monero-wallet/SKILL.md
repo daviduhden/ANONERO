@@ -77,6 +77,15 @@ These are linkability-reduction measures, not guarantees:
 - Never log seeds, passphrases, wallet passwords, private keys, or full transaction
   details in sensitive paths.
 
+## Persistence and payment ID checks
+
+- New wallet creation must rewrite the keys file after applying an explicit restore height
+  (managed and unmanaged paths both call `setPassword` after `setRestoreHeight`) so closing
+  and reopening preserves the requested height. A zero height keeps wallet2's generated
+  height and must still be positive.
+- Standard Monero payment IDs are 16 hexadecimal characters (64 bits); integrated-address
+  payment IDs are 64 hex characters. Keep instrumented helper tests aligned with the API.
+
 ## Procedure
 
 1. **Identify the wallet2 operation.** Find the existing Kotlin method and JNI export.
