@@ -46,6 +46,8 @@
     <string name="password">密码</string>
     <string name="wallet_loading">钱包正在加载\n请稍候…</string>
     <string name="tor_logs">Tor 日志</string>
+    <string name="tor_log_error_event">Tor 错误事件</string>
+    <string name="tor_log_runtime_event">Tor 运行时事件</string>
     <string name="node_disconnected">节点已断开\n请连接节点以查看代币</string>
     <string name="no_coins_available">暂无可用代币\n收到交易后，代币将显示在此处</string>
     <string name="no_transactions">暂无交易\n发送或接收后，交易将显示在此处</string>

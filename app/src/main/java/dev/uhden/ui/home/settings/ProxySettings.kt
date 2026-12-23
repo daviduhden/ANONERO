@@ -130,8 +130,15 @@ fun TorLogs() {
             )
         }
         items(logs.size) { index ->
+            val log = logs[index]
+            val text =
+                when (log) {
+                    "Tor error event" -> stringResource(id = R.string.tor_log_error_event)
+                    "Tor runtime event" -> stringResource(id = R.string.tor_log_runtime_event)
+                    else -> log
+                }
             Text(
-                logs[index],
+                text,
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onBackground,
                 fontFamily = FontFamily.Monospace,

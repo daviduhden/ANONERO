@@ -46,6 +46,8 @@
     <string name="password">CONTRASEÑA</string>
     <string name="wallet_loading">El monedero se está cargando\nEspera, por favor…</string>
     <string name="tor_logs">Registros de Tor</string>
+    <string name="tor_log_error_event">Evento de error de Tor</string>
+    <string name="tor_log_runtime_event">Evento de entorno de ejecución de Tor</string>
     <string name="node_disconnected">Nodo desconectado\nConéctate a un nodo para ver tus monedas</string>
     <string name="no_coins_available">No hay monedas disponibles\nTus monedas aparecerán aquí cuando recibas transacciones</string>
     <string name="no_transactions">Aún no hay transacciones\nTus transacciones aparecerán aquí cuando envíes o recibas</string>

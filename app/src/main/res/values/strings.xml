@@ -46,6 +46,8 @@
     <string name="password">PASSWORD</string>
     <string name="wallet_loading">Wallet is loading\nPlease wait…</string>
     <string name="tor_logs">Tor Logs</string>
+    <string name="tor_log_error_event">Tor error event</string>
+    <string name="tor_log_runtime_event">Tor runtime event</string>
     <string name="node_disconnected">Node disconnected\nPlease connect to a node to view coins</string>
     <string name="no_coins_available">No coins available\nYour coins will appear here once you receive transactions</string>
     <string name="no_transactions">No transactions yet\nYour transactions will appear here after you send or receive</string>

@@ -46,6 +46,8 @@
     <string name="password">ПАРОЛЬ</string>
     <string name="wallet_loading">Кошелёк загружается\nПодождите…</string>
     <string name="tor_logs">Журналы Tor</string>
+    <string name="tor_log_error_event">Событие ошибки Tor</string>
+    <string name="tor_log_runtime_event">Событие среды выполнения Tor</string>
     <string name="node_disconnected">Узел отключён\nПодключитесь к узлу, чтобы увидеть монеты</string>
     <string name="no_coins_available">Монет пока нет\nОни появятся здесь после получения транзакций</string>
     <string name="no_transactions">Пока нет транзакций\nВаши транзакции появятся здесь после отправки или получения</string>
