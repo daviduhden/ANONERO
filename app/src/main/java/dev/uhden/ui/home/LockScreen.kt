@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import dev.uhden.R
 import dev.uhden.icons.AnonIcons
 import dev.uhden.model.WalletManager
+import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletState
 import dev.uhden.ui.MainActivity
 import dev.uhden.ui.theme.AnonNeroTheme
@@ -173,6 +174,7 @@ internal fun LockScreen(
     var pinError by remember { mutableStateOf(false) }
     var pinKeys by remember { mutableStateOf(keys) }
     val walletState = koinInject<WalletState>()
+    val walletHandler = koinInject<AnonWalletHandler>()
     val errorColor: Color by animateColorAsState(
         if (pinError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
         label = "error_anim",
@@ -229,7 +231,8 @@ internal fun LockScreen(
             val profile = WalletSession.profile
             val owner = if (mode == LockScreenMode.OPEN_WALLET) null else WalletManager.instance?.wallet
             val freshUnlock = mode == LockScreenMode.LOCK_SCREEN && walletState.requiresFreshUnlock
-            scope
+            val pinScope = if (freshUnlock) walletHandler.scope else scope
+            pinScope
                 .launch(Dispatchers.IO) {
                     var wait = 0L
                     try {

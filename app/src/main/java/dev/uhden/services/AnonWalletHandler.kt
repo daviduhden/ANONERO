@@ -559,7 +559,6 @@ class AnonWalletHandler(
         }
         WalletSession.select(profile)
         transportController.selectProfile(profile)
-        if (freshUnlock) walletState.completeFreshUnlock(profile)
         return anonWallet
     }
 

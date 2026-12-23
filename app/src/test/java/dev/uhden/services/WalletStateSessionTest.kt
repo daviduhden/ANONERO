@@ -48,7 +48,13 @@ class WalletStateSessionTest {
             assertFalse(state.backgroundSyncRunning)
             assertEquals(WalletProfile.MAIN, state.profile.first())
             assertFalse(state.exitBackgroundSync("", null))
-
+            assertTrue(state.requiresFreshUnlock)
+            state.resetSession(WalletProfile.MAIN, preserveLock = true)
+            assertTrue(state.backgroundSync)
+            assertTrue(state.requiresFreshUnlock)
+            state.completeFreshUnlock(WalletProfile.MAIN)
+            assertFalse(state.backgroundSync)
+            assertFalse(state.requiresFreshUnlock)
             state.resetSession(WalletProfile.MAIN)
 
             assertFalse(state.backgroundSync)

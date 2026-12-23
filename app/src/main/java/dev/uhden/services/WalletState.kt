@@ -525,11 +525,7 @@ class WalletState {
             // lifecycle locks, so a long Tor/refresh operation cannot expose the unlocked UI.
             _backgroundSync.value = true
             nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
-            AnonConfig.context?.applicationContext?.let {
-                SecureClipboard.clear(it)
-                AnonConfig.clearSpendCacheFiles(it)
-            }
-            ProcessRoutePayloads.clearWalletPayloads()
+            clearSensitiveLockState()
             emitUnlockShortcut(LockScreenShortCut.HOME)
             return withOperationLocks {
                 val wallet = getWallet
@@ -629,9 +625,26 @@ class WalletState {
         }
     }
 
+    private fun clearSensitiveLockState() {
+        AnonConfig.context?.applicationContext?.let {
+            SecureClipboard.clear(it)
+            AnonConfig.clearSpendCacheFiles(it)
+        }
+        ProcessRoutePayloads.clearWalletPayloads()
+    }
+
     internal fun recordBackgroundSyncFault() {
         nativeBackgroundSync = NativeBackgroundSync.FAULT
         _backgroundSync.value = true
+        freshWalletUnlockRequired = true
+        clearSensitiveLockState()
+        try {
+            WalletManager.instance?.wallet?.disposePendingTransaction()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Timber.tag(TAG).w("Could not clear pending draft on lock fault")
+        }
         setOffline(true)
         setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
         setLoading(false)
@@ -687,6 +700,7 @@ class WalletState {
                         markBackgroundSyncFault(wallet)
                         throw cancelled
                     } catch (_: Exception) {
+                        markBackgroundSyncFault(wallet)
                         Timber.tag(TAG).e("stopBackgroundSync error")
                     } finally {
                         _blockUpdates.set(false)
@@ -830,7 +844,12 @@ class WalletState {
             synchronized(this) {
                 val hash = transactionInfo.hash ?: return@withLock false
                 if (backgroundSync || backgroundSyncRunning || getWallet !== wallet ||
-                    WalletSession.profile != profile || _transactions.value.none { it === transactionInfo }
+                    WalletSession.profile != profile ||
+                    _transactions.value.none {
+                        it.hash == hash &&
+                            it.accountIndex == transactionInfo.accountIndex &&
+                            it.direction == transactionInfo.direction
+                    }
                 ) {
                     return@withLock false
                 }

@@ -132,6 +132,7 @@ class AppViewModel(
                     startService()
                     handedOff = true
                     onReady()
+                    walletState.completeFreshUnlock(profile)
                 }
                 true
             } finally {
