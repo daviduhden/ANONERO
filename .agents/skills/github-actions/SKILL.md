@@ -35,6 +35,17 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - `external-libs/Makefile`
 - `app/build.gradle.kts`
 
+## Dependency graph hygiene
+
+- Root `buildscript` force rules only cover the root plugin classpath; subproject
+  `plugins {}` resolution can report AGP's older transitive Bouncy Castle version in the
+  GitHub dependency graph even when runtime conflict resolution picks the newer app JAR.
+  Apply the same forced Bouncy Castle set in `settings.gradle.kts` via
+  `gradle.beforeProject { buildscript { configurations.all { resolutionStrategy.force(...) } } }`
+  and keep the app module's AGP plugin declaration versionless so it reuses the root
+  constrained classpath. Verify the submitted snapshot has one reviewed Bouncy Castle set
+  and no open high-severity alert before release.
+
 ## Invariants
 
 - All workflows use only `workflow_dispatch`; callable and automatic triggers are

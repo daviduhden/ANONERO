@@ -29,6 +29,22 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+// Force the reviewed Bouncy Castle JARs on every project plugin/buildscript
+// classpath. The root buildscript block covers the root plugin classpath; this hook
+// covers subproject plugin resolution as well so the dependency graph does not
+// retain AGP's older transitive Bouncy Castle version.
+gradle.beforeProject {
+    buildscript {
+        configurations.all {
+            resolutionStrategy.force(
+                "org.bouncycastle:bcprov-jdk18on:1.87",
+                "org.bouncycastle:bcpkix-jdk18on:1.87",
+                "org.bouncycastle:bcutil-jdk18on:1.87",
+            )
+        }
+    }
+}
+
 // Centralize dependency repositories so modules share the same resolution sources.
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
