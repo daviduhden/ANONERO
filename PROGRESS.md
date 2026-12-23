@@ -11,9 +11,10 @@ lock-overlay/modal isolation, off-main refresh work, LWS
 IPv6/typed-consent/remote-proxy TLS hardening, node selection/setup validation
 and rollback fixes, ANON/NERO QR/UR and payment-ID interoperability hardening,
 cancellation-safe diagnostic cleanup, a `dev.uhden` Kotlin/JNI namespace move,
-expanded synthetic test coverage and stronger static checks. Owner-authorized
-Tests and Release workflow evidence is recorded in GitHub Actions for the
-`v2.3.0` commit; the [device matrix](ROADMAP.md) and [open checks](TODO.md)
+expanded synthetic test coverage and stronger static checks. No
+owner-authorized Tests or Release evidence for a `v2.3.0` tag is recorded at
+this candidate commit yet; record exact run IDs, commit SHA and tag evidence
+after those runs, while the [device matrix](ROADMAP.md) and [open checks](TODO.md)
 remain separate requirements. No historical report substitutes for the
 updated JNI signature, namespace, patch-series, signing, or physical-device
 evidence.

@@ -9,6 +9,13 @@
   previous endpoint fields, clear native trust on failed route changes, issue fresh
   receive subaddresses, clear secure fields on disposal, and require checkout before
   invoking workflow helper scripts.
+- Close the native wallet and require a fresh PIN-authenticated open when lock cannot remove
+  spend capability during background sync; refuse unlock on failed Keystore migration while
+  retaining recovery snapshots; stage v2 backup plaintext until GCM authentication succeeds;
+  zeroize native secret temporaries; strictly validate node-store JSON types and network names;
+  preserve Send/Pay to Many drafts and offline validation; guard external activity and
+  document-picker leaves with bounded timeouts; and skip the seed-passphrase prompt when wiping
+  NERO.
 - Improve source and repository comprehension: document wallet/session ownership,
   locking, native resource lifetimes, fail-closed transport, profile isolation and
   anonymity limits; remove obsolete TODO comments; align validation and release-status

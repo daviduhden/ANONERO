@@ -67,7 +67,8 @@ identifiers.
   accessibility descriptions, notification channels and onboarding/error dialogs.
   Confirm hardware/device rendering matches the static catalog checks.
 - [ ] Verify UI/UX regressions on a constrained Android device in light, dark and
-  system themes: 320 dp width, landscape, 200% font scale, TalkBack traversal,
+  system themes: 320 dp width, 200% font scale, TalkBack traversal (MainActivity is
+  portrait-locked; exercise non-locked Compose previews/dialogs in landscape where applicable),
   IME-open dialogs/forms, PIN error announcements, camera-denied/bind-failure
   recovery, LWS disabled/save feedback, Decoy creation progress, wipe lock/unlock
   and failure exit, onboarding completion without a second PIN prompt, and route
@@ -95,10 +96,11 @@ identifiers.
   creation, backup restore before binding, and profile wipe after native close.
   Verify startup reconciliation or a retryable cleanup path; a partial profile must
   not permanently block onboarding or leave a stale unlocked session.
-- [ ] Decide and implement fail-closed locking for an ANON LWS session where wallet2
-  cannot remove spend capability with background sync; close and reopen or require a
-  fresh unlock instead of treating the session as normally locked. Verify backup export
-  serialization with lock/transport transitions and recovery seed failure paths.
+- [ ] Verify on device the implemented fail-closed lock for ANON LWS, offline, and
+  unapplied-route sessions where wallet2 cannot remove spend capability with background
+  sync: the native wallet closes and unlock requires a fresh PIN-authenticated reopen.
+  Verify backup export serialization with lock/transport transitions and recovery seed
+  failure paths.
 
 ## Release evidence
 

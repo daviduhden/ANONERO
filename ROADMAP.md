@@ -41,9 +41,10 @@ cover native hardware behavior.
 | Restore preview duplicate submit, outside tap and process recreation | One extraction attempt, no stuck spinner, and state persists across recreation. |
 | Backup migration, low disk space, interrupted restore, failed close | Original recovery material remains available. No plaintext export or profile substitution. |
 | Stealth, clipboard, notifications, recents and decoy wipe | No stale activity notice, progress or secret in stealth. Other profile remains usable. |
-| Four locales, light/dark, TalkBack, large text, narrow landscape and tablet | No hidden recipients or unreachable actions. Inspect launch screens, icon identity, dialogs and denied camera recovery. |
+| Four locales, light/dark, TalkBack, large text, narrow portrait width and tablet | No hidden recipients or unreachable actions. Inspect launch screens, icon identity, dialogs and denied camera recovery. |
 
-Verify the restore chooser and confirmation dialogs in portrait and landscape with large text.
+Verify the restore chooser and confirmation dialogs with large text. MainActivity is
+portrait-locked; test non-locked Compose dialogs and previews in landscape where applicable.
 Check single actions, button pairs, wrapped labels, cancellation and dismissal.
 
 Repeat RPC and supported LWS checks over embedded Tor, Orbot, InviZible Tor,

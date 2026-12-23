@@ -125,7 +125,8 @@ compose multi-part messages from one formatted template; map import/parse failur
 typed resource IDs instead of displaying `Throwable.message`. Add generic accessibility
 descriptions to QR canvases and the camera preview, and a digit-count state description
 to PIN dot rows; never put payloads or PIN values in semantics. Verify long translations,
-320 dp width, landscape, 200% font scale and TalkBack on device; static checks cannot
+320 dp width, 200% font scale and TalkBack on device, plus landscape for non-locked
+Compose dialogs/previews where applicable; static checks cannot
 prove layout or contrast.
 
 ## Completion criteria
@@ -202,7 +203,7 @@ raw confirmation exclusive precedence. For pending payments reject incomplete
 rows and inconsistent totals. Matching totals alone cannot authenticate a
 pending recipient. Keep confirmation after all review rows in the scrollable
 list. Check ReviewDestinationsTest in CI, then verify both flavors with long
-addresses, maximum font size, landscape orientation and TalkBack.
+addresses, maximum font size and TalkBack; check landscape in non-locked previews/dialogs.
 
 Expose one switch state and action per settings row. Give icon buttons localized
 labels without wallet data. Draw PIN dots from the length with repeat. Mapping
@@ -232,7 +233,8 @@ For the ANON restore chooser, keep both actions in one centered column.
 Material alert action slots align to the trailing edge and can rearrange
 buttons as width changes. Check both button centers against the dialog,
 including wrapped Spanish and Russian labels. Keep the content scrollable
-in landscape with large text. NERO goes directly to key restoration.
+with large text; MainActivity is portrait-locked, so exercise landscape only in non-locked
+Compose previews/dialogs where applicable. NERO goes directly to key restoration.
 
 Use CenteredAlertDialog for standard confirmations and notices. It centers
 each row in one action slot, with dismissal before confirmation. Preserve

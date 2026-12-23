@@ -37,8 +37,9 @@ Wallet setup depends on the app and the recovery material you have.
   change. Newly added nodes are not marked trusted.
 - **Node/proxy setup.** Configures a daemon or LWS endpoint and the network path before the
   first sync. Embedded Tor starts only after wallet authentication when it is the selected
-  transport; external Tor, I2P, and custom providers must already be running and the
-  editor expects their loopback unauthenticated SOCKS5 port (not HTTP/SAM/control).
+  transport; external Tor and I2P providers must already be running on a loopback
+  unauthenticated SOCKS5 port, while custom SOCKS5 may use a remote numeric address;
+  all proxy inputs expect an unauthenticated SOCKS5 port (not HTTP/SAM/control).
   Switching provider modes keeps drafts separate so an old endpoint is not silently
   reused. Malformed node ports, trailing-dot hosts and numeric lookalikes such as
   `0x7f.0.0.1` are rejected instead of silently replaced or passed to DNS. Clearnet nodes

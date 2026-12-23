@@ -13,7 +13,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 
 - NERO supports unsigned Pay to Many construction and export with unknown key-image preflight, refreshed wallet snapshots after imports, and disabled signed-file relay.
 - Versioned view-only key payloads are validated before importing credentials into NERO.
-- Send and Pay to Many accept standard `tx_payment_id` long payment IDs, bind imported payment IDs to review, and reject multi-recipient URIs carrying a payment ID.
+- Send accepts standard `tx_payment_id` long payment IDs and binds imported payment IDs to review; Pay to Many rejects scanned URIs carrying a payment ID.
 - Airgapped QR/UR exchange includes a 2 MiB payload limit, animated-QR fragmentation preflight, non-regular and symbolic-link scratch-file rejection, file-only fallback, encode-failure handling, and scratch cleanup on cancellation or lock.
 - Onboarding uses a dedicated node setup flow and navigates directly to the home screen while preserving route payloads until explicit exit.
 
@@ -30,6 +30,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 ## Security
 
 - Native JNI exports contain C++ exceptions, validate handles and inputs, release listener references under the mutex, invalidate closed handles, use RAII conversions, check numeric narrowing, reject invalid hash variants and empty message verification inputs, and preserve exact restore-height handling.
+- Sensitive native temporaries and seed/key buffers are wiped after use, with scoped RAII cleanup and explicit zeroization where native APIs leave plaintext buffers.
 - The native build uses C++17 and aligns arm64-v8a ELF LOAD segments for 16 KiB page devices; release verification checks packaged library alignment.
 - The Monero patch series includes fixes for UR ownership and alignment, Polyseed buffer wiping and restore height, coin-control lifetime and locking, and HTTPS daemon TLS enforcement.
 - Backup validation distinguishes unauthenticated legacy v1 CBC archives from authenticated ANONBAK2 v2/v3/v4 archives, rejects version 0, validates and untrusts restored nodes, and refuses incompatible or cleartext legacy active endpoints.
@@ -37,6 +38,8 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Clearnet full-node RPC requires TLS except direct loopback in system-VPN mode; remote custom SOCKS5 proxies require TLS for both LWS and RPC.
 - ProGuard/R8 keep rules follow the `dev.uhden` JNI namespace, and public JNI controls that could re-enable native logging were removed.
 - Wallet mutations, transport and LWS writes, transaction construction, imports, exports, broadcasts, and review-state loads are serialized and bound to the displayed wallet, profile, and account.
+- Light-wallet, offline, and unapplied-route lock transitions close the native wallet and require a fresh PIN-authenticated open when background sync cannot remove spend capability. Failed Keystore migration refuses unlock while retaining `.premigrate` recovery snapshots.
+- Authenticated v2 backup decryption stages plaintext in a temporary file and moves it into place only after `doFinal()` verifies the GCM tag, deleting staged data on authentication failure.
 
 ## Networking and Transports
 
@@ -66,7 +69,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Onboarding forms are scrollable and labeled; restore forms block Back and duplicate submission while busy; PIN fields announce errors and include a backspace description.
 - LWS settings show truthful disabled fields and save feedback; Decoy creation shows progress and blocks duplicate submission; camera failures provide recovery and dismissal releases the camera.
 - Log and Tor log views follow the theme and use 24-hour timestamps; daemon status and option rows expose accessible semantics.
-- English, Spanish (Spain), Russian, and Simplified Chinese copy was standardized for terminology, grammar, plurals, placeholders, punctuation, file sizes, timestamps, and accessibility descriptions.
+- English, Spanish (Spain), Russian, and Simplified Chinese copy was standardized for terminology, grammar, plurals, placeholders, punctuation, file sizes, timestamps, and accessibility descriptions. Tor log event rows are localized instead of showing fixed English labels.
 - The localization checker now validates locale parity, plurals, placeholders, printf formats, duplicate keys, untranslated values, whitespace, unresolved resource references, and hardcoded Kotlin, Compose, notification, and XML UI text.
 
 ## Stability and Performance
@@ -83,9 +86,13 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Fixed lock overlay timing so clipboard, cache, and route drafts clear before waiting on wallet network or transport locks.
 - Serialized backup export with the wallet network lock and rejected blank recovery seeds before writing archives.
 - Failed LWS commits leave LWS disabled while restoring the previous endpoint fields; failed node preference commits restore each key's presence and value.
+- Strict node-store loading rejects wrong primitive types and unknown networks instead of coercing or partially accepting corrupt records.
+- New and decoy wallets use wallet2's generated restore height when no explicit height is supplied, and Node JSON password round trips preserve the stored credential field.
 - Failed network settings changes revoke the applied route and clear native and UI daemon trust.
 - Fixed LWS host lookalike validation, invalid node setup rollback, node JSON password round trips, and case-insensitive native HTTPS enforcement.
 - Fixed QR export return and cancellation cleanup, stale scratch-file handling, and review actions that could outlive a failed or replaced wallet session.
+- Preserved Send and Pay to Many drafts across recreation, kept offline/view-only validation inline, skipped the seed-passphrase prompt when wiping NERO, and bound external activity and document-picker leave guards with bounded permission-prompt timeouts.
+- Fixed the NERO adaptive launcher foreground to use a transparent alpha mask so Android 13+ themed icons retain the logo silhouette, and removed an unused unverified mnemonic word list from packaged resources.
 - Fixed workflow helper ordering so checkout precedes repository script invocation.
 
 ## Compatibility
@@ -109,7 +116,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 
 ## Installation and Verification
 
-Android 10 (API 29) or later is required. Download `ANON-2.3.0.apk` or `NERO-2.3.0.apk` for the universal APK containing both ARM architectures, or select the matching `arm64-v8a` or `armeabi-v7a` APK. `ANON-2.3.0-universal.apk`/`NERO-2.3.0-universal.apk` and `anon-release.apk`/`nero-release.apk` are byte-identical aliases of the versioned universal files.
+Android 10 (API 29) or later is required. Download `ANON-2.3.0.apk` or `NERO-2.3.0.apk` for the universal APK containing both ARM architectures, or select the matching `arm64-v8a` or `armeabi-v7a` APK. `ANON-2.3.0.apk`/`NERO-2.3.0.apk` and `anon-release.apk`/`nero-release.apk` are byte-identical aliases of the versioned universal files `ANON-2.3.0-universal.apk`/`NERO-2.3.0-universal.apk`.
 
 Verify your recovery information before updating. Install the matching APK over the existing app. Never uninstall a working wallet to bypass a signature mismatch.
 

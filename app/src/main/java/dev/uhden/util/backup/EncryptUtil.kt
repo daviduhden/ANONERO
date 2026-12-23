@@ -151,8 +151,10 @@ object EncryptUtil {
 
     /**
      * Decrypts the envelope selected by its magic. Keep [outputFile] in private staging
-     * and discard it on failure: the destination may be created before the cipher has
-     * finished checking the GCM tag. Returns true only for the authenticated format.
+     * and discard it on failure. Authenticated v2 payloads move into place only after
+     * [javax.crypto.Cipher.doFinal] verifies the GCM tag; only the legacy v1 CBC format
+     * writes directly because it has no authentication tag. Returns true only for the
+     * authenticated format.
      */
     fun decryptFile(
         key: String,
