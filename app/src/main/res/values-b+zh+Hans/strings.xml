@@ -320,7 +320,6 @@
     <string name="disable_lws_restart">请先禁用 LWS 并重启，然后再连接节点</string>
 
     <string name="key_images_imported">密钥映像已导入</string>
-    <string name="ok">确定</string>
     <string name="wallet_title">钱包</string>
     <string name="resync_failed">无法重新同步区块链</string>
 

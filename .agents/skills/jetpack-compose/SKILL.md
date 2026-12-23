@@ -133,7 +133,8 @@ prove layout or contrast.
 
 - A `ShakeController.shake(view)` convenience overload must assign `shakeConfig` before
   haptics so `Modifier.shake` actually animates. Do not leave discarded configuration or
-  unreachable dialog branches and dead callbacks in screens.
+  unreachable dialog branches and dead callbacks in screens, and remove any string
+  resources that become orphaned so both flavors stay at zero lint warnings.
 - Prefer collected Compose state over a ViewModel LiveData `.value` read inside a callback.
   For receive addresses, save the selected subaddress fields with `rememberSaveable` keyed by
   account and retain them across lock/unlock instead of issuing on every effect restart.

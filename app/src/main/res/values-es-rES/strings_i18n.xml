@@ -189,7 +189,6 @@
     <string name="disable_lws_restart">Desactiva LWS y reinicia antes de conectar un nodo</string>
 
     <string name="key_images_imported">Imágenes de clave importadas</string>
-    <string name="ok">Aceptar</string>
     <string name="wallet_title">Monedero</string>
     <string name="resync_failed">No se pudo resincronizar la cadena de bloques</string>
 

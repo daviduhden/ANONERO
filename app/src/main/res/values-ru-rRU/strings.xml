@@ -320,7 +320,6 @@
     <string name="disable_lws_restart">Отключите LWS и перезапустите приложение перед подключением узла</string>
 
     <string name="key_images_imported">Образы ключей импортированы</string>
-    <string name="ok">ОК</string>
     <string name="wallet_title">Кошелёк</string>
     <string name="resync_failed">Не удалось повторно синхронизировать блокчейн</string>
 

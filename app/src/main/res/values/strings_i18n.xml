@@ -189,7 +189,6 @@
     <string name="disable_lws_restart">Disable LWS and restart before connecting a node</string>
 
     <string name="key_images_imported">Key images imported</string>
-    <string name="ok">OK</string>
     <string name="wallet_title">Wallet</string>
     <string name="resync_failed">Could not resync the blockchain</string>
 
