@@ -644,14 +644,16 @@ jobs:
       - name: Verify instrumented results
         if: always()
         shell: bash
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
         run: |
           set -euo pipefail
-          echo '## Android instrumented tests (API ${{ matrix.api-level }})' >> "$GITHUB_STEP_SUMMARY"
+          echo "## Android instrumented tests (API $API_LEVEL)" >> "$GITHUB_STEP_SUMMARY"
           echo >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/check-test-reports.py app/build/outputs/androidTest-results --verify |
             sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
-          printf -- "- Report artifact: \`instrumented-api${{ matrix.api-level }}-anon-nero-reports-%s-%s\`\n" \
-            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+          printf -- "- Report artifact: \`instrumented-api%s-anon-nero-reports-%s-%s\`\n" \
+            "$API_LEVEL" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload instrumented reports (ANON + NERO)
         if: always()

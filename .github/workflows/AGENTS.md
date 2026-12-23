@@ -298,7 +298,7 @@ Run the common instrumentation report check at both verdict points. Archive the 
 Keep lint eligible after an authorized JVM job fails. Waiting for a successful
 job's cache save on cold runners must preserve independent diagnostics.
 
-Stage the native manifest outside native-out, verify all checksum records after the three provenance lines, then move it into the upload tree. Never hash the manifest itself.
+Stage the native manifest outside native-out, verify all checksum records after the three provenance lines, then move it into the upload tree. Never include the manifest in its own checksum inventory; a summary SHA-256 digest of the finalized manifest may be printed to the step summary.
 
 ## APK evidence across attempts
 

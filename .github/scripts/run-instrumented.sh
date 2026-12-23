@@ -127,7 +127,9 @@ for flavor in anon nero; do
     fi
     if ((flavor_status != 0)); then
         echo "::error::Connected Gradle task for $flavor exited with $flavor_status"
-        status=$flavor_status
+        if ((status == 0)); then
+            status=$flavor_status
+        fi
     fi
 done
 
