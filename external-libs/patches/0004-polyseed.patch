@@ -809,7 +809,7 @@ index 30969ce0..cddc2b20 100644
  Wallet::Device WalletImpl::getDeviceType() const
  {
      return static_cast<Wallet::Device>(m_wallet->get_device_type());
-@@ -854,6 +876,54 @@ std::string WalletImpl::seed(const std::string& seed_offset) const
+@@ -854,6 +876,59 @@ std::string WalletImpl::seed(const std::string& seed_offset) const
      }
  }
  
@@ -818,6 +818,11 @@ index 30969ce0..cddc2b20 100644
 +  epee::wipeable_string seed_words_epee(seed_words.c_str(), seed_words.size());
 +  epee::wipeable_string passphrase_epee(passphrase.c_str(), passphrase.size());
 +  clearStatus();
++
++  if (checkBackgroundSync("cannot get seed")) {
++    setStatusError("cannot get seed");
++    return false;
++  }
 +
 +  if (!m_wallet) {
 +    return false;

@@ -634,6 +634,54 @@ for patch in sorted(patches.glob("*.patch")):
             )
         index = cursor
 
+# Wallet2 call semantics and sensitive-argument handling that JNI signature
+# checks cannot see. Keep these regressions textual and fail closed.
+start = code.index("Java_dev_uhden_model_WalletManager_startMining(")
+body = code[start : code.index("\n}\n", start)]
+if not re.search(
+    r"manager->startMining\(\s*std::string\(addressChars\.get\(\)\),\s*1,\s*"
+    r"background_mining\s*==\s*JNI_TRUE,\s*ignore_battery\s*==\s*JNI_TRUE\s*\)",
+    body,
+    flags=re.DOTALL,
+):
+    failures.append("WalletManager.startMining must pass explicit threads and ordered booleans")
+
+start = code.index("Java_dev_uhden_model_Wallet_createSweepTransaction(")
+body = code[start : code.index("\n}\n", start)]
+if "Monero::optional<uint64_t> empty" in body or "Monero::optional<uint64_t>()" not in body:
+    failures.append("createSweepTransaction must pass a default optional prvalue")
+
+for operation, message in (
+    ("initJ", "node credentials and proxy must use WipedString"),
+    ("stopBackgroundSync", "background sync password must use WipedString"),
+):
+    start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
+    body = code[start : code.index("\n}\n", start)]
+    if "WipedString" not in body or "passwordValue" not in body:
+        failures.append(f"Wallet.{operation}: {message}")
+start = code.index("Java_dev_uhden_model_WalletManager_configureSessionJ(")
+body = code[start : code.index("\n}\n", start)]
+if "WipedString" not in body or "passwordValue" not in body:
+    failures.append("WalletManager.configureSessionJ: session password must use WipedString")
+
+for operation, label in (("getUserNote", "note"), ("getTxKey", "key")):
+    start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
+    body = code[start : code.index("\n}\n", start)]
+    if (
+        "isTransactionHash(" not in body
+        or "wallet->status()" not in body
+        or "throwWalletOperationFailure(" not in body
+    ):
+        failures.append(f"Wallet.{operation}: preserve transaction {label} failure")
+
+polyseed = (patches / "0004-polyseed.patch").read_text(encoding="utf-8")
+polyseed_start = polyseed.index("+bool WalletImpl::getPolyseed(")
+polyseed_end = polyseed.index(
+    "+std::vector<std::pair<std::string, std::string>> Wallet::getPolyseedLanguages()"
+)
+if 'checkBackgroundSync("cannot get seed")' not in polyseed[polyseed_start:polyseed_end]:
+    failures.append("Polyseed seed read must keep the background-sync guard")
+
 if failures:
     raise SystemExit("\n".join(failures))
 print("Native diagnostic static policy passed (not runtime or security proof)")
