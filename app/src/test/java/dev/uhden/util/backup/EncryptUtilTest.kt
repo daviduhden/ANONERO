@@ -133,6 +133,17 @@ class EncryptUtilTest {
         assertFalse(dec.exists())
     }
 
+    @Test
+    fun `v2 decrypt enforces plaintext size cap without creating output`() {
+        val enc = tmp.newFile("bounded-enc")
+        EncryptUtil.encryptFile("passphrase", file("bounded-in", ByteArray(256) { 7 }), enc)
+        val dec = File(tmp.root, "bounded-dec")
+        assertThrows(IllegalArgumentException::class.java) {
+            EncryptUtil.decryptFile("passphrase", enc, dec, maxOutputBytes = 64L)
+        }
+        assertFalse(dec.exists())
+    }
+
     // Construct the legacy CBC fixture independently of the current AEAD writer.
     @Test
     fun `v1 backups still restore`() {

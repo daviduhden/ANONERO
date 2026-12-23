@@ -93,10 +93,13 @@ object BackupHelper {
 
     // The preview keeps the payload alive. The process-wide helper needs only its identity.
     private var activePreview: Pair<Job, WeakReference<BackupPayload>>? = null
+    private var pendingExtractionCleanup: File? = null
 
     private const val BACKUP_VERSION = 4
     const val BUFFER = 2048
     private const val TAG = "BackUpHelper"
+    private const val MAX_ENCRYPTED_BACKUP_BYTES = BackupArchive.MAX_TOTAL_BYTES + 64L * 1024L
+    private const val MAX_DECRYPTED_BACKUP_BYTES = BackupArchive.MAX_TOTAL_BYTES + 1024L * 1024L
     val walletPrefs: SharedPreferences by inject(
         SharedPreferences::class.java,
         named(WALLET_PREFERENCES),
@@ -496,6 +499,7 @@ object BackupHelper {
             val context = requireNotNull(AnonConfig.context)
             val extractDestination = File(context.cacheDir, "tmp_extract")
             activePreview = null
+            pendingExtractionCleanup = extractDestination
             try {
                 // A retry must not combine files from different backups.
                 BackupArchive.removeExtractionDirectory(extractDestination)
@@ -507,9 +511,29 @@ object BackupHelper {
                             context.contentResolver.openInputStream(backupPath.toUri())
                                 ?: throw java.io.IOException("Could not open backup")
                         input.use { source ->
-                            destFile.outputStream().use { source.copyTo(it) }
+                            destFile.outputStream().use { out ->
+                                val buffer = ByteArray(EncryptUtil.BUFFER_SIZE)
+                                var copied = 0L
+                                while (true) {
+                                    val read = source.read(buffer)
+                                    if (read < 0) break
+                                    if (read > 0) {
+                                        copied += read
+                                        if (copied > MAX_ENCRYPTED_BACKUP_BYTES) {
+                                            throw java.io.IOException("Backup file is too large")
+                                        }
+                                        out.write(buffer, 0, read)
+                                    }
+                                }
+                            }
                         }
-                        val authenticatedEnvelope = EncryptUtil.decryptFile(passPhrase, destFile, decryptedDestFile)
+                        val authenticatedEnvelope =
+                            EncryptUtil.decryptFile(
+                                passPhrase,
+                                destFile,
+                                decryptedDestFile,
+                                MAX_DECRYPTED_BACKUP_BYTES,
+                            )
                         unZip(decryptedDestFile, extractDestination)
                         authenticatedEnvelope
                     }
@@ -523,10 +547,12 @@ object BackupHelper {
                 currentCoroutineContext().ensureActive()
                 previewOwner.ensureActive()
                 activePreview = previewOwner to WeakReference(backup)
+                pendingExtractionCleanup = null
                 backup
             } catch (failure: Throwable) {
                 try {
                     BackupArchive.removeExtractionDirectory(extractDestination)
+                    pendingExtractionCleanup = null
                 } catch (cleanup: Exception) {
                     failure.addSuppressed(cleanup)
                 }
@@ -538,10 +564,12 @@ object BackupHelper {
 
     suspend fun discardRestorePreview(previewOwner: Job) {
         backupMutex.withLock {
-            if (activePreview?.first !== previewOwner) return
+            val ownsPreview = activePreview?.first === previewOwner
+            if (!ownsPreview && pendingExtractionCleanup == null) return
             val context = requireNotNull(AnonConfig.context)
             BackupArchive.removeExtractionDirectory(File(context.cacheDir, "tmp_extract"))
-            activePreview = null
+            pendingExtractionCleanup = null
+            if (ownsPreview) activePreview = null
         }
     }
 

@@ -160,16 +160,18 @@ object EncryptUtil {
         key: String,
         inputFile: File,
         outputFile: File,
+        maxOutputBytes: Long = Long.MAX_VALUE,
     ): Boolean {
+        if (maxOutputBytes < 0L) throw IllegalArgumentException("Invalid backup output limit")
         val magic = ByteArray(V2_MAGIC.length)
         FileInputStream(inputFile).use { input ->
             if (!readFully(input, magic)) throw IllegalArgumentException("Backup header is truncated")
         }
         if (magic.decodeToString() == V2_MAGIC) {
-            decryptFileV2(key, inputFile, outputFile)
+            decryptFileV2(key, inputFile, outputFile, maxOutputBytes)
             return true
         }
-        decryptFileV1(key, inputFile, outputFile)
+        decryptFileV1(key, inputFile, outputFile, maxOutputBytes)
         return false
     }
 
@@ -206,6 +208,7 @@ object EncryptUtil {
         key: String,
         inputFile: File,
         outputFile: File,
+        maxOutputBytes: Long,
     ) {
         val parent =
             outputFile.absoluteFile.parentFile
@@ -224,16 +227,32 @@ object EncryptUtil {
                 BufferedInputStream(input).use { encrypted ->
                     staged.outputStream().use { plaintext ->
                         val buffer = ByteArray(BUFFER_SIZE)
+                        var written = 0L
+
+                        fun writeBounded(
+                            bytes: ByteArray,
+                            length: Int,
+                        ) {
+                            written += length
+                            if (written > maxOutputBytes) {
+                                throw IllegalArgumentException("Backup plaintext is too large")
+                            }
+                            plaintext.write(bytes, 0, length)
+                        }
                         while (true) {
                             val read = encrypted.read(buffer)
                             if (read < 0) break
                             if (read > 0) {
                                 val updated = cipher.update(buffer, 0, read)
-                                if (updated != null && updated.isNotEmpty()) plaintext.write(updated)
+                                if (updated != null && updated.isNotEmpty()) {
+                                    writeBounded(updated, updated.size)
+                                }
                             }
                         }
                         val finalBytes = cipher.doFinal()
-                        if (finalBytes != null && finalBytes.isNotEmpty()) plaintext.write(finalBytes)
+                        if (finalBytes != null && finalBytes.isNotEmpty()) {
+                            writeBounded(finalBytes, finalBytes.size)
+                        }
                     }
                 }
             }
@@ -252,6 +271,7 @@ object EncryptUtil {
         key: String,
         inputFile: File,
         outputFile: File,
+        maxOutputBytes: Long,
     ) {
         FileInputStream(inputFile).use { fis ->
             val prefix = ByteArray(16)
@@ -277,7 +297,21 @@ object EncryptUtil {
             cipher.init(Cipher.DECRYPT_MODE, keySpec, ivSpec)
             val cis = CipherInputStream(BufferedInputStream(fis), cipher)
             cis.use { decrypted ->
-                outputFile.outputStream().use { decrypted.copyTo(it, BUFFER_SIZE) }
+                outputFile.outputStream().use { out ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    var written = 0L
+                    while (true) {
+                        val read = decrypted.read(buffer)
+                        if (read < 0) break
+                        if (read > 0) {
+                            written += read
+                            if (written > maxOutputBytes) {
+                                throw IllegalArgumentException("Backup plaintext is too large")
+                            }
+                            out.write(buffer, 0, read)
+                        }
+                    }
+                }
             }
         }
     }

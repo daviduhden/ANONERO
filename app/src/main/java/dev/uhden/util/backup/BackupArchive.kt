@@ -39,7 +39,7 @@ internal object BackupArchive {
     private const val MAX_ENTRIES = 4
     private const val METADATA_NAME = "anon.json"
     private const val MAX_ENTRY_BYTES = 256L * 1024 * 1024
-    private const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
+    internal const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 
     private fun isAllowedName(
         name: String,
