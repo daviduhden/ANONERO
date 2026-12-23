@@ -90,8 +90,11 @@ def attach_only(reports: list[Path]) -> bool:
     return seen_attach
 
 
-def check_guest_logs(root: Path, flavor: str) -> None:
-    for log in root.glob(f"**/flavors/{flavor}/**/logcat-*.txt"):
+def check_guest_logs(root: Path, flavor: str, require_present: bool = False) -> None:
+    logs = sorted(root.glob(f"**/flavors/{flavor}/**/logcat-*.txt"))
+    if require_present and not logs:
+        raise ValueError(f"Missing device logs for {flavor}")
+    for log in logs:
         with log.open(encoding="utf-8", errors="replace") as lines:
             if any(SANITIZER.search(line) for line in lines):
                 raise ValueError(f"Sanitizer diagnostic in {flavor} device logs")
@@ -118,11 +121,13 @@ def verify_unit_results(root: Path) -> None:
 def verify_results(root: Path) -> None:
     reports = set(root.rglob("TEST-*.xml"))
     for flavor in ("anon", "nero"):
-        check_guest_logs(root, flavor)
+        check_guest_logs(root, flavor, require_present=True)
         directories = sorted(root.glob(f"**/flavors/{flavor}"))
         if not directories:
             raise ValueError(f"Missing instrumented results for {flavor}")
         for directory in directories:
+            if not any(directory.rglob("logcat-*.txt")):
+                raise ValueError(f"Missing device logs for {flavor}")
             selected = sorted(directory.rglob("TEST-*.xml"))
             codes = sorted(directory.rglob("test-result-exit-code.txt"))
             if not codes or any(code.read_text().strip() != "0" for code in codes):

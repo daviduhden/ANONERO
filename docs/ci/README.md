@@ -117,9 +117,10 @@ The [report checker](../../scripts/check-test-reports.py) reads JVM results
 under `app/build/test-results` and device results under
 `app/build/outputs/androidTest-results`. Inspect the two trees separately.
 Require evidence for both ANON and NERO. Compare nested suite totals with
-the actual cases and failure elements. For device tests, also inspect each
-flavor's exit status and the captured logcat files. Treat sanitizer output
-as a failure even if the XML summary claims success.
+the actual cases and failure elements. For device tests, require each flavor
+directory to contain its device exit status and at least one `logcat-*.txt`
+file, then scan those logs for sanitizer output. Missing logs fail closed even
+when the XML summary claims success.
 
 If the guest fails, identify the last completed stage in the
 [instrumentation script](../../.github/scripts/run-instrumented.sh).

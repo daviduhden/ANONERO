@@ -17,6 +17,7 @@
 
 package dev.uhden.model
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.uhden.util.KeyStoreHelper
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -27,8 +28,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /** Zero handles model an exhausted or already-released JNI object without creating a wallet. */
+@RunWith(AndroidJUnit4::class)
 class NativeHandleFailureTest {
     private val invalidWallet = Wallet(0L)
 

@@ -74,6 +74,7 @@ class InstrumentedRetryTest(unittest.TestCase):
             directory.mkdir(parents=True)
             (directory / "test-result-exit-code.txt").write_text("0")
             (directory / "TEST-result.xml").write_text(valid)
+            (directory / "logcat-result.txt").write_text("")
         verify(root)
         for case in (
             "",
@@ -94,9 +95,11 @@ class InstrumentedRetryTest(unittest.TestCase):
             (directory / "TEST-result.xml").write_text(
                 '<testsuite tests="1"><testcase/></testsuite>'
             )
+            (directory / "logcat-result.txt").write_text("")
             other = root / "second" / "flavors" / flavor
             other.mkdir(parents=True)
             (other / "test-result-exit-code.txt").write_text("0")
+            (other / "logcat-result.txt").write_text("")
         with self.assertRaises(ValueError):
             verify(root)
 
@@ -109,6 +112,9 @@ class InstrumentedRetryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_logs(root, "anon")
         check_logs(root, "nero")
+        (device / "logcat-case.txt").unlink()
+        with self.assertRaises(ValueError):
+            check_logs(root, "anon", require_present=True)
 
     def test_unit_result_requires_both_variant_reports(self):
         verify = runpy.run_path(str(ROOT / "scripts/check-test-reports.py"))["verify_unit_results"]
@@ -185,6 +191,7 @@ if [ "$flavor" = nero ] && [ ! -f nero-retried ]; then
 fi
 echo 0 > "$reports/test-result-exit-code.txt"
 echo '<testsuite tests="1" failures="0"><testcase/></testsuite>' > "$reports/TEST-fixture.xml"
+echo '' > "$reports/logcat-fixture.txt"
 if [ "$flavor" = anon ]; then
   exit 2
 fi

@@ -18,6 +18,7 @@
 
 package dev.uhden.model
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.uhden.model.node.Node
 import dev.uhden.model.node.NodeFields
 import dev.uhden.network.NodeNetwork
@@ -30,7 +31,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class NodeJsonRoundTripTest {
     @Test
     fun toJsonPasswordFieldRoundTripsThroughFromJson() {

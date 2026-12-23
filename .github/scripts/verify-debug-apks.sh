@@ -98,8 +98,8 @@ for flavor in anon nero; do
             exit 1
         }
         test_apk="${test_apks[0]}"
-        [[ -s "$test_apk" ]] || {
-            echo "::error::missing AndroidTest APK for $flavor" >&2
+        [[ -s "$test_apk" && ! -L "$test_apk" ]] || {
+            echo "::error::missing or unsafe AndroidTest APK for $flavor" >&2
             exit 1
         }
         test_badging="$("$AAPT2" dump badging "$test_apk")"
