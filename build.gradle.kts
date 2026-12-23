@@ -40,6 +40,20 @@ buildscript {
 }
 
 
+// AGP also creates project configurations (lint, model and tooling classpaths) that
+// resolve its transitive Bouncy Castle 1.80.2 outside the buildscript classpath. Keep
+// every project configuration on the reviewed 1.87 set so the submitted dependency
+// graph and offline tools match the app dependency.
+allprojects {
+    configurations.configureEach {
+        resolutionStrategy.force(
+            "org.bouncycastle:bcprov-jdk18on:1.87",
+            "org.bouncycastle:bcpkix-jdk18on:1.87",
+            "org.bouncycastle:bcutil-jdk18on:1.87",
+        )
+    }
+}
+
 // CodeQL's Gradle autobuilder requests this JVM lifecycle task after clean.
 // Android exposes variant-specific compilation tasks instead.
 tasks.register("testClasses") {

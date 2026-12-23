@@ -44,9 +44,11 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   `plugins {}` AGP alias), apply it in the app with `apply(plugin = "com.android.application")`,
   and configure the extension via `configure<ApplicationExtension>`. Keep the
   settings buildscript and `beforeProject` forces as defense in depth. Configure the force
-  on `buildscript { configurations.classpath { resolutionStrategy.force(...) } }`, not a
-  generic configuration block, and declare dependency configurations with
-  `add("implementation", ...)` when AGP is applied outside the `plugins {}` block.
+  on `buildscript { configurations.classpath { resolutionStrategy.force(...) } }`, and
+  apply the same force across `allprojects { configurations.configureEach { ... } }` so AGP
+  internal lint/model/tooling configurations cannot keep 1.80.2 in the graph. Declare
+  dependency configurations with `add("implementation", ...)` when AGP is applied outside
+  the `plugins {}` block.
   Verify the submitted snapshot has one reviewed Bouncy Castle set and no open
   high-severity alert before release.
 
