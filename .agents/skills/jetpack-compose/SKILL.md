@@ -129,6 +129,21 @@ to PIN dot rows; never put payloads or PIN values in semantics. Verify long tran
 Compose dialogs/previews where applicable; static checks cannot
 prove layout or contrast.
 
+## Lifecycle and UI state checks
+
+- A `ShakeController.shake(view)` convenience overload must assign `shakeConfig` before
+  haptics so `Modifier.shake` actually animates. Do not leave discarded configuration or
+  unreachable dialog branches and dead callbacks in screens.
+- Prefer collected Compose state over a ViewModel LiveData `.value` read inside a callback.
+  For receive addresses, save the selected subaddress fields with `rememberSaveable` keyed by
+  account and retain them across lock/unlock instead of issuing on every effect restart.
+- Onboarding node setup must consume system Back while saving, roll back only keys that
+  existed before the attempt, and clear saved host credentials on explicit empty-host
+  submission. LWS failure rollback restores host, port, TLS and enabled state together.
+- Decoy creation and duress changes need a synchronous latch before launching IO. Keep an
+  unacknowledged decoy seed in a ViewModel across lock/configuration changes and display it
+  only after PIN verification.
+
 ## Completion criteria
 
 - [ ] Route/graph wiring is consistent with existing navigation.

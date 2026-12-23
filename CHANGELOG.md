@@ -16,6 +16,15 @@
   preserve Send/Pay to Many drafts and offline validation; guard external activity and
   document-picker leaves with bounded timeouts; and skip the seed-passphrase prompt when wiping
   NERO.
+- Close remaining 2.3.0 stabilization gaps: background-sync faults enter fresh-unlock recovery
+  with sensitive lock-state cleanup and process-scope handoff; NERO fresh wallets reach
+  key-image preflight and resubmit from refreshed state; onboarding host clearing removes
+  node keys; transport saves without a compatible node stay offline; Receive retains its
+  address across lock/recreation; decoy submission is latched and pending seeds survive
+  lifecycle changes; backup input/decrypted output is bounded and extraction cleanup retries;
+  LWS failures restore the full saved endpoint; node rollback preserves key presence;
+  view-only restore height persists; notification and external-activity guards are bounded;
+  and dead UI wiring plus shake/note-save regressions are fixed.
 - Improve source and repository comprehension: document wallet/session ownership,
   locking, native resource lifetimes, fail-closed transport, profile isolation and
   anonymity limits; remove obsolete TODO comments; align validation and release-status

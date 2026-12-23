@@ -65,6 +65,20 @@ Do not use for wallet policy (use `monero-wallet`) or pure C++ upstream work
 - No secrets or credentials in `LOGD`/`LOGE`.
 - Validate array lengths and integer ranges before casting.
 
+## Release hardening checks
+
+- Match wallet2 argument order explicitly: `startMining(address, threads, background, ignore_battery)`
+  takes a thread count before booleans. Do not leave implicit `jboolean` ordering to the call.
+- Do not copy a default-constructed `Monero::optional<T>` with an uninitialized value; pass a
+  default prvalue or value-initialize the optional.
+- Credentials and proxy/daemon strings passed to wallet2 must use `WipedString`; do not create
+  temporary `std::string` conversions from `ScopedUtfChars`.
+- `getTxKey`/`getUserNote` validate 64-hex transaction hashes and map wallet2 failure status to
+  a fixed JVM error while preserving a successful empty string. `getPolyseed` keeps the same
+  background-sync guard as the legacy seed read.
+- Native static policy checks cover these call semantics, optional/prvalue use, credential
+  wiping, failure status checks and the Polyseed guard; keep them fail-closed.
+
 ## Procedure
 
 1. **Confirm the boundary is necessary.** Can wallet2 or Kotlin already do it? If not,

@@ -124,9 +124,11 @@ After PIN verification, `stopBackgroundSync` uses the Keystore-bound secret or
 the legacy wallet PIN. If that call fails, the wallet stays locked.
 
 **If background sync fails to start or the app cannot close the wallet**, the app
-keeps the lock screen visible, marks the wallet offline, and attempts to pause
-native refresh. The native wallet may still hold the spend key. Unlocking cannot
-clear this fault in the same session. A fresh wallet session is required.
+keeps the lock screen visible, marks the wallet offline, clears clipboard, spend
+cache, route payloads and pending drafts, and attempts to pause native refresh.
+The native wallet may still hold the spend key. The lock screen requires a fresh
+PIN-authenticated open; it keeps the overlay until the Main-thread handoff and
+session sanitation complete on the process-owned scope.
 
 **Light-wallet, offline, or unapplied-route sessions** cannot use wallet2
 background sync because LWS refresh still requires spend capability or no

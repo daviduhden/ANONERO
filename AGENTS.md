@@ -587,6 +587,20 @@ code, builds, tests, workflows or network operations. Its own script and regress
 module are exempt from the synchronization gate to avoid recursive requirements.
 See [the validation contract](docs/agent-knowledge-validation.md) for rules and limits.
 
+A background-sync fault must require a fresh PIN-authenticated wallet open, clear
+sensitive lock state and pending drafts, and keep the lock overlay until the Main-thread
+handoff and session sanitation complete. Fresh unlock runs on the process-owned wallet
+scope rather than a composition scope. NERO Send/Pay to Many must reach the
+unknown-key-image preflight before enforcing a view-only balance, then resubmit from
+refreshed state after import. Clearing the onboarding host must remove profile-scoped
+node keys instead of silently reconnecting to a previously saved node, and a saved
+transport without a compatible node must remain offline until a node is added or
+selected. Receive must preserve its displayed subaddress across lock and recreation;
+backup readers bound input/decrypted bytes and retry staged plaintext cleanup on discard;
+LWS failure rollback restores the complete saved endpoint; node rollback restores key
+presence; decoy creation/duress changes use synchronous submission latches and retain an
+unacknowledged seed across lock/recreation until acknowledged.
+
 For instrumentation diagnoses, reconcile aggregate and nested XML counts with actual test cases, per-flavor exit codes and captured guest output. Preserve the initial evidence before any eligible retry.
 
 When a parser has a finite allowlist, review allocations before validation as well as the accepted payload. Record which allocations the platform performs before application limits apply.

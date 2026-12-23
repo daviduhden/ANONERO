@@ -38,8 +38,9 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Clearnet full-node RPC requires TLS except direct loopback in system-VPN mode; remote custom SOCKS5 proxies require TLS for both LWS and RPC.
 - ProGuard/R8 keep rules follow the `dev.uhden` JNI namespace, and public JNI controls that could re-enable native logging were removed.
 - Wallet mutations, transport and LWS writes, transaction construction, imports, exports, broadcasts, and review-state loads are serialized and bound to the displayed wallet, profile, and account.
-- Light-wallet, offline, and unapplied-route lock transitions close the native wallet and require a fresh PIN-authenticated open when background sync cannot remove spend capability. Failed Keystore migration refuses unlock while retaining `.premigrate` recovery snapshots.
-- Authenticated v2 backup decryption stages plaintext in a temporary file and moves it into place only after `doFinal()` verifies the GCM tag, deleting staged data on authentication failure.
+- Light-wallet, offline, and unapplied-route lock transitions close the native wallet and require a fresh PIN-authenticated open when background sync cannot remove spend capability. Background-sync faults enter the same fresh-unlock recovery path, clear clipboard, spend-cache, route payloads and pending drafts, and complete the handoff on the process-owned scope before removing the overlay. Failed Keystore migration refuses unlock while retaining `.premigrate` recovery snapshots.
+- Authenticated v2 backup decryption stages plaintext in a temporary file and moves it into place only after `doFinal()` verifies the GCM tag, deleting staged data on authentication failure. Restore bounds provider input and decrypted output before archive extraction and retries failed extraction cleanup on preview discard.
+- Cleared onboarding hosts remove all profile-scoped node keys instead of reconnecting to a previously saved node; saved transports without a compatible node stay offline until one is added or selected. Decoy creation/duress changes use synchronous submission latches and retain an unacknowledged seed across lock/recreation until acknowledged.
 
 ## Networking and Transports
 
@@ -57,7 +58,8 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Account, subaddress, label, note, and freeze mutations are serialized with rollback on failed native writes; subaddress labels use one shared validation codec.
 - Single-recipient and multi-recipient construction and unsigned export are bound to the displayed wallet, profile, and account; account changes clear coin selections and failed pending wrappers are disposed.
 - Coin control rejects malformed and duplicate selections, and freeze/thaw verifies the output before and after the change.
-- The receive screen issues a fresh subaddress when opened or requested; backups use the account-0 primary address; restore previews hide seeds and node credentials.
+- The receive screen issues a fresh subaddress when opened or requested and retains the displayed address across lock/unlock and configuration recreation; backups use the account-0 primary address; restore previews hide seeds and node credentials.
+- Fresh NERO wallets reach key-image preflight before view-only balance rejection in Send and Pay to Many, and resubmit from refreshed form state after import; view-only creation persists its restore height.
 - Failed unsigned imports preserve an existing draft, imported outputs refresh offline, and reviewed NERO unsigned exports can be retried without re-creating the draft.
 - Wallet history and output refreshes serialize native snapshot reads, and diagnostics omit transaction details.
 - Light-wallet unlock gating, sync progress, consent checks, and startup failure reporting were tightened.
@@ -93,6 +95,7 @@ ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the pr
 - Fixed QR export return and cancellation cleanup, stale scratch-file handling, and review actions that could outlive a failed or replaced wallet session.
 - Preserved Send and Pay to Many drafts across recreation, kept offline/view-only validation inline, skipped the seed-passphrase prompt when wiping NERO, and bound external activity and document-picker leave guards with bounded permission-prompt timeouts.
 - Fixed the NERO adaptive launcher foreground to use a transparent alpha mask so Android 13+ themed icons retain the logo silhouette, and removed an unused unverified mnemonic word list from packaged resources.
+- Fixed shake animation configuration, dead transaction dialog wiring, stale note-save identity checks, LWS failed-commit field restoration, node onboarding rollback presence, notification-permission timeouts, and external-activity locks; transport preference failures now revoke the route and fail closed.
 - Fixed workflow helper ordering so checkout precedes repository script invocation.
 
 ## Compatibility

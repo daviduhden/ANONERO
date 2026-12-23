@@ -123,6 +123,28 @@ State these limits explicitly in reviews and user-facing text.
 - Delete cache backups, extracted restores, and airgapped export files.
 - A failed wallet close must fail the wipe, not report success.
 
+## Release hardening checks
+
+- A background-sync fault and any failed light-wallet/offline lock close must set
+  `freshWalletUnlockRequired`, clear clipboard, spend-cache files, route payloads and
+  pending drafts, and leave the overlay up. Fresh unlock must run on the process-owned
+  wallet scope and clear the lock only after the Main-thread handoff and log/clipboard/
+  notification sanitation. Never route a fault back through normal `exitBackgroundSync`.
+- On NERO, a fresh view-only wallet has unknown key images and a zero view-only balance.
+  Send and Pay to Many must offer the key-image preflight before rejecting the amount,
+  then resubmit after import from refreshed state rather than a stale scanner callback.
+- Clearing the host in onboarding selects offline-signer mode and must remove all
+  profile-scoped node keys; failed preference commits restore presence and previous values.
+  Saving a transport with no compatible node may persist configuration but must revoke the
+  route, mark the wallet offline and report that a node is required.
+- The Receive screen issues a fresh subaddress on entry or explicit request only. Keep
+  the displayed subaddress across lock/unlock and configuration recreation; never reissue
+  from a `locked` transition. Decoy creation/duress changes need a synchronous submission
+  latch, and an unacknowledged decoy seed belongs in a screen ViewModel so lock/recreation
+  does not discard the only display.
+- Backup extraction must bound provider input and decrypted output before archive limits,
+  and pending plaintext extraction cleanup must be retried on preview discard.
+
 ## Procedure
 
 1. **Name the adversary and asset.** Which profile, key, balance, address, or activity
