@@ -29,6 +29,18 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+// Force the reviewed Bouncy Castle JARs on the settings plugin resolution
+// classpath as well as every project buildscript classpath.
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.force(
+            "org.bouncycastle:bcprov-jdk18on:1.87",
+            "org.bouncycastle:bcpkix-jdk18on:1.87",
+            "org.bouncycastle:bcutil-jdk18on:1.87",
+        )
+    }
+}
+
 // Force the reviewed Bouncy Castle JARs on every project plugin/buildscript
 // classpath. The root buildscript block covers the root plugin classpath; this hook
 // covers subproject plugin resolution as well so the dependency graph does not
