@@ -25,7 +25,12 @@ plugins {
 // Connected Android tests install the debug APK directly; ABI splits produce
 // several APKs and make that installation ambiguous. The test workflow sets this
 // property, while production releases keep the normal per-ABI splits.
-val disableAbiSplitsForTests = providers.gradleProperty("anonDisableSplits").isPresent
+val disableAbiSplitsForTests =
+    providers
+        .gradleProperty("anonDisableSplits")
+        .map { value -> value.toBooleanStrict() }
+        .orElse(false)
+        .get()
 
 android {
     namespace = "dev.uhden"
