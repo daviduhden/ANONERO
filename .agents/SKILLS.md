@@ -13,6 +13,7 @@ For changes spanning proxy acquisition and LWS login, use both the transport and
 
 | Skill | Purpose | Location | Use when |
 | --- | --- | --- | --- |
+| `agent-coordination` | Prompt sequencing, parallel subagents, ownership, task register, synchronization barrier, compaction and blocker recovery | `.agents/skills/agent-coordination/SKILL.md` | Planning or executing any significant multi-step task, delegating work to subagents, independent review, queued prompts, user corrections or cancellation, or reviewing agent execution policy |
 | `android-kotlin` | Android/Kotlin architecture, product resource roots, state, coroutines, services, persistence | `.agents/skills/android-kotlin/SKILL.md` | Changing ViewModels, Flow, Koin, lifecycle, wallet-state plumbing, or app services |
 | `jetpack-compose` | Compose screens, navigation, theming, accessibility, localization | `.agents/skills/jetpack-compose/SKILL.md` | Changing UI, routes, components, text resources, or accessibility |
 | `native-jni` | C++ JNI adapter, handles, callbacks, symbol contract | `.agents/skills/native-jni/SKILL.md` | Changing `external` declarations, JNI exports, native memory, or `app/CMakeLists.txt` |
@@ -27,6 +28,8 @@ For changes spanning proxy acquisition and LWS login, use both the transport and
 
 ## Selection shortcuts
 
+- Any significant multi-step task, delegation, prompt queue, or independent review ->
+  `agent-coordination` first; combine it with the domain skill for each work unit.
 - UI only -> `jetpack-compose`.
 - UI plus state -> `jetpack-compose` + `android-kotlin`.
 - Wallet operation -> `monero-wallet`; add `native-jni` if the boundary changes.

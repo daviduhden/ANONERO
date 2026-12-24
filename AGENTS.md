@@ -390,30 +390,296 @@ and editing files, fixing defects, reviewing diffs, inspecting history, running
   - migration/format compatibility;
   - unrelated files.
 
-## 9. Subagent coordination
+## 9. Agent execution and subagent coordination
 
-Use subagents when work divides cleanly and the environment supports them.
+These rules apply to every agent session working in this repository, including Codex,
+OpenCode, and any other host, whether or not it supports native subagents. The
+operational procedure and scenario playbook live in
+`.agents/skills/agent-coordination/SKILL.md`. When a host lacks a required mechanism
+(subagents, task tracking, cancellation, or close), the main
+agent MUST use the remaining supported mechanisms and perform the affected work
+directly with the available tools, MUST state the exact host limitation, and MUST NOT
+claim that the missing operation occurred. A missing close or task-tracking mechanism
+does not by itself override mandatory subagent use when subagents are supported, and a
+missing mechanism is never a reason to abandon the task.
 
-Good splits:
+### 9.1 Sequential prompts and active-task boundaries
 
-- one subagent inventories a subsystem and returns file/line evidence;
-- one audits a security boundary (JNI, Keystore, Tor/LWS, backups);
-- one implements a UI-only change while another implements its state layer;
-- one reviews a diff against the anonymity, privacy, and security invariants.
+- **ONE PROMPT AT A TIME.** Each independent prompt is one unit of work. The main agent
+  MUST process at most one independent prompt at a time and MUST finish it completely,
+  including the synchronization barrier in §9.5, before starting another.
+- When the environment exposes or controls a queue of prompts, the agent MUST observe
+  FIFO order. The main agent MUST NOT start, pre-plan implementation of, delegate, or
+  mix objectives from a later independent prompt while an active prompt is incomplete.
+- The main agent MUST NOT abandon the active prompt because another prompt is pending,
+  and MUST NOT emit a final response while delegated work or required internal
+  operations remain active. Provisional final responses are prohibited.
+- Classify user input before acting:
+  - a **new independent prompt** waits until the active prompt passes the completion
+    gate in §9.9;
+  - a **clarification**, **extension**, or **correction** of the active task MUST be
+    incorporated immediately into the active plan and task register, MUST be sent
+    immediately to every affected running subagent, and MUST be reflected in future
+    briefs; affected work and conclusions MUST be rechecked;
+  - an **explicit interruption, cancellation, or priority change** from the user takes
+    precedence over the current plan. A priority change affecting the active prompt
+    reorders or reprioritizes its units; a request to switch to a different independent
+    task is a new independent prompt and remains queued unless the user explicitly
+    cancels the active prompt. On interruption or cancellation, the main agent MUST stop
+    or cancel active subagents, descendants, and internal operations when the host
+    permits, record what was and was not completed, and MUST NOT start a queued
+    independent prompt as part of the cancelled work. If the host cannot stop or cancel
+    a worker, the main agent MUST record its session ID and status, MUST NOT claim that
+    the worker stopped or cleanup completed, MUST report every still-active worker
+    explicitly in the cancellation response, and MUST continue observing it or its
+    terminal state when the host permits.
+- A user clarification still cannot override an anonymity, privacy, security, or
+  Git-authorization invariant in this file. Stop and report that conflict under the
+  instruction hierarchy at the top of this document.
+- A context compaction is not task completion and MUST NOT trigger a final response or
+  starting or accepting a later prompt. Reconstruct state under §9.8 and continue.
 
-Rules:
+### 9.2 Mandatory subagent use and main-agent ownership
 
-1. Give each subagent an explicit scope, files it may edit, and the relevant
-   `AGENTS.md`/skill.
-2. Do not let two subagents edit the same file concurrently.
-3. Subagents must report evidence and uncertainty, not just conclusions.
-4. The main agent owns architecture, conflict resolution, integration, final review,
-   and the decision to commit.
-5. The main agent must re-read the final diff; subagent output is not accepted
-   unchecked.
-6. All subagents inherit the no-build, no-secret, profile-isolation, and Git
-   authorization rules. They must never commit, push, tag, or publish, and must not be
-   asked to do so to bypass the main agent’s restriction.
+- For any task of significant complexity, the main agent MUST use specialized
+  subagents from the start when the host supports them. Significant complexity includes
+  multi-file or multi-subsystem changes, research combined with implementation, security
+  audits, broad static analysis, independent verification, or work whose components have
+  distinct ownership boundaries.
+- Appropriate parallel delegations include repository reconnaissance, technical
+  research, architecture analysis, static analysis, dependency mapping, independent
+  component implementation, code review, defensive security audit, regression
+  detection, platform compatibility review, documentation review, independent change
+  verification, and test/CI analysis.
+- The main agent MAY skip subagents for a trivial single-step task or when splitting a
+  tightly coupled change would create more coordination risk than benefit. It SHOULD
+  avoid artificial delegation and unnecessary subagents.
+- If the concurrency limit is reached, the main agent MUST organize remaining work in
+  successive batches and continue as capacity becomes available. Temporary inability to
+  create a subagent MUST NOT cause abandonment; the main agent MUST continue useful
+  work and complete the task directly if delegation remains unavailable.
+- The main agent is the coordinator and remains ultimately responsible for the entire
+  prompt. Its responsibilities are to:
+  - interpret every user requirement;
+  - produce a complete work plan;
+  - identify dependencies between tasks;
+  - divide work into independent units with explicit ownership;
+  - assign explicit responsibilities and the applicable `AGENTS.md`/skills;
+  - supervise subagent progress and perform useful non-overlapping work while they run;
+  - resolve implementation conflicts;
+  - integrate all compatible results;
+  - review every modification;
+  - verify compliance with the original objectives and authorized checks;
+  - confirm that all subagents and descendants have finished;
+  - issue the final response only after the completion gate passes.
+- Delegation never transfers responsibility to a subagent.
+- Subagents MUST NOT create descendants unless the main agent explicitly authorizes
+  further delegation in the brief. Any created descendant MUST be reported to the main
+  agent immediately with its session ID and status, and repeated in the parent's
+  completion report. A parent MUST NOT finish while any descendant is active.
+- Each subagent brief MUST state its objective, read-only or write scope, owned
+  paths/components, forbidden actions, applicable instructions/skills, dependencies,
+  expected evidence and uncertainty, and reporting format. Subagents MUST report file/line
+  evidence and uncertainty, not only conclusions.
+
+### 9.3 Ownership and conflict prevention
+
+- Before distributing work, the main agent MUST establish explicit ownership of files,
+  directories, modules, and components.
+- Read-only investigations MAY run concurrently. Concurrent writers MUST NOT share a
+  file or component. When practical, assign exactly one writer per component.
+- Coupled files that must change together (for example a skill and
+  `.agents/SKILLS.md`, a Kotlin model and its JNI constructor contract, or a workflow
+  and its synchronizer) MUST have one writer or be executed sequentially. Concurrent
+  writers MUST NOT mutate overlapping files or paths, share the Git index or staging
+  area, or run a static check that observes files another writer is still changing.
+- Coordinate shared-interface changes before writes begin. Keep cross-cutting or
+  incompatible changes with one owner or run them sequentially within the same prompt.
+- Two tasks with incompatible modifications MUST be executed sequentially. Review
+  component dependencies before integration. Final verification MUST run against a
+  quiescent working tree after all relevant writers stop.
+- Respect existing user changes. Subagents MUST NOT revert another agent's or the
+  user's work and MUST NOT overwrite another subagent's modifications without explicit
+  main-agent coordination.
+- All subagents inherit this document, the closest directory `AGENTS.md`, the relevant
+  skills, the no-build/no-local-test rules, the no-secret and profile-isolation rules,
+  and the Git authorization rules in §8.1. They MAY perform read-only Git inspection
+  (`status`, `diff`, `show`, `log`, `ls-tree`) but MUST NOT mutate the index, history,
+  branches, tags, submodule state, or any repository state, and MUST NEVER commit, push,
+  create or publish tags, publish releases, dispatch workflows, or invoke any equivalent
+  GitHub write operation, regardless of authorization; only the main agent may execute
+  explicitly authorized Git or CI operations under §8.1 and §5. Root §8.1 prohibits
+  delegating Git write/publication operations to a subagent to bypass human
+  authorization. The main agent remains responsible for preventing unauthorized indirect
+  operations.
+
+### 9.4 Task register and tracking
+
+- The main agent MUST maintain an up-to-date task register for the active prompt using
+  the host's native planning/tracking mechanisms when available. When no host planning
+  mechanism exists, it MUST maintain the register in working context and restate it
+  after compaction or before long waits; if the host provides an external
+  non-repository scratch area, task metadata MAY be kept there without secrets or wallet
+  data. If no mechanism exists, it MUST state the host limitation and reduced
+  compaction-recovery ability. It MUST NOT create temporary tracking files in the
+  repository unless the deliverable itself requires them.
+- Every task in the register MUST record: identifier, objective, owner, dependencies,
+  scope, status, result, pending verifications, and blockers.
+- Statuses SHOULD use equivalents of `PENDING`, `RUNNING`, `WAITING`, `COMPLETED`,
+  `FAILED`, `BLOCKED`, `CANCELLED`, `INTEGRATED`, and `VERIFIED`.
+- The register MUST contain enough state to reconstruct the active task after context
+  compaction: original requirements, split units, ownership, active subagent IDs and
+  descendant relationships, completed work, integrations, pending checks, and known
+  blockers.
+
+### 9.5 Mandatory synchronization barrier before completion
+
+Before ending any prompt, the main agent MUST execute this barrier:
+
+1. Query the status of every subagent created for the active prompt, including
+   descendants created by subagents.
+2. Wait for every still-working subagent to finish.
+3. Collect all results.
+4. Review every report and every modified file or generated artifact.
+5. Resolve detected errors and conflicts.
+6. Reassign incomplete tasks when needed, or complete them directly when necessary.
+7. Integrate every compatible change.
+8. Re-read the final diff after steps 5-7 and verify the integrated result against a
+   quiescent working tree with the authorized static checks or evidence required by the
+   task.
+9. Confirm that no active subagent or descendant remains for the prompt.
+10. Close subagents that are no longer needed when the host permits.
+
+The barrier applies transitively to all descendants. A subagent MUST NOT consider its
+task complete while it has running descendants or unintegrated results. The main agent
+MUST NOT accept a parent subagent's completion claim without checking descendant state
+when that state is observable. If the host hides descendant state, the main agent MUST
+require the parent's attestation of every descendant with session ID and status and
+inspect its evidence; missing or unverifiable attestation blocks completion.
+
+The following are expressly prohibited:
+
+- ending a prompt while any associated subagent is still working;
+- ignoring pending results or treating delegated work as completed because it was
+  delegated;
+- confusing a timeout, poll, or waiting interval with subagent completion;
+- cancelling subagents solely to finish sooner;
+- transferring unfinished work to the next prompt in the queue;
+- abandoning subagents because the main agent finished its own portion;
+- sending a provisional or final response while internal delegated work remains;
+- starting a subsequent independent prompt before the active prompt has fully terminated.
+
+Timeouts MAY supervise progress or detect a stuck worker; they MUST NOT substitute for
+effective synchronization and result collection.
+
+### 9.6 Failure, blocked, and timeout handling
+
+When a subagent fails, blocks, times out, returns an insufficient result, or an
+independent review identifies a regression, the main agent MUST investigate the cause,
+inspect partial work, preserve valid changes, correct ambiguous briefs, resume the same
+subagent when possible, reassign to another subagent when appropriate, complete the
+work directly if necessary, and repeat affected verification and independent review.
+Before reassigning a unit or completing it directly, the main agent MUST cancel the
+original worker when supported and confirm it stopped, or continue
+supervising and collecting its result; it MUST NOT start a replacement writer while the
+original worker remains active. It MUST NOT cancel a subagent only because it is taking
+a long time, and MUST avoid infinite retries without changing strategy.
+
+When a timeout expires before a worker finishes, the main agent MUST treat the worker as
+still active unless the host reports a terminal state, keep monitoring, and resume or
+collect its result. It MUST NOT mark the work complete or cancel the worker solely
+because the wait elapsed.
+
+If a worker remains unresponsive and the host provides no cancellation or close
+mechanism, the main agent MUST record the concrete blocker and observable worker state,
+preserve partial results, and ask the user for an explicit decision. If the host still
+cannot cancel or close it, the main agent MAY report only a blocked or incomplete result
+that states the unresolved worker and host limitation; it MUST NOT claim the active set
+is empty or that the task completed.
+
+If a real blocker makes part of the work materially impossible, the main agent MUST try
+compatible alternatives, complete all independent tasks, document the blocker and
+unverified aspects, and ensure no subagents or background operations are left
+abandoned. It MUST NOT declare a blocked objective completed. No approval is needed
+between internal phases unless the user requires it or a real authorization or security
+boundary requires it.
+
+### 9.7 Phased execution
+
+Adapt these phases to the prompt; skip a phase only when it adds no work:
+
+1. **Parallel reconnaissance.** Analyze architecture, affected components, existing
+   constraints, risks, and dependencies with concurrent read-only subagents; collect
+   every result before planning implementation.
+2. **Planning and parallel implementation.** Consolidate findings, establish ownership,
+   assign independent modifications, run compatible work concurrently, supervise
+   progress, and resolve dependencies.
+3. **Integration.** Wait for implementers, review all modifications, resolve conflicts,
+   check cross-component coherence, and fix integration problems.
+4. **Independent review.** Launch fresh reviewers when complexity justifies it,
+   preferably distinct from implementers. Review correctness, quality, security,
+   stability, resource handling, compatibility, regressions, requirement coverage, and
+   documentation consistency.
+5. **Correction and verification.** Fix findings, repeat affected reviews, run only
+   authorized verification, check repository state, and confirm all subagents finished.
+6. **Finalization.** Issue the final response only after the barrier in §9.5 and the
+   completion gate in §9.9 pass.
+
+### 9.8 Long sessions, context compaction, and background operations
+
+- Task duration, repository size, or file count MUST NOT justify reducing the requested
+  scope. During long sessions the main agent MUST keep the plan current, preserve
+  original objectives, record relevant partial results, identify active subagents and
+  pending dependencies, continue after context compaction, and recover existing
+  subagent state before creating replacements.
+- After context compaction, reconstruct the active task from the task register, original
+  requirements, repository state, and observable subagent/background status. Continue
+  from the last verified point. Do not repeat completed research or convert a requested
+  implementation into a proposal.
+- The synchronization rules extend to internal background operations started for the
+  prompt, including local processes, asynchronous commands, scripts, automated static
+  analysis, generated files, delegated operations, and authorized remote/CI
+  verification or build/test jobs (never local builds or local tests). Subagents MUST
+  terminate every background operation they start before reporting completion, or
+  report its command, identifier, and status to the main agent. The main agent MUST
+  confirm that operations required for the task have finished and reviewed their
+  results before finalizing. This rule does not authorize local builds or local tests,
+  which remain prohibited by §5.
+- Respect only explicit user exceptions, such as not waiting for a GitHub Actions
+  workflow dispatch that is authorized under §5 and requested by the user, or starting a
+  service that must remain running. Existing restrictions on local builds, local tests,
+  CI dispatch, commits, pushes, tags, and publication remain unchanged.
+
+### 9.9 Completion gate
+
+Before the final response, the main agent MUST verify:
+
+- [ ] All requirements of the active prompt were reviewed.
+- [ ] All feasible tasks in the active, non-cancelled scope are complete.
+- [ ] Cancelled or interrupted work, partial results, and cleanup status are reported
+      honestly and cancelled scope is not labeled complete.
+- [ ] No delegated task is unsupervised.
+- [ ] No subagent or descendant for the active prompt is still active, unless the §9.6
+      host-without-cancellation/close exception is documented as a blocked/incomplete
+      result naming the unresolved worker, with no completion claimed.
+- [ ] All results were collected and all modifications reviewed.
+- [ ] Compatible changes were integrated and conflicts resolved.
+- [ ] Identified errors within scope were corrected.
+- [ ] Only authorized verifications were performed and potential regressions checked.
+- [ ] Pre-existing user changes were preserved.
+- [ ] Real blockers are documented and no blocked objective is claimed complete.
+- [ ] No unexplained internal or background operation remains pending.
+- [ ] Final repository state was checked.
+- [ ] No subsequent independent prompt was started.
+
+If an applicable item remains pending and an authorized action can resolve it, the main
+agent MUST continue working. The final response MUST confirm that no active subagents or
+descendants remain, except that under the §9.6 unresolved-worker exception it MUST
+instead report a blocked/incomplete result naming the unresolved worker and host
+limitation and MUST NOT claim the active set is empty or that the task completed. It
+MUST also state, when applicable, the changed files, added instructions, removed
+contradictions, created or updated skills, verifications performed, host limitations,
+remaining blockers, cancelled or partial results, and cleanup status.
 
 ## 10. Critical anonymity, privacy, and security tasks
 
@@ -456,6 +722,7 @@ Keep instructions close to the code they govern:
 | --- | --- |
 | New/changed architecture or build policy | `AGENTS.md`, affected directory `AGENTS.md`, `docs/README.md`, `docs/architecture/overview.md` |
 | New/changed subsystem procedure | Matching `.agents/skills/<name>/SKILL.md` and `.agents/SKILLS.md` |
+| New/changed agent execution, delegation, or prompt-coordination policy | `AGENTS.md` §9, `.agents/skills/agent-coordination/SKILL.md`, `.agents/SKILLS.md`, `docs/README.md`, and `docs/development.md` |
 | New/changed CI gate or release step | `.github/workflows/AGENTS.md`, `github-actions` skill |
 | New/changed GitHub security feature or administrative procedure | `docs/github-security.md`, `github-actions` skill, `.github/workflows/AGENTS.md` when workflows change |
 | New persisted/legacy format | `compatibility-migrations` skill, compatibility section here |
@@ -472,7 +739,10 @@ Rules for documentation:
 
 - Reference real paths and symbols. Do not invent files, commands, or APIs.
 - Describe what exists, not what is planned. Mark proposals explicitly.
-- Avoid duplicating large procedures across files; link to the owning skill.
+- Avoid duplicating large procedures across files; link to the owning skill. Root §9
+  and `.agents/skills/agent-coordination/SKILL.md` intentionally keep the mandatory
+  completion gate synchronized so the root contract stays self-contained; update both
+  whenever either changes.
 - Do not include tool versions unless they are verified project requirements. The
   authoritative versions live in `gradle/libs.versions.toml`, `build.gradle.kts`,
   `gradle/wrapper/gradle-wrapper.properties`, and `external-libs/build.sh`.
