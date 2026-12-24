@@ -12,6 +12,7 @@
 
 Start with the [contribution guide](../CONTRIBUTING.md) and [development guide](development.md).
 
+- [Agent coordination](../.agents/skills/agent-coordination/SKILL.md) covers prompt sequencing, subagent synchronization, ownership, and completion gates.
 - [Architecture overview](architecture/overview.md) follows wallet operations through the app.
 - [Kotlin and C++ boundary](architecture/jni-boundary.md) covers native ownership and callbacks.
 - [Network transport](architecture/network-transport.md) covers routing and failure handling.

@@ -33,7 +33,8 @@ Follow [build and release](build-and-release.md) for the build sequence and
 the authoritative build and test results. Automated contributors must follow
 [repository instructions](../AGENTS.md), including the restriction to static
 checks locally and the requirement for explicit authorization of workflows
-and Git operations.
+and Git operations, and must follow [agent coordination](../.agents/skills/agent-coordination/SKILL.md)
+for prompt sequencing, subagent delegation, ownership, and synchronization.
 
 ## Code conventions
 

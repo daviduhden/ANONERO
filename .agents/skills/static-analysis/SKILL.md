@@ -11,6 +11,7 @@ description: "Use when asked to audit, review, or validate ANONERO without compi
 - Checking references, JNI contract, i18n, manifest, dependencies, or formats.
 - Investigating a suspected regression, leak, or dead code path.
 - Producing an evidence-backed findings report.
+- Coordinating a multi-phase or delegated audit through `agent-coordination`.
 
 Do not use to claim runtime success, fund safety, or cryptographic proof.
 
@@ -29,6 +30,7 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 ## Read first
 
 - `AGENTS.md`
+- `.agents/skills/agent-coordination/SKILL.md` when work is delegated or multi-phase
 - `docs/features.md`
 - `docs/architecture/dependencies.md`
 - `docs/github-security.md`
