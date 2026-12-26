@@ -212,3 +212,8 @@ Use the Gradle product roots `app/src/dev/uhden/anon` and
 and JNI in `dev.uhden`. A localized app_name can supersede the default
 launcher label. Check both products in all supported locales, including
 the resolved Android label, regular notifications and stealth redaction.
+
+For NERO payments, permit a view-only balance lookup only on an explicit
+`KeyImageAction.CONTINUE`. Exchange leaves the preflight before checking
+funds. LWS must surface the trusted-node requirement without opening the
+scanner. Check both flavors for unused branch expressions in successful jobs.

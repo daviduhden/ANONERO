@@ -283,19 +283,11 @@ class PayToManyViewModel : ViewModel() {
                     _error.value = PayToManyError.WALLET_NOT_OPEN
                     return@withLock null
                 }
-                when (keyImageAction(unknownKeyImages, wallet.isLightWallet)) {
-                    KeyImageAction.CONTINUE -> {
-                        Unit
-                    }
-
-                    KeyImageAction.EXCHANGE -> {
-                        return@withLock true
-                    }
-
-                    KeyImageAction.REQUIRE_FULL_NODE -> {
-                        _error.value = PayToManyError.KEY_IMAGES_REQUIRE_FULL_NODE
-                        return@withLock null
-                    }
+                val action = keyImageAction(unknownKeyImages, wallet.isLightWallet)
+                if (action == KeyImageAction.EXCHANGE) return@withLock true
+                if (action != KeyImageAction.CONTINUE) {
+                    _error.value = PayToManyError.KEY_IMAGES_REQUIRE_FULL_NODE
+                    return@withLock null
                 }
                 val insufficient =
                     try {
