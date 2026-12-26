@@ -214,7 +214,7 @@
     <string name="lws_supporting">服务器使用您的公开地址和私有查看密钥来查找收到的付款。仅凭此密钥无法花费您的资金。</string>
     <string name="lws_host">LWS 主机</string>
     <string name="lws_port">端口</string>
-    <string name="lws_privacy_warning">服务器可将您的地址与收款金额及每笔付款的大致时间关联起来。根据所选传输方式，运营者可能会看到您的 IP 地址。请尽量使用自己的服务器。</string>
+    <string name="lws_privacy_warning">服务器可将您的地址与收款金额及每笔付款的大致时间关联起来。根据所选传输方式，运营者可能会看到您的 IP 地址。请尽量使用自己的服务器。 登录时会请求完整扫描，并申请固定范围的 16 个账户，每个账户 256 个地址。服务器必须允许此范围并批准扫描。</string>
     <string name="lws_restart_warning">应用 LWS 需要重启应用。启用 LWS 时会忽略普通节点设置。轻钱包模式可能不支持所有服务器（尤其是子地址较多的钱包），并且在 %1$s 中属于实验性功能。</string>
     <string name="lws_saved_restart">已保存。请重启 %1$s 以使用此配置。</string>
     <string name="lws_error_host_empty">主机不能为空</string>

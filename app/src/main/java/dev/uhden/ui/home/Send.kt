@@ -139,11 +139,28 @@ enum class SpendType {
     SWEEP,
 }
 
+internal enum class KeyImageAction {
+    CONTINUE,
+    EXCHANGE,
+    REQUIRE_FULL_NODE,
+}
+
+internal fun keyImageAction(
+    unknown: Boolean,
+    lightWallet: Boolean,
+): KeyImageAction =
+    when {
+        !unknown -> KeyImageAction.CONTINUE
+        lightWallet -> KeyImageAction.REQUIRE_FULL_NODE
+        else -> KeyImageAction.EXCHANGE
+    }
+
 enum class SendError(
     @StringRes val messageRes: Int,
 ) {
     WALLET_NOT_OPEN(R.string.wallet_not_open),
     NOT_CONNECTED(R.string.wallet_not_connected_to_node_please_check_network),
+    KEY_IMAGES_REQUIRE_FULL_NODE(R.string.key_images_require_trusted_daemon),
     CONSTRUCTION_FAILED(R.string.transaction_construction_failed),
     INSUFFICIENT_FUNDS(R.string.total_exceeds_balance),
     INVALID_QR(R.string.invalid_qr_code),
@@ -197,6 +214,42 @@ class SendViewModel : ViewModel() {
             "unsigned transaction could not be written"
         }
     }
+
+    internal suspend fun requiresKeyImages(owner: WalletAccount): Boolean? =
+        withContext(Dispatchers.IO) {
+            walletState.walletNetworkMutex.withLock {
+                val wallet = owner.wallet
+                if (!walletState.isCurrentAccount(owner)) return@withLock null
+                if (walletState.offline || !walletState.isTransportApplied(wallet)) {
+                    _txComposeError.postValue(SendError.NOT_CONNECTED)
+                    return@withLock null
+                }
+                val unknown =
+                    try {
+                        wallet.hasUnknownKeyImages()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
+                        return@withLock null
+                    }
+                if (!walletState.isCurrentAccount(owner)) return@withLock null
+                when (keyImageAction(unknown, wallet.isLightWallet)) {
+                    KeyImageAction.CONTINUE -> {
+                        false
+                    }
+
+                    KeyImageAction.EXCHANGE -> {
+                        true
+                    }
+
+                    KeyImageAction.REQUIRE_FULL_NODE -> {
+                        _txComposeError.postValue(SendError.KEY_IMAGES_REQUIRE_FULL_NODE)
+                        null
+                    }
+                }
+            }
+        }
 
     internal suspend fun prepareTransaction(
         owner: WalletAccount,
@@ -702,10 +755,7 @@ fun SendScreen(
         scope.launch {
             try {
                 if (checkKeyImages) {
-                    val needsKeyImages =
-                        withContext(Dispatchers.IO) {
-                            wallet.hasUnknownKeyImages()
-                        }
+                    val needsKeyImages = sendViewModel.requiresKeyImages(currentOwner) ?: return@launch
                     if (!walletState.isCurrentAccount(currentOwner)) return@launch
                     if (needsKeyImages) {
                         qrScannerParam =

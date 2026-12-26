@@ -167,7 +167,7 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 grep -rn "ANONBAK2\|Salted__\|BACKUP_VERSION\|V2_ITERATIONS" app/src/main/java/dev/uhden
 grep -rn "premigrate\|recoverInterruptedMigration\|setPassword" app/src/main/java/dev/uhden
 grep -rn "PREFS_\|RESTORE_HEIGHT" app/src/main/java/dev/uhden/util/Prefs.kt
-grep -rn "85f036ba7019cd36f08e8a38a27c37ea7b522618\|v0.18.5.4" README.md external-libs
+grep -rn "618450bc6b3c9fc87f82156c9b6153f6af00b814\|v0.18.5.5" README.md external-libs
 git ls-tree HEAD external-libs/monero
 git -C external-libs/monero status --short
 ls external-libs/patches
@@ -195,3 +195,8 @@ AK004 warnings for relevance and run regression tests only in authorized CI.
 During backup compatibility review, verify both the complete four-file flat layout and rejection before materializing an oversized ZIP directory. Decompressed byte limits alone do not bound entry allocation.
 
 For v4 validate pinKeyedCopy after authenticated extraction. Preserve v1–v3 credential selection for payloads without that field. Never downgrade a v4 file for older readers.
+
+Compare the LWS server's nested Monero revision against the app gitlink
+without pulling a second wallet engine. Review changes in both directions
+of the wire contract and preserve existing cache indices, imported images
+and frozen outputs. Treat unsupported server fields as an explicit failure.

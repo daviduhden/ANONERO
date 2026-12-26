@@ -18,18 +18,69 @@
 
 package dev.uhden.util
 
+import dev.uhden.model.node.Node
 import dev.uhden.network.NodeNetwork
+import dev.uhden.network.ProxyEndpoint
 import dev.uhden.network.TransportConfig
+import dev.uhden.network.TransportEndpoint
 import dev.uhden.network.TransportMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LwsConfigTest {
     private fun external(mode: TransportMode): TransportConfig = TransportConfig(mode = mode, proxyHost = "127.0.0.1", proxyPort = 9050)
+
+    @Test
+    fun `native endpoint keeps the approved TLS address and excludes RPC credentials`() {
+        val lws = LwsConfig(true, "2001:db8::1", 8443, true)
+        val node = Node.fromSettings(lws.host, lws.port, "", "", lws = true, useTls = lws.useTls)
+        assertEquals(lws.address, node.rpcUrl)
+        assertFalse(node.trusted)
+        assertEquals("lws", node.name)
+        assertThrows(IllegalArgumentException::class.java) {
+            Node.fromSettings(lws.host, lws.port, "rpc", "", lws = true, useTls = true)
+        }
+    }
+
+    @Test
+    fun `login requires the approved daemon and the same acquired SOCKS endpoint on both clients`() {
+        val lws = LwsConfig(true, "server.onion", 8443)
+        val orbot = external(TransportMode.ORBOT)
+        val proxy = ProxyEndpoint("127.0.0.1", 9050)
+        val acquired = TransportEndpoint.Socks5(proxy)
+        val expected = proxy.formatted
+        val stale = proxy.copy(port = 9051).formatted
+        assertTrue(lws.matchesSession(orbot, acquired, lws.address, expected, expected))
+        assertFalse(lws.matchesSession(orbot, acquired, lws.address, stale, expected))
+        assertFalse(lws.matchesSession(orbot, acquired, lws.address, expected, stale))
+        assertFalse(lws.matchesSession(orbot, acquired, lws.address, stale, stale))
+        assertFalse(lws.matchesSession(orbot.copy(proxyPort = 9051), acquired, lws.address, expected, expected))
+        assertFalse(lws.matchesSession(orbot, acquired, lws.copy(port = 8444).address, expected, expected))
+        assertFalse(lws.matchesSession(orbot, acquired, lws.copy(useTls = true).address, expected, expected))
+        assertFalse(lws.matchesSession(orbot, TransportEndpoint.Direct, lws.address, "", ""))
+        assertFalse(lws.copy(enabled = false).matchesSession(orbot, acquired, lws.address, expected, expected))
+    }
+
+    @Test
+    fun `only VPN mode can use a direct session and embedded Tor needs a loopback listener`() {
+        val vpn = TransportConfig(mode = TransportMode.SYSTEM_VPN)
+        val lws = LwsConfig(true, "server.example", 8443, true)
+        val endpoint = TransportEndpoint.Socks5(ProxyEndpoint("127.0.0.1", 9050))
+        val address = endpoint.endpoint.formatted
+        assertTrue(lws.matchesSession(vpn, TransportEndpoint.Direct, lws.address, "", ""))
+        assertFalse(lws.matchesSession(vpn, TransportEndpoint.Direct, lws.address, address, address))
+        assertFalse(lws.matchesSession(vpn, endpoint, lws.address, address, address))
+        val onion = LwsConfig(true, "server.onion", 8443)
+        val remote = TransportEndpoint.Socks5(ProxyEndpoint("192.0.2.1", 9050))
+        val remoteAddress = remote.endpoint.formatted
+        assertTrue(onion.matchesSession(TransportConfig(), endpoint, onion.address, address, address))
+        assertFalse(onion.matchesSession(TransportConfig(), remote, onion.address, remoteAddress, remoteAddress))
+    }
 
     @Test
     fun `proxy loopback does not authorize cleartext view key disclosure`() {

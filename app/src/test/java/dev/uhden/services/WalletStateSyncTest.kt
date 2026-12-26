@@ -29,6 +29,27 @@ import org.junit.Test
 
 class WalletStateSyncTest {
     @Test
+    fun `light wallet scan clears progress on catch-up and invalid heights without granting connectivity`() =
+        runBlocking {
+            val state = WalletState()
+            state.hasManagedWallet = { true }
+            assertFalse(state.updateLwsProgress(42L, 100L))
+            assertTrue(state.isSyncing)
+            assertEquals(58L, state.syncProgress.first()?.left)
+            assertTrue(state.updateLwsProgress(100L, 100L))
+            assertFalse(state.isSyncing)
+            assertNull(state.syncProgress.first())
+            assertFalse(state.updateLwsProgress(99_999_999L, 100_000_000L))
+            assertEquals(1L, state.syncProgress.first()?.left)
+            assertFalse(state.updateLwsProgress(101L, 100L))
+            assertFalse(state.isSyncing)
+            assertNull(state.syncProgress.first())
+            assertFalse(state.updateLwsProgress(0L, 0L))
+            assertFalse(state.updateLwsProgress(-1L, 100L))
+            assertNull(state.connectionStatus.first())
+        }
+
+    @Test
     fun `sync completion clears progress and marks the wallet connected`() =
         runBlocking {
             val state = WalletState()

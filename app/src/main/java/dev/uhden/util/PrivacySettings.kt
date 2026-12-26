@@ -29,6 +29,7 @@ import androidx.core.content.edit
 import dev.uhden.network.NodeNetwork
 import dev.uhden.network.ProxyEndpoint
 import dev.uhden.network.TransportConfig
+import dev.uhden.network.TransportEndpoint
 import dev.uhden.network.TransportMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -306,9 +307,9 @@ data class LwsConsentApproval(
 )
 
 /**
- * A Monero light-wallet server compatible with the MyMonero/LWS REST API that wallet2
- * speaks in light-wallet mode. Only the wallet's view key and public address are sent;
- * the spend key never leaves the device. The server can still see every incoming
+ * An endpoint for the monero-lws REST API used by wallet2. Login uses the
+ * public address and view key. Requests also reveal scan and transaction metadata.
+ * The spend key never leaves the device. The server can still see every incoming
  * transaction, amount, and the approximate timing, and can lie about chain state.
  * Communications use the transport selected in TransportController; the destination
  * network must match that transport and only direct loopback may omit clearnet TLS.
@@ -326,6 +327,20 @@ data class LwsConfig(
             val uriHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
             return "${if (useTls) "https" else "http"}://$uriHost:$port"
         }
+
+    /** The acquired endpoint, wallet and manager must agree before wallet2 may log in. */
+    internal fun matchesSession(
+        transport: TransportConfig,
+        endpoint: TransportEndpoint,
+        daemon: String?,
+        managerProxy: String,
+        walletProxy: String,
+    ): Boolean {
+        if (!enabled || daemon != address || validate(host, port, useTls) != null || validateTransport(this, transport) != null) {
+            return false
+        }
+        return transport.matchesAppliedProxy(endpoint, managerProxy, walletProxy)
+    }
 
     companion object {
         const val DEFAULT_PORT = 8443
@@ -366,7 +381,8 @@ data class LwsConfig(
                         port = prefs.getInt(keys[2], DEFAULT_PORT),
                         useTls = prefs.getBoolean(keys[3], false),
                     )
-                if (loaded.enabled && validate(loaded.host, loaded.port, loaded.useTls) != null) {
+                // Editor defaults cannot authorize disclosure to a different port or a TLS downgrade.
+                if (loaded.enabled && (!keys.all(prefs::contains) || validate(loaded.host, loaded.port, loaded.useTls) != null)) {
                     loaded.copy(enabled = false)
                 } else {
                     loaded

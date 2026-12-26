@@ -83,7 +83,7 @@
     <string name="lws_supporting">The server uses your public address and private view key to detect incoming payments. It cannot spend your funds with that key.</string>
     <string name="lws_host">LWS host</string>
     <string name="lws_port">Port</string>
-    <string name="lws_privacy_warning">The server can link your address to incoming amounts and approximate payment times. Your transport may expose your IP address to the operator. Use a server you control when possible.</string>
+    <string name="lws_privacy_warning">The server can link your address to incoming amounts and approximate payment times. Your transport may expose your IP address to the operator. Use a server you control when possible. Login requests a full rescan and a fixed range of 16 accounts with 256 addresses each. The server must allow this range and approve the scan.</string>
     <string name="lws_restart_warning">Applying LWS requires an app restart. Normal node settings are ignored while LWS is enabled. Light-wallet mode may not support every server (notably subaddress-heavy wallets) and is experimental in %1$s.</string>
     <string name="lws_saved_restart">Saved. Restart %1$s to use this configuration.</string>
     <string name="lws_error_host_empty">Host cannot be empty</string>

@@ -126,7 +126,8 @@ class MoneroHandlerThread(
 
     // The last observed daemon height is a progress target for the active backend.
     override fun newBlock(height: Long) {
-        if (!canUseTransport) return
+        // The native LWS block event describes the chain tip, not the account scan.
+        if (wallet.isLightWallet || !canUseTransport) return
         val target = lastDaemonHeight ?: wallet.getDaemonBlockChainHeight().also { lastDaemonHeight = it }
         if (height >= 0 && target > 0 && canUseTransport) {
             val left = (target - height).coerceAtLeast(0)
@@ -140,9 +141,26 @@ class MoneroHandlerThread(
         refresh(false)
     }
 
+    private fun clearLwsProgress() {
+        if (wallet.isLightWallet && isCurrentSession) {
+            wallet.isSynchronized = false
+            walletState.clearSyncState()
+        }
+    }
+
+    private fun rejectLwsRefresh() {
+        if (!isCurrentSession) return
+        walletState.recordDaemonStatus(wallet, Wallet.ConnectionStatus.ConnectionStatus_Disconnected, -1L)
+        clearLwsProgress()
+        walletState.setLoading(false)
+        walletState.update()
+        scheduleReconnect()
+    }
+
     override fun refreshed() {
         if (!isCurrentSession) return
         if (!canUseTransport) {
+            clearLwsProgress()
             walletState.setLoading(false)
             return
         }
@@ -153,19 +171,13 @@ class MoneroHandlerThread(
                 null
             }
         if (wallet.isLightWallet && (walletStatus == null || walletStatus.status != Wallet.StatusEnum.Status_Ok)) {
-            walletState.recordDaemonStatus(
-                wallet,
-                Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
-                -1L,
-            )
-            walletState.setLoading(false)
-            walletState.update()
-            scheduleReconnect()
+            rejectLwsRefresh()
             return
         }
         val status = walletStatus?.connectionStatus ?: Wallet.ConnectionStatus.ConnectionStatus_Disconnected
         if (!canUseTransport) return
         if (status != Wallet.ConnectionStatus.ConnectionStatus_Connected) {
+            clearLwsProgress()
             walletState.recordDaemonStatus(wallet, status, -1L)
             if (status == Wallet.ConnectionStatus.ConnectionStatus_Disconnected) scheduleReconnect()
             walletState.setLoading(false)
@@ -175,20 +187,27 @@ class MoneroHandlerThread(
 
         val daemonHeight = wallet.getDaemonBlockChainHeight()
         if (!canUseTransport) return
+        val height = wallet.getBlockChainHeight()
+        if (!canUseTransport) return
+        if (wallet.isLightWallet && (daemonHeight <= 0L || height !in 0L..daemonHeight)) {
+            rejectLwsRefresh()
+            return
+        }
         lastDaemonHeight = daemonHeight
         walletState.recordDaemonStatus(wallet, status, daemonHeight)
         // LWS scan height may trail the chain without requiring reconnect.
-        val height = wallet.getBlockChainHeight()
         if (!wallet.isLightWallet && daemonHeight - height >= 2) {
             scheduleReconnect()
             return
         }
-        if (!wallet.isSynchronized && height >= 0 && daemonHeight >= height) {
+        if (wallet.isLightWallet) {
+            wallet.isSynchronized = walletState.updateLwsProgress(height, daemonHeight)
+        } else if (!wallet.isSynchronized && height >= 0 && daemonHeight >= height) {
             val progress = if (daemonHeight == 0L) 1f else (height.toDouble() / daemonHeight).toFloat()
             walletState.syncUpdate(SyncProgress(progress, daemonHeight - height))
         }
         recordHealthyRefresh()
-        wallet.setSynchronized()
+        if (!wallet.isLightWallet) wallet.setSynchronized()
         if (!wallet.store()) {
             Timber.tag("MoneroHandler").w("could not persist refreshed wallet state")
         }

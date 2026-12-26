@@ -60,7 +60,6 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 
@@ -349,7 +348,12 @@ class AnonWalletHandler(
             checkReconnectRouteCurrent(wallet, profile, applied)
             if (lightWallet) {
                 // Login must succeed after every init before refresh is restarted.
+                requireLwsSession(wallet)
+                wallet.setOffline(false)
+                checkReconnectRouteCurrent(wallet, profile, applied)
+                requireLwsSession(wallet)
                 check(wallet.loginToUntrustedLws()) { "LWS login failed" }
+                requireLwsSession(wallet)
             } else {
                 // Preserve the existing full-node trust policy after init.
                 check(wallet.setTrustedDaemon(true)) { "Could not apply daemon trust policy" }
@@ -454,6 +458,29 @@ class AnonWalletHandler(
 
     private fun requireAppliedProxy(wallet: Wallet) {
         check(hasAppliedTransport(wallet)) { "Wallet transport is unavailable" }
+    }
+
+    /** Check the exact native configuration immediately before disclosing the view key. */
+    private fun requireLwsSession(wallet: Wallet) {
+        val applied = checkNotNull(appliedTransport)
+        val manager = checkNotNull(WalletManager.instance)
+        check(
+            wallet.isInitialized && wallet.isLightWallet &&
+                !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
+                applied.wallet === wallet && manager.wallet === wallet &&
+                WalletSession.profile == applied.profile &&
+                LwsConfig.load(prefs, applied.profile) == applied.lws &&
+                transportController.config.value.sameRoute(applied.transport) &&
+                applied.lws.matchesSession(
+                    applied.transport,
+                    applied.authorization.endpoint,
+                    manager.getDaemonAddress(),
+                    manager.proxy,
+                    wallet.appliedProxy,
+                ) &&
+                appliedTransport === applied && !walletState.backgroundSyncFaulted &&
+                transportController.isCurrent(applied.authorization),
+        ) { "LWS session changed before login" }
     }
 
     private fun activateAppliedTransport(wallet: Wallet) {
@@ -854,23 +881,21 @@ class AnonWalletHandler(
         }
         if (host.isNotEmpty()) {
             var node =
-                checkNotNull(
-                    nodeFromPrefs(
-                        host,
-                        rpcPort,
-                        rpcUsername,
-                        rpcPassphrase,
-                        lwsActive,
-                        if (lwsActive) {
-                            lws.useTls
-                        } else if (prefs.contains(tlsKey)) {
-                            // A wrong-typed TLS flag fails closed toward TLS.
-                            prefs.safeBoolean(tlsKey, true)
-                        } else {
-                            false
-                        },
-                    ),
-                ) { "Invalid saved endpoint" }
+                Node.fromSettings(
+                    host,
+                    rpcPort,
+                    rpcUsername,
+                    rpcPassphrase,
+                    lwsActive,
+                    if (lwsActive) {
+                        lws.useTls
+                    } else if (prefs.contains(tlsKey)) {
+                        // A wrong-typed TLS flag fails closed toward TLS.
+                        prefs.safeBoolean(tlsKey, true)
+                    } else {
+                        false
+                    },
+                )
             if (!lwsActive &&
                 !NodeSelectionPolicy.accepts(transport, node, AnonConfig.getNetworkType())
             ) {
@@ -922,11 +947,14 @@ class AnonWalletHandler(
             if (host.isNotEmpty()) requireAppliedProxy(wallet)
             if (lwsActive) {
                 // Keep the remote index untrusted even when login fails or throws.
-                // Registers the public address + view key with the LWS and asks it to
-                // create the account if needed. wallet2 sends only these two values.
+                // wallet2 requests account creation with the public address and view key.
+                requireLwsSession(wallet)
+                wallet.setOffline(false)
+                requireLwsSession(wallet)
                 if (!wallet.loginToUntrustedLws()) {
                     throw Exception("LWS login failed")
                 }
+                requireLwsSession(wallet)
             } else if (host.isNotEmpty()) {
                 check(wallet.setTrustedDaemon(true)) { "Could not apply daemon trust policy" }
             } else {
@@ -1036,14 +1064,14 @@ class AnonWalletHandler(
                 "Wallet network settings changed while preparing LWS"
             }
             val node =
-                nodeFromPrefs(
+                Node.fromSettings(
                     lws.host,
                     lws.port,
                     "",
                     "",
                     lws = true,
                     useTls = lws.useTls,
-                ) ?: throw IllegalStateException("Invalid LWS endpoint")
+                )
             updateDaemon(wallet, node, lightWallet = true)
             requireAppliedProxy(wallet)
             check(wallet.init(0, lightWallet = true)) { "LWS initialization failed" }
@@ -1053,9 +1081,13 @@ class AnonWalletHandler(
             check(transportController.config.value.sameRoute(transport) && LwsConfig.load(prefs, profile) == lws) {
                 "Wallet network settings changed during LWS initialization"
             }
-            requireAppliedProxy(wallet)
-            check(wallet.loginToUntrustedLws()) { "LWS login failed" }
+            requireLwsSession(wallet)
+            // Offline mode disables wallet2's HTTP connector. Keep refresh paused
+            // and the UI offline until this exact session has authenticated.
             wallet.setOffline(false)
+            requireLwsSession(wallet)
+            check(wallet.loginToUntrustedLws()) { "LWS login failed" }
+            requireLwsSession(wallet)
             activateAppliedTransport(wallet)
             wallet.startRefresh()
         } catch (cancelled: CancellationException) {
@@ -1174,27 +1206,6 @@ class AnonWalletHandler(
         }
     }
 
-    private fun nodeFromPrefs(
-        host: String,
-        rpcPort: Int,
-        username: String,
-        password: String,
-        lws: Boolean,
-        useTls: Boolean,
-    ): Node? =
-        Node.fromJson(
-            JSONObject()
-                .apply {
-                    put(NodeFields.RPC_HOST.value, host)
-                    put(NodeFields.NODE_TLS.value, useTls)
-                    put(NodeFields.RPC_PORT.value, rpcPort)
-                    put(NodeFields.RPC_USERNAME.value, username)
-                    put(NodeFields.RPC_PASSWORD.value, password)
-                    put(NodeFields.RPC_NETWORK.value, AnonConfig.getNetworkType().toString())
-                    put(NodeFields.NODE_NAME.value, if (lws) "lws" else "anon")
-                },
-        )
-
     private fun persistNode(
         node: Node,
         profile: WalletProfile,
@@ -1277,7 +1288,8 @@ class AnonWalletHandler(
             if (lwsActive) check(wallet.setTrustedDaemon(false)) { "Could not apply daemon trust policy" }
             manager.setDaemon(node)
             requireAppliedProxy(wallet)
-            wallet.setOffline(false)
+            // LWS callers enable the connector after init and session validation.
+            wallet.setOffline(lwsActive)
             walletState.updateDaemon(
                 DaemonInfo(
                     daemon = node.hostPort,

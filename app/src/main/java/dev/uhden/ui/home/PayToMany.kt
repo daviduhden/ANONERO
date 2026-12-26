@@ -118,6 +118,7 @@ enum class PayToManyError(
 ) {
     WALLET_NOT_OPEN(R.string.wallet_not_open),
     NOT_CONNECTED(R.string.wallet_not_connected_to_node_please_check_network),
+    KEY_IMAGES_REQUIRE_FULL_NODE(R.string.key_images_require_trusted_daemon),
     EXPORT_FAILED(R.string.could_not_export_unsigned),
     INSUFFICIENT_FUNDS(R.string.total_exceeds_balance),
     CONSTRUCTION_FAILED(R.string.transaction_construction_failed),
@@ -282,7 +283,20 @@ class PayToManyViewModel : ViewModel() {
                     _error.value = PayToManyError.WALLET_NOT_OPEN
                     return@withLock null
                 }
-                if (unknownKeyImages) return@withLock true
+                when (keyImageAction(unknownKeyImages, wallet.isLightWallet)) {
+                    KeyImageAction.CONTINUE -> {
+                        Unit
+                    }
+
+                    KeyImageAction.EXCHANGE -> {
+                        return@withLock true
+                    }
+
+                    KeyImageAction.REQUIRE_FULL_NODE -> {
+                        _error.value = PayToManyError.KEY_IMAGES_REQUIRE_FULL_NODE
+                        return@withLock null
+                    }
+                }
                 val insufficient =
                     try {
                         total >= wallet.viewOnlyBalanceFor(owner.index)
@@ -438,6 +452,7 @@ private fun PaymentForm(
             try {
                 if (checkKeyImages) {
                     val needsKeyImages = viewModel.requiresKeyImages(currentOwner, clickTotal) ?: return@launch
+                    if (!walletState.isCurrentAccount(currentOwner)) return@launch
                     if (needsKeyImages) {
                         qrScannerParam =
                             SpendQRExchangeParam(

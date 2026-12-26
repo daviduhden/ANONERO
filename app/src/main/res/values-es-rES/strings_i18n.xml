@@ -83,7 +83,7 @@
     <string name="lws_supporting">El servidor usa tu dirección pública y tu clave privada de visualización para detectar los pagos recibidos. Esa clave no permite gastar tus fondos.</string>
     <string name="lws_host">Servidor LWS</string>
     <string name="lws_port">Puerto</string>
-    <string name="lws_privacy_warning">El servidor puede vincular tu dirección con los importes recibidos y la hora aproximada de cada pago. Según el transporte, el operador podría ver tu IP. Si puedes, usa tu propio servidor.</string>
+    <string name="lws_privacy_warning">El servidor puede vincular tu dirección con los importes recibidos y la hora aproximada de cada pago. Según el transporte, el operador podría ver tu IP. Si puedes, usa tu propio servidor. Al conectar se solicita un escaneo completo y un intervalo fijo de 16 cuentas con 256 direcciones cada una. El servidor debe permitir ese intervalo y aprobar el escaneo.</string>
     <string name="lws_restart_warning">Aplicar LWS requiere reiniciar la app. Los ajustes de nodo normal se ignoran mientras LWS está activado. El modo de monedero ligero puede no admitir todos los servidores (especialmente monederos con muchas subdirecciones) y es experimental en %1$s.</string>
     <string name="lws_saved_restart">Guardado. Reinicia %1$s para usar esta configuración.</string>
     <string name="lws_error_host_empty">El host no puede estar vacío</string>

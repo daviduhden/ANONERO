@@ -166,6 +166,8 @@ class AnonNeroService : Service() {
                                     showProgress(it)
                                 }
                             }
+                        } else {
+                            updates.trySend(Unit)
                         }
                     }
                 }

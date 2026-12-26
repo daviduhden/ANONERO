@@ -26,6 +26,26 @@ import org.junit.Test
 
 class LwsPersistenceTest {
     @Test
+    fun `missing endpoint fields never inherit consent from defaults or another profile`() {
+        val config = LwsConfig(true, "server.onion", 9443, true)
+        val complete =
+            WalletProfile.entries
+                .flatMap { profile ->
+                    LwsConfig.preferenceKeys(profile).zip(listOf<Any>(config.enabled, config.host, config.port, config.useTls))
+                }.toMap()
+        for (profile in WalletProfile.entries) {
+            val other = if (profile.isDecoy) WalletProfile.MAIN else WalletProfile.DECOY
+            for (missing in LwsConfig.preferenceKeys(profile)) {
+                val store = FakeSharedPreferences(complete - missing)
+                val loaded = LwsConfig.load(store.prefs, profile)
+                assertFalse(loaded.enabled)
+                assertTrue(LwsConfig.requiresConsent(loaded, config))
+                assertEquals(config, LwsConfig.load(store.prefs, other))
+            }
+        }
+    }
+
+    @Test
     fun `legacy main record loads while decoy starts disabled`() {
         val store =
             FakeSharedPreferences(

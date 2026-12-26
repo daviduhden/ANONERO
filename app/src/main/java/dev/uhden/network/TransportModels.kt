@@ -241,6 +241,31 @@ data class TransportConfig(
                 null
             }
 
+    /** Both wallet2 consumers must still use the endpoint from the current authorization. */
+    internal fun matchesAppliedProxy(
+        endpoint: TransportEndpoint,
+        managerProxy: String,
+        walletProxy: String,
+    ): Boolean {
+        if (managerProxy != walletProxy) return false
+        return when (endpoint) {
+            TransportEndpoint.Direct -> {
+                mode == TransportMode.SYSTEM_VPN && managerProxy.isEmpty()
+            }
+
+            is TransportEndpoint.Socks5 -> {
+                val proxy = endpoint.endpoint
+                val valid =
+                    if (mode.usesEmbeddedTor) {
+                        isValidLoopbackSocksEndpoint(proxy.host, proxy.port)
+                    } else {
+                        proxy == proxyEndpoint
+                    }
+                valid && managerProxy == proxy.formatted
+            }
+        }
+    }
+
     fun validationError(): TransportConfigError? {
         if (mode.usesEmbeddedTor || !mode.requiresProxy) return null
         if (proxyHost.isBlank()) return TransportConfigError.EXTERNAL_PROXY_REQUIRED

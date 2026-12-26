@@ -220,6 +220,26 @@ open class Node {
                     NetworkType.NetworkType_Stagenet -> 38081
                 }
 
+        /** Build a transient endpoint without serializing credentials into a node record. */
+        internal fun fromSettings(
+            host: String,
+            rpcPort: Int,
+            username: String,
+            password: String,
+            lws: Boolean,
+            useTls: Boolean,
+        ): Node {
+            require(!lws || (username.isEmpty() && password.isEmpty())) { "LWS cannot use RPC credentials" }
+            return Node().also {
+                it.host = host
+                it.rpcPort = rpcPort
+                it.username = username
+                it.password = password
+                it.name = if (lws) "lws" else "anon"
+                it.useTls = useTls
+            }
+        }
+
         fun fromJson(jsonObject: JSONObject?): Node? =
             try {
                 Node(jsonObject)

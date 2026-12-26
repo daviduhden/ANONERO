@@ -267,3 +267,23 @@ Before claiming per-profile circuits, verify that each wallet2 and LWS path
 can carry distinct ephemeral isolation credentials through the selected
 provider. Use controlled endpoints and inspect circuit reuse across reconnects
 and profile changes without recording wallet identifiers.
+
+## Native LWS route checks
+
+The [wire adapter](light-wallet-server.md) uses wallet2's existing HTTP
+client. Embedded kmp-tor, Orbot and InviZible Tor use onion destinations.
+Configure Tor bridges in the external provider. Embedded Tor has no bridge
+editor or bundled pluggable transport. i2pd, InviZible I2P and an official
+I2P Java SOCKS tunnel use I2P destinations. Custom SOCKS5 must match the
+selected network. A remote proxy requires TLS. Only system VPN permits an
+empty proxy for clearnet, with cleartext limited to loopback.
+
+Before and after login, compare the wallet and manager proxy strings with
+the authorized endpoint, the saved profile and exact URL. Monero's SOCKS
+connector parses literal addresses locally and passes hostnames to the
+proxy. Skip WalletImpl's locality and full-node sync probes for light
+sessions. A rejected proxy installs a failing connector and returns failure.
+Endpoint changes must invalidate scan and fee authorization. Never turn off
+certificate validation if the Android OpenSSL trust store is unavailable.
+Provider routing, bridge use, DNS behavior, VPN inclusion and the interval
+between network loss and socket closure require live observation.

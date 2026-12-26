@@ -247,3 +247,8 @@ Exercise valid IPv6, nested brackets, an old proxy alongside a partial modern
 record and explicit recovery in both flavors. Device checks still need to
 confirm no DNS or connection attempt before recovery. Roll back the reader
 change without migrating data and keep malformed records offline.
+
+Use TransportConfig.matchesAppliedProxy and LwsConfig.matchesSession around
+native login. Match the exact acquired listener, saved profile and HTTP scheme.
+Review the wallet2 connector and WalletImpl locality checks for DNS leakage.
+Exercise bridge routing through the configured external Tor provider.

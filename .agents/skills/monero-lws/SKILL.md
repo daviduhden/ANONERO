@@ -214,3 +214,25 @@ paused after write failure, including a failed disable attempt where the
 saved endpoint is preserved. Clear Tor event state on profile/wipe changes
 and verify local validation/static checks only; runtime DNS/TLS/wallet2
 behavior remains unverified without CI/native/device evidence.
+
+### Native wire and scan review
+
+Compare the server dispatch table, RPC writers, import status strings and
+REST fixtures against the [adapter](../../../external-libs/lws/lws_client.h).
+Preserve the server lookahead and fixed coverage window. Never disclose local
+restore height or counters. Require explicit scan approval, matching heights
+and prior output continuity. Keep private view-key copies scoped and remove
+upstream diagnostic excerpts before compiling. Check the CI fixture with
+malformed and incomplete responses. Its synthetic transport cannot verify
+a live server or the Android trust store.
+
+Keep wallet2 offline during LWS endpoint setup. After initialization, call
+`requireLwsSession` before enabling the native HTTP connector, immediately
+before login and again after login. Keep refresh paused until the last check.
+Review all three paths in `scripts/check-anonymity-boundaries.py` whenever
+startup, transport changes or reconnect move between methods.
+
+Verify that all profile keys exist before treating saved LWS settings as
+enabled. Never fill a missing TLS flag or port with editor defaults for login.
+Derive progress from the scan height, clear it on completion or disconnection
+and keep NERO's trusted-node requirement for importing unknown key images.

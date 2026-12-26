@@ -105,7 +105,6 @@ class WalletState {
     private var _blockUpdates = AtomicBoolean(false)
     val hideAmountsFlow = MutableStateFlow(false)
     private val _isLoading = MutableStateFlow(false)
-    private var _isSyncing = AtomicBoolean(false)
     private val _backgroundSync = MutableStateFlow(false)
 
     @Volatile
@@ -158,7 +157,7 @@ class WalletState {
     val balanceInfo: Flow<Long?> = _balanceInfo
     val unLockedBalance: Flow<Long?> = _unLockedBalance
     val isLoading: Flow<Boolean> = _isLoading
-    val isSyncing get(): Boolean = _isSyncing.get()
+    val isSyncing get(): Boolean = _syncProgress.value != null
     val backgroundSync get(): Boolean = _backgroundSync.value
     internal val backgroundSyncFaulted get() = nativeBackgroundSync == NativeBackgroundSync.FAULT
     val backgroundSyncRunning get(): Boolean = nativeBackgroundSync == NativeBackgroundSync.RUNNING
@@ -324,7 +323,6 @@ class WalletState {
         _connectionStatus.value = null
         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
         _isLoading.value = false
-        _isSyncing.set(false)
         _lightWallet.value = false
         if (!keepLock) {
             _backgroundSync.value = false
@@ -753,6 +751,21 @@ class WalletState {
         this._connectedDaemon.update { daemonInfo }
     }
 
+    /** LWS reports scan and chain heights separately. Only an exact positive match completes a scan. */
+    internal fun updateLwsProgress(
+        scanned: Long,
+        chain: Long,
+    ): Boolean {
+        if (chain <= 0L || scanned !in 0L until chain) {
+            clearSyncState()
+            return chain > 0L && scanned == chain
+        }
+        // A rounded Float can otherwise signal completion with blocks still outstanding.
+        val progress = (scanned.toDouble() / chain).toFloat().coerceAtMost(Math.nextDown(1f))
+        syncUpdate(SyncProgress(progress, chain - scanned))
+        return false
+    }
+
     fun syncUpdate(syncProgress: SyncProgress) {
         val done = syncProgress.progress == 1f || syncProgress.left == 0L
         val now = System.nanoTime()
@@ -761,7 +774,6 @@ class WalletState {
         }
         lastSyncPublishNanos = now
         _syncProgress.update { if (done) null else syncProgress }
-        _isSyncing.set(!done)
         if (done && !_offline.value && !backgroundSync && !backgroundSyncFaulted && hasManagedWallet()) {
             _connectionStatus.update { Wallet.ConnectionStatus.ConnectionStatus_Connected }
         }
@@ -771,7 +783,6 @@ class WalletState {
     internal fun clearSyncState() {
         lastSyncPublishNanos = 0L
         _syncProgress.value = null
-        _isSyncing.set(false)
     }
 
     fun toggleHideAmounts() {

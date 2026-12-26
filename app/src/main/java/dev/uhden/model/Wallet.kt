@@ -40,7 +40,7 @@ class Wallet {
     var isSynchronized = false
     var isInitialized = false
 
-    // True while wallet2 is talking to an LWS (MyMonero-compatible REST) server instead of a monerod.
+    // True while wallet2 is talking to a monero-lws server instead of a monerod.
     var isLightWallet = false
         private set
 

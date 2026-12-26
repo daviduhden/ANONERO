@@ -523,8 +523,8 @@ preserve recovery files and investigate before retrying.
 
 Use `main` as the sole development and release branch. Before creating
 an immutable annotated `v<SemVer>` tag, confirm that effective rules protect it against deletion
-and replacement. For 2.3.0, verify that `v*` covers the exact tag
-`v2.3.0`. A writer could otherwise redirect a trusted download to a
+and replacement. For 2.4.0, verify that `v*` covers the exact tag
+`v2.4.0`. A writer could otherwise redirect a trusted download to a
 different commit. Dispatch from `main` with the per-app environment gates,
 require the tag, checkout and build SHA to agree, and compare the signed
 draft against the run before publication. No wallet data belongs in these
@@ -596,3 +596,42 @@ Identity checks alone cannot serialize all pending native handle users. Race
 lock, close, transport replacement and account changes during construction and
 export in CI. Check the reviewed amounts and order on a private test network.
 If ownership differs, stop distribution and discard the draft before retrying.
+
+## Native LWS trust and recovery
+
+The assets are the address and view key, account linkage, balances, output
+ownership, spend authority and the selected network path. An operator can
+retain the view key, omit transfers, invent fees and heights, influence decoy
+selection and associate submission with previous queries. Proxy observers can
+correlate timing. Even a uniform scan request and provisioning window can
+identify the client implementation. Consent does not revoke a key already
+disclosed. Use a server you control. No scan request needs a seed, secret
+spend key, wallet birth height or local address counters.
+
+The [native client](architecture/light-wallet-server.md) checks profile and
+route before and after authentication. It requests coverage and a full scan,
+checks coherent heights, reconciles owned outputs and uses locally derived or
+explicitly imported images. Prior indices and frozen outputs must survive.
+An invalid response must not authorize a transaction or replace a validated
+snapshot with a partial list. A stale snapshot can remain visible offline.
+A consistent dishonest index can still hide activity or misrepresent the chain.
+The wallet cannot independently authenticate server-selected decoys or prove
+that a timed-out broadcast failed. Check transaction state before resubmitting.
+
+Preserve profile preference keys, wallet cache format, account ownership,
+signed-file restrictions and the distinction between ANON and NERO. Exercise
+the [regression matrix](build-and-release.md#native-lws-verification) with
+concurrent refresh, reads, store and close under native sanitizers. Require
+packet-level checks for proxy failure, TLS verification, DNS and VPN loss.
+On regression stop distribution, disable LWS explicitly and reopen with a
+separately approved full node for reconciliation. Roll back the native pins,
+adapter, CI and patches as a unit after reviewing cache compatibility. Never
+silently send the view key to a substitute operator.
+
+For upgrades to 2.4.0, reject an enabled light wallet record that lacks an
+explicit host, port or TLS setting. A missing field must never direct the view
+key to a default service. Test deletion of each field in both profiles.
+Keep NERO key image imports restricted to trusted full nodes. On restoration
+extend local address labels only after checking ownership within the fixed
+window. Cross-account notifications must exclude change. Check these cases
+with synthetic wallets before permitting distribution.

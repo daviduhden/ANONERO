@@ -314,7 +314,11 @@ required_lws_order = (
     "LwsConfig.load(prefs, profile)",
     "applyProxy(wallet, profile)",
     "updateDaemon(wallet, node, lightWallet = true)",
+    "requireLwsSession(wallet)",
+    "wallet.setOffline(false)",
     "wallet.loginToUntrustedLws()",
+    "activateAppliedTransport(wallet)",
+    "wallet.startRefresh()",
 )
 lws_positions = [reapply.find(marker) for marker in required_lws_order]
 if (
@@ -324,6 +328,21 @@ if (
     or "val wallet = manager.wallet" in reapply
 ):
     failures.append("LWS reapply must keep the initiating wallet and profile through login")
+
+login_sites = wallet_handler.split("wallet.loginToUntrustedLws()")
+if len(login_sites) != 4 or "wallet.setOffline(lwsActive)" not in wallet_handler:
+    failures.append("Review all LWS login paths and keep the connector offline during setup")
+for before, after in zip(login_sites[:-1], login_sites[1:], strict=True):
+    setup = before.rsplit("wallet.init(", 1)[-1]
+    guards = setup.split("wallet.setOffline(false)")
+    if (
+        len(guards) != 2
+        or any("requireLwsSession(wallet)" not in guard for guard in guards)
+        or "requireLwsSession(wallet)" not in after.split("wallet.startRefresh()", 1)[0]
+    ):
+        failures.append(
+            "Validate the LWS session before enabling HTTP, before login and after login"
+        )
 
 wipe = wallet_handler[wallet_handler.index("internal suspend fun wipe(") :]
 if (
@@ -462,7 +481,7 @@ lws_load = lws_config.split("fun load(", 1)[1].split("fun save(", 1)[0]
 if (
     "catch (_: ClassCastException)" not in lws_load
     or 'LwsConfig(enabled = false, host = "", port = DEFAULT_PORT, useTls = false)' not in lws_load
-    or "if (loaded.enabled && validate(loaded.host, loaded.port, loaded.useTls) != null)"
+    or "if (loaded.enabled && (!keys.all(prefs::contains) || validate(loaded.host, loaded.port, loaded.useTls) != null))"
     not in lws_load
 ):
     failures.append(
