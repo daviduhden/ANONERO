@@ -137,13 +137,7 @@ configuration into a direct connection or valid view-key consent. Serialize
 transport and LWS preference writes through the handler's wallet network lock
 and recheck the transport snapshot before committing consent.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Lifecycle and persistence pitfalls
 
 Keep the UseKtx exception confined to the implementation of commitEdit. The
 AndroidX extension returns Unit for synchronous edits. PIN, transport and wipe
@@ -209,11 +203,20 @@ undo history on disposal, and issue a fresh receive subaddress when Receive open
 
 Use the Gradle product roots `app/src/dev/uhden/anon` and
 `app/src/dev/uhden/nero` for product-specific resources. Keep shared Kotlin
-and JNI in `dev.uhden`. A localized app_name can supersede the default
-launcher label. Check both products in all supported locales, including
+and JNI in `dev.uhden`. Follow the [localization procedure](../localization/SKILL.md).
+A localized `app_name` can supersede the default launcher label. Check both products in all supported locales, including
 the resolved Android label, regular notifications and stealth redaction.
 
 For NERO payments, permit a view-only balance lookup only on an explicit
 `KeyImageAction.CONTINUE`. Exchange leaves the preflight before checking
 funds. LWS must surface the trusted-node requirement without opening the
 scanner. Check both flavors for unused branch expressions in successful jobs.
+
+## Maintenance & Continuous Learning
+
+When callback ownership changes, trace cancellation and late delivery after
+lock, profile switch and process recreation. Document which component owns
+recovery.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

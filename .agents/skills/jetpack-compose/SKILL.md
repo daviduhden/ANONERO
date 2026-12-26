@@ -33,7 +33,7 @@ Do not use for wallet state, Tor/LWS, JNI, or cryptographic changes.
 - The lock screen overlay must stay above content until wallet background sync has
   exited. Do not dismiss it optimistically on PIN entry.
 - All user-visible text comes from resources. Supported locales are base, `es-rES`,
-  `ru-rRU`, and `b+zh+Hans`. Placeholders and plural quantities must match.
+  `ru-rRU`, and `b+zh+Hans`. Preserve placeholders and use each locale’s plural rules.
 - Do not put seeds, passphrases, PINs, wallet passwords, or full sensitive data in
   previews, `contentDescription`, test tags, or error text.
 - Keep navigation type-safe: use the existing serializable route classes in
@@ -56,13 +56,9 @@ Do not use for wallet state, Tor/LWS, JNI, or cryptographic changes.
 3. **Collect state correctly.** Use `collectAsState` or `asLiveData().observeAsState`
    consistent with the screen. Keep `remember` only for ephemeral UI state (dialog
    visibility, text field buffer).
-4. **Add resources.** Add the base string to `values/strings.xml` or
-   `values/strings_i18n.xml`, then all supported locales (`es-rES`, `ru-rRU`,
-   `b+zh+Hans`).
-   Use placeholders instead of string concatenation and `plurals` for dynamic counts
-   (Spanish requires `one`/`many`/`other`, Russian `one`/`few`/`many`/`other`, Chinese
-   `other`). Complete sentences must be localized as whole templates, never concatenated
-   from translated fragments. Keep technical/product terms consistent across locales:
+4. **Add resources.** Follow the [localization procedure](../localization/SKILL.md)
+   for every catalog, plural quantity and product label. Translate complete
+   sentences and pass values as arguments. Keep technical/product terms consistent across locales:
    Spanish `monedero`, `frase de paso`, `modo discreto`; Russian `подадрес`,
    `PIN принуждения`, `seed-фраза`; Chinese `查看密钥`, `密钥映像`, `明网`,
    `代币控制`. Do not translate identifiers, protocol tokens, or backup formats.
@@ -186,13 +182,7 @@ changes, and show offline or view-only balance validation inline instead of defe
 to construction. Enable the close/finish CTA for signed and unsigned QR exports when a
 file fallback exists even if animated QR encoding failed.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## State and accessibility pitfalls
 
 For camera-backed AndroidView instances, dispose the exact bound use cases
 and reject results posted by previous compositions. Camera provider completion
@@ -281,3 +271,12 @@ a disposable wallet. These checks cannot revoke an already shared signature
 or interrupt an in-flight native operation. Block distribution if account
 identity cannot be confirmed. Revert the affected UI together with its tests
 and revalidate before resuming distribution.
+
+## Maintenance & Continuous Learning
+
+For each changed route, record what survives recreation, what lock must discard
+and how accessibility users receive the result. Check localized controls with
+the [localization skill](../localization/SKILL.md).
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.
