@@ -399,10 +399,11 @@ cannot guarantee erasure from flash storage, other devices, or exported backups.
 
 The [native patch series](../external-libs/patches/README.md) contains seven
 LGPL-3.0 patches adapted from `monero_c`, an Apache-2.0 patch for HTTPS
-enforcement, and two container-only project patches for dependency build
-issues/compiler diagnostics. Those dependency patches touch upstream
-MIT-licensed headers; verify their notices in the pinned sources before
-distribution. Version pins, checksums,
+enforcement, two wallet2 LWS patches and three container-only patches.
+Verify the upstream MIT header notices and the Blockchain Commons Bytewords
+license before distribution. The Bytewords change rejects unsupported styles
+even without assertions. It cannot authenticate exchanged data. Check both
+UR directions on each ABI and hold distribution if decoding changes. Version pins, checksums,
 and protected signing jobs constrain the build inputs and signing identities. The project does not include a
 Gradle dependency lockfile or dependency verification metadata. A compromised
 dependency, runner, or signing secret can still compromise a release.

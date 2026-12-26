@@ -1,0 +1,14 @@
+ANONERO 2.4.0
+
+ANONERO includes the Monero wallet library and the monero-lws wire reader.
+See monero.txt and monero-lws.txt for their BSD notices, rapidjson.txt for
+the JSON parser and bc-ur.txt for the Blockchain Commons Bytewords codec.
+
+The Monero wallet library includes changes adapted from monero_c under
+the GNU Lesser General Public License version 3. See LGPL-3.0.txt and
+GPL-3.0.txt. The project's own Apache license is in Apache-2.0.txt.
+
+Source, patch provenance and build scripts for this version are at
+https://github.com/daviduhden/ANONERO/tree/v2.4.0
+See external-libs/patches/README.md and docs/build-and-release.md for
+the pinned upstream sources and how to rebuild and relink the wallet.

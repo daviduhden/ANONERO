@@ -200,8 +200,8 @@ setup rejection followed by failed native close before releasing.
 When classifying native diagnostics, separate Clang's template instantiations
 by ABI. Confirm which CBOR length the specialization can select before
 attributing a runtime shift. For easylogging++, inspect default arguments
-as well as explicit calls. Verify the container's two header hash pairs,
-both archive builds and the native manifest before closing either diagnostic.
+as well as explicit calls. Verify the container's three file hash pairs,
+both archive builds and the native manifest before closing a diagnostic.
 
 Review erased collection semantics separately from JNI descriptors. For coin
 control, all three construction exports require a non-null key-image list.

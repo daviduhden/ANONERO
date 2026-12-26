@@ -35,14 +35,14 @@ The build is intended to be reproducible. Treat every pin as a security input.
   container copy. Never commit a locally modified Monero tree.
 
 The eight wallet API patches and LWS patches 0011 and 0012 are applied before recursive submodule
-initialization. Two dependency header patches, 0009 and 0010, apply only in the
+initialization. Three dependency patches, 0009, 0010 and 0013, apply only in the
 container. Keep the toolchain and dependency fetch layers independent of those
-patches. Verify both whole-header SHA-256 pairs against the pinned sources
+patches. Verify all three whole-file SHA-256 pairs against the pinned sources
 and review the [patch provenance](patches/README.md) on any change.
 
 Seven patches are adapted from `monero_c` and are LGPL-3.0; keep the licence file with
 them and do not relicense them as Apache-2.0. `0008-enforce-tls-for-https-daemon-address.patch`
-and the two dependency fixes are project-original and Apache-2.0.
+and the three dependency fixes are project-original and Apache-2.0.
 
 ## 3. Hard rules
 
@@ -89,7 +89,7 @@ If restoring or changing the patch series:
   in the accompanying documentation. For header-only edits, compare the
   bytes from the first diff onward against the previous revision.
 - Keep the explicit container-only exclusions in `apply.sh` synchronized
-  with the Containerfile. It must apply both dependency patches after
+  with the Containerfile. It must apply all three dependency patches after
   checkout, before compiling Monero. Preserve the native manifest glob.
 - Keep the marker check (`struct CoinsInfo`) consistent with the first/last patch.
   `apply.sh` also checks the TLS marker in `src/wallet/api/wallet.cpp` so an existing
@@ -153,7 +153,7 @@ list, the native API selector or the NDK pin.
 
 When B2 reports no matching Histogram install alternative, inspect the
 local visibility requirement against the parent Jamroot. Keep the parent
-hidden visibility and warning flags intact. Reassess the Android-only
+hidden visibility and warning flags intact. Reassess the Linux and Android
 workaround on every Boost update and check both ABI outputs and JNI links.
 
 ### Wallet API diagnostic review
@@ -197,3 +197,8 @@ by confirmed outputs whose ownership wallet2 verified locally.
 Before removing a local pending transaction compare the exact input key image
 set with locally verified spends. A matching server hash and amount alone
 cannot release a reservation. Reject a confirmed spend that returns to the pool.
+
+Verify the libzmq configuration against the selected NDK's llvm-nm and
+llvm-objdump and the isolated target pkg-config directory. Preserve host
+compiler discovery for Linux. Report the generated CMake platform and
+compiler for all three native builds.

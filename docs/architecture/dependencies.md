@@ -60,7 +60,7 @@ Changing the target SDK calls for a separate review of Android behavior.
 The Git entry for `external-libs/monero` pins the upstream tree. The
 [patch script](../../external-libs/patches/apply.sh) applies the wallet API
 patches in filename order. The [Containerfile](../../external-libs/Containerfile)
-applies the two dependency patches to its source copy. Review the pin and
+applies the three dependency patches to its source copy. Review the pin and
 patches together with the calls in
 [the JNI adapter](../../app/src/main/cpp/anonero.cpp). Preserve upstream
 attribution and the license for each patch.
@@ -84,8 +84,8 @@ attribution and the license for each patch.
 ## Native dependency patch review
 
 A malformed or unexpected build input could change the bytes exchanged
-between wallets or cause a logging failure. The two dependency patches act
-on the container's copy after nested checkout. Verify both whole headers
+between wallets or cause a logging failure. The three dependency patches act
+on the container's copy after nested checkout. Verify all three source files
 against the pinned inputs and expected results. Keep earlier dependency
 layers independent of this step. No data leaves the wallet through these
 changes and no additional logging or identifiers are introduced.
@@ -94,6 +94,9 @@ changes and no additional logging or identifiers are introduced.
   compiles shifts by 32–56 bits even though `length` can only select zero,
   one, two or four bytes for this type. Widen only the four high-byte
   operands. Preserve low bytes, ordering, fallthrough and CBOR length.
+- An invalid Bytewords style must fail with a fixed exception in release
+  builds. Check the standard, URI and minimal forms and invalid-style handling
+  with assertions disabled. Rejected QR content must never enter a wallet.
 - In easylogging++, omitting the prefix would construct a string from
   a null pointer. Use an empty string, which the implementation treats
   as no prefix. Explicit prefix arguments and log filtering stay unchanged.
@@ -161,7 +164,7 @@ The pinned Boost distribution builds static Android libraries. B2 also
 evaluates shared install aliases for the header-only Histogram project.
 A local visibility requirement for examples makes every Android alternative
 ineligible. See [upstream fix 433](https://github.com/boostorg/histogram/pull/433).
-In the checksum-verified Android source copy, remove only that redundant
+In the checksum-verified Linux and Android source copies, remove only that redundant
 project requirement. Keep the parent hidden visibility and all warning flags.
 Reject missing or ambiguous markers. No Monero, network or wallet code changes.
 Confirm the selected toolchain, static libraries, hidden visibility, absence
@@ -211,7 +214,7 @@ For each upgrade, resolve both tags and their peeled commit IDs with
 server dispatch limits, tests and source notices. Compare the LWS Monero
 gitlink with the app pin. Verify the archive digest independently. Change
 the gitlink, native pins, version catalog, CI checks and patch bases together.
-Reapply from clean sources, verify both dependency header hashes, update the
+Reapply from clean sources, verify all three dependency file hashes, update the
 [wire contract](light-wallet-server.md) and regenerate the embedded Release jobs.
 
 The new reader carries the Monero Project BSD-3-Clause notice in the
@@ -220,3 +223,11 @@ Monero and RapidJSON and check the exact transitive archive inventory in both
 ABIs. Existing LGPL-3.0 patch and static linking obligations, including source
 availability and relinking materials, still require distribution review.
 The source comparison alone cannot establish license compliance of an APK.
+
+The native build limits Android pkg-config metadata to the target sysroot
+and uses the NDK symbol and object inspection tools. The Linux contract
+uses the container's native toolchain. Check libzmq's resolved configuration
+and the generated Monero platform files before attributing any warning to
+a compiler. The Android packages carry [license notices](../../app/src/main/assets/licenses/NOTICE.txt)
+for the wallet, reader, RapidJSON and Bytewords. Reconcile all linked inputs
+with their redistribution terms before promoting a draft.

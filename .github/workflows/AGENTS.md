@@ -341,3 +341,7 @@ from source and SDK scripts.
 Keep the Linux LWS contract isolated with networking disabled. Match the
 version catalog, archive SHA-256, adapter and fixture to the checked-out
 source and mirror every inventory change in install-native-archives.sh.
+
+Inspect both Kotlin compilation logs even if every JVM test passes. Check
+unused expressions in preflight branches against the corresponding decision
+tests. Preserve terminal error and exchange paths ahead of balance checks.

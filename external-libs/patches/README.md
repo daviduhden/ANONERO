@@ -5,7 +5,7 @@ JNI adapter and related wallet-API surface. `apply.sh` applies 0001–0008 and 0
 order with `git apply --index`. Apply against the pinned tree directly. Intermediate
 blob hashes from patch development may be absent from a shallow checkout.
 A rejected hunk must stop the build. The [Containerfile](../Containerfile) applies
-0009 and 0010 only to its source copy after nested submodule checkout.
+0009, 0010 and 0013 only to its source copy after nested submodule checkout.
 
 ## Base
 
@@ -115,7 +115,7 @@ patches are applied:
 
 ## Dependency patches
 
-The project-authored changes in 0009 and 0010 carry the Apache-2.0 notice
+The project-authored changes in 0009, 0010 and 0013 carry the Apache-2.0 notice
 in each patch. Retain the original MIT notices for the affected headers.
 
 - [0009](0009-easylogging-empty-prefix.patch) gives the filename formatter an
@@ -125,12 +125,17 @@ in each patch. Retain the original MIT notices for the affected headers.
   shifts. The [CBOR-lite header](https://github.com/MrCyjaneK/bc-ur/blob/d82e7c753e710b8000706dc3383b498438795208/src/cbor-lite.hpp)
   credits Isode Limited and others.
 
-Both files remain in the native manifest's patch glob. The container copies
+- [0013](0013-bc-ur-bytewords.patch) rejects unknown encoding styles in
+  release builds where assertions are disabled. Keep the Blockchain Commons
+  [BSD-2-Clause-Patent notice](../../app/src/main/assets/licenses/bc-ur.txt)
+  with the binary and preserve the original source attribution.
+
+All three files remain in the native manifest's patch glob. The container copies
 these patches after the toolchain and standalone dependencies. Changing one
 invalidates the Monero build layer. A fresh copy of the pinned tree receives
 each patch once, including on repeated builds from a previously prepared
-wallet API checkout. Header SHA-256 checks before and after application
-reject modified inputs and incomplete results. Keep the two filenames in
+wallet API checkout. Whole-file SHA-256 checks before and after application
+reject modified inputs and incomplete results. Keep the three filenames in
 sync with the exclusions in `apply.sh`.
 
 ## Validation

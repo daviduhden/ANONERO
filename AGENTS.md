@@ -56,7 +56,7 @@ archives produced by `external-libs/`. There is no project-owned Java.
 - `external-libs/monero` is a git submodule pinned to
   `618450bc6b3c9fc87f82156c9b6153f6af00b814` (README: Monero `v0.18.5.5`).
 - `external-libs/patches/` contains the eight wallet-API patches (seven from `monero_c`
-  plus one project-original TLS-enforcement patch), two native LWS patches, two container-only dependency fixes, `apply.sh`, and `README.md`. The
+  plus one project-original TLS-enforcement patch), two native LWS patches, three container-only dependency fixes, `apply.sh`, and `README.md`. The
   series is adapted from the `monero_c` Monero patches and applies to
   the pinned commit; see `external-libs/patches/README.md` for provenance and license.
 - monero-lws v1.0.6 is pinned to `59bd4984b768eb349953bae7269c8b216f301c11`
@@ -773,8 +773,8 @@ Rules for documentation:
   syncing. LWS sees the view key and incoming transaction metadata.
 - Seven patches of the series are adapted from the `monero_c` lineage and are licensed
   under LGPL-3.0; `0008-enforce-tls-for-https-daemon-address.patch` is project-original
-  and Apache-2.0. Container-only patches 0009 and 0010 are project-original Apache-2.0;
-  verify the upstream MIT notices in the pinned headers before redistribution. See
+  and Apache-2.0. Container-only patches 0009, 0010 and 0013 are project-original Apache-2.0;
+  verify the upstream MIT header notices and BSD-2-Clause-Patent Bytewords notice before redistribution. See
   `external-libs/patches/README.md` and `external-libs/patches/LICENSE-LGPL-3.0`.
 - Signed-file relay is disabled in both ANON and NERO. Resume it only when wallet2 can
   validate actual outputs, fees, payment ID and change against the reviewed payment and

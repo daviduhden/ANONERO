@@ -422,3 +422,8 @@ Require separate integration evidence for both.
 Run the Linux codec fixture with networking disabled. Include every LWS
 input and build.sh in the native manifest and the consumer's independently
 computed inventory. Keep Linux executables out of Android artifacts.
+
+Compare native diagnostics separately for Linux and each Android ABI.
+Check the resolved CMake compiler, target, NDK symbol tool and target
+pkg-config metadata. Include the Bytewords container patch in provenance
+and verify all three dependency hashes before and after application.

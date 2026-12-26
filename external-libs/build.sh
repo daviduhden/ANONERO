@@ -167,7 +167,13 @@ cc() {
         export TC=$TC_DIR
         export CC=$CLANG-clang CXX=$CLANG-clang++
         export AR=$TC/bin/llvm-ar RANLIB=$TC/bin/llvm-ranlib STRIP=$TC/bin/llvm-strip
+        export NM=$TC/bin/llvm-nm OBJDUMP=$TC/bin/llvm-objdump
+        # Host pkg-config reads target metadata only. Our .pc prefixes already
+        # contain the absolute NDK sysroot, so do not prefix them a second time.
+        unset PKG_CONFIG_PATH PKG_CONFIG_SYSROOT_DIR
+        export PKG_CONFIG=/usr/bin/pkg-config PKG_CONFIG_LIBDIR=$PREFIX/lib/pkgconfig
         export PATH=$TC/bin:$PATH
+        [[ -x "$NM" && -x "$OBJDUMP" && -x "$PKG_CONFIG" ]]
     fi
 }
 
@@ -221,13 +227,13 @@ dep_boost() {
         --with-chrono --with-date_time --with-filesystem --with-program_options --with-regex
         --with-serialization --with-system --with-thread --with-locale
         threading=multi)
+    # Boost.Histogram #433 affects the generated install aliases on Linux
+    # and Android. Retain the parent hidden visibility and warning flags.
+    local histogram=libs/histogram/build.jam
+    grep -Eq '^[[:space:]]+<visibility>hidden[[:space:]]*$' Jamroot
+    [[ $(grep -Ec '^[[:space:]]+<local-visibility>hidden[[:space:]]*$' "$histogram") == 1 ]]
+    sed -i '/^[[:space:]]*<local-visibility>hidden[[:space:]]*$/d' "$histogram"
     if android; then
-        # Boost.Histogram #433. The local requirement also reaches generated
-        # install aliases. Retain the parent hidden visibility and warning flags.
-        local histogram=libs/histogram/build.jam
-        grep -Eq '^[[:space:]]+<visibility>hidden[[:space:]]*$' Jamroot
-        [[ $(grep -Ec '^[[:space:]]+<local-visibility>hidden[[:space:]]*$' "$histogram") == 1 ]]
-        sed -i '/^[[:space:]]*<local-visibility>hidden[[:space:]]*$/d' "$histogram"
         echo "using clang : android : ${CXX} : <compileflags>--sysroot=${TC}/sysroot <compileflags>-I${PREFIX}/include <linkflags>--sysroot=${TC}/sysroot <linkflags>-L${PREFIX}/lib <linkflags>-liconv <archiver>${AR} <ranlib>${RANLIB} ;" >user-config.jam
         ./b2 "${B2[@]}" --user-config=user-config.jam runtime-link=static \
             --build-dir=android --stagedir=android \
@@ -289,7 +295,15 @@ dep_zmq() {
     ZMQF=()
     android || ZMQF=(--disable-Werror)
     ./configure --prefix="$PREFIX" "${HOSTF[@]}" --enable-static --disable-shared --with-pic \
-        --without-libsodium --disable-curve --without-documentation "${ZMQF[@]}"
+        --without-libsodium --disable-curve --without-docs "${ZMQF[@]}"
+    if android; then
+        grep -E '^(CC|CXX|NM|PKG_CONFIG|host)=' config.log
+        grep -Fx "NM='$NM'" config.log
+        grep -Fx "OBJDUMP='$OBJDUMP'" config.log
+        grep -Fx "PKG_CONFIG='$PKG_CONFIG'" config.log
+        [[ $("$PKG_CONFIG" --variable=pcfiledir openssl) == "$PKG_CONFIG_LIBDIR" ]]
+        printf 'Android pkg-config directory: %s\n' "$PKG_CONFIG_LIBDIR"
+    fi
     make -j"$NPROC" && make install
 }
 
@@ -344,6 +358,16 @@ dep_utf8proc() {
     cmake -DCMAKE_INSTALL_PREFIX="$PREFIX" "${cmake_flags[@]}" .. && make -j"$NPROC" && make install
 }
 
+report_monero_toolchain() {
+    local build=$MONERO/build/release
+    # Print the configured compiler and platform after CMake resolves the toolchain.
+    grep -hE '^set\(CMAKE_(CXX_COMPILER|CXX_COMPILER_VERSION|SYSTEM_NAME|SYSTEM_PROCESSOR|SYSTEM_VERSION) ' \
+        "$build"/CMakeFiles/*/CMake{CXXCompiler,System}.cmake
+    if android; then
+        grep -E '^(ANDROID_ABI|ANDROID_PLATFORM|CMAKE_NM):' "$build/CMakeCache.txt"
+    fi
+}
+
 step_monero() {
     echo "$LWS_SHA256  $SRC/monero-lws.tar.gz" | sha256sum -c
     mkdir -p "$MONERO/external/lws"
@@ -371,6 +395,7 @@ step_monero() {
             -D STACK_TRACE=OFF -D CMAKE_POSITION_INDEPENDENT_CODE=ON \
             -D BUILD_64="$([ "$ABI" = arm64-v8a ] && echo ON || echo OFF)" \
             -D BUILD_TAG="android-$ABI"
+        report_monero_toolchain
         cmake --build "$MONERO/build/release" --parallel "$NPROC"
     else
         # Point CMake at our prefix rather than the system. STATIC stays OFF:
@@ -383,6 +408,7 @@ step_monero() {
             -D CMAKE_POSITION_INDEPENDENT_CODE=ON -D BUILD_TAG="linux-x64" \
             -D CMAKE_PREFIX_PATH="$PREFIX" -D BOOST_ROOT="$PREFIX" \
             -D BOOST_IGNORE_SYSTEM_PATHS=ON -D OPENSSL_ROOT_DIR="$PREFIX" ../..
+        report_monero_toolchain
         make wallet_api polyseed_wrapper anonero_lws_contract -j"$NPROC"
     fi
     # wallet_api is EXCLUDE_FROM_ALL.  Build it (and the Polyseed wrapper the JNI

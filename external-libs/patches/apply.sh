@@ -84,9 +84,9 @@ EOF
     # Numeric filename prefixes define application order. The nested gitlinks
     # from the series must be present before the recursive submodule update.
     for patch in "$PWD"/*.patch; do
-        # Dependency headers are patched only in the container's source copy.
+        # Dependency files are patched only in the container's source copy.
         case ${patch##*/} in
-            0009-easylogging-empty-prefix.patch | 0010-bc-ur-wide-shifts.patch) continue ;;
+            0009-easylogging-empty-prefix.patch | 0010-bc-ur-wide-shifts.patch | 0013-bc-ur-bytewords.patch) continue ;;
         esac
         git -C "$MONERO" apply --index "$patch"
     done

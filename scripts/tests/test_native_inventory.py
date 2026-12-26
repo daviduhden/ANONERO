@@ -34,6 +34,19 @@ class NativePatchGuardTest(unittest.TestCase):
         self.assertIn('git -C "$MONERO" apply --index "$patch"', apply)
         self.assertIn("awk -f check-commit-ur.awk", apply)
 
+    def test_bytewords_style_failure_is_independent_of_assertions(self):
+        patches = ROOT / "external-libs/patches"
+        name = "0013-bc-ur-bytewords.patch"
+        patch = (patches / name).read_text(encoding="utf-8")
+        self.assertEqual(patch.count("-    assert(false);"), 2)
+        self.assertEqual(
+            patch.count('+    throw std::runtime_error("Invalid Bytewords style.");'), 2
+        )
+        self.assertIn(name, (patches / "apply.sh").read_text(encoding="utf-8"))
+        container = (patches.parent / "Containerfile").read_text(encoding="utf-8")
+        self.assertEqual(container.count("external/bc-ur/src/bytewords.cpp"), 2)
+        self.assertIn("/external-libs/" + name, container)
+
     def test_added_native_code_does_not_regress_dead_or_tautological_checks(self):
         coin_control = (ROOT / "external-libs/patches/0005-coin-control.patch").read_text(
             encoding="utf-8"
