@@ -6,8 +6,8 @@ disclosed; security protects funds, keys, backups, integrity, and
 communications.
 
 The app aims to limit who can connect your identity to your wallet activity.
-It defaults to embedded Tor, keeps wallet secrets on the device, and requires
-consent before sharing a private view key with a light wallet server. Each
+It defaults to embedded Tor, signs locally and requires consent before
+sharing a private view key with a light wallet server. Each
 protection has a specific scope. For example, Tor can hide your IP address from
 a server that still learns when you synchronize.
 
@@ -15,6 +15,10 @@ A private transaction can still be linked to an exchange account, a payment
 request, or a particular time. A compromised device can expose keys even when
 the network path is private. No configuration guarantees anonymity or fund
 safety, and static review is not a runtime or cryptographic proof.
+
+For definitions, see [wallet and privacy terms](reference/terminology.md).
+Use the [route matrix](architecture/network-transport.md#choose-a-route)
+to check which providers can reach each destination.
 
 ## Assets
 
@@ -280,9 +284,9 @@ wallet closed.
   receives the public address and view key, can observe incoming transactions/amounts/timing,
   and can lie about chain state.
 - Clearnet LWS requires TLS except for loopback in system VPN mode with a
-  local server. `.onion` and `.i2p` endpoints use `http://` and rely on their transport,
-  but a non-loopback `CUSTOM_PROXY` requires TLS for LWS and RPC because SOCKS5 leaves
-  the device-to-proxy hop unencrypted and that hop carries the view key. Patch
+  local server. Onion and I2P endpoints can use HTTP through a local
+  proxy. A non-loopback `CUSTOM_PROXY` requires TLS for both LWS and RPC.
+  SOCKS5 alone would expose the view key on the device-to-proxy hop. Patch
   `0008-enforce-tls-for-https-daemon-address.patch` (case-insensitive `https://`) and the
   explicit JNI TLS flag force `WalletImpl::doInit` TLS instead of wallet2's autodetection.
   Upstream `WalletManagerImpl::setDaemonAddress` keeps autodetect; do not call
@@ -300,10 +304,11 @@ wallet closed.
   share the wallet network lock, and consent uses a typed baseline+approved server
   approval rechecked against the saved baseline and transport snapshot before commit.
   Disabling LWS preserves the saved endpoint. An enabled record that is semantically
-  invalid loads disabled. LWS hosts may be strict IPv4 or IPv6 literals (with or without
-  brackets; normalized without brackets for storage and bracketed in URIs), DNS names,
-  or `.onion`/`.i2p`; malformed values and numeric lookalikes are not handed to DNS.
-  Loopback aliases normalize to `127.0.0.1`; IPv6 loopback `::1` is accepted.
+  invalid loads disabled. Hosts can be IPv4 or IPv6 literals, DNS names,
+  or onion or I2P addresses. Only IPv6 accepts brackets. The app removes
+  them for storage and restores them in URIs. It maps `localhost` to
+  `127.0.0.1` and accepts IPv6 loopback `::1`. Malformed numeric addresses
+  fail validation before connection.
 - The JNI adapter reads back the wallet2 trust flag after setting it. Startup,
   reconfiguration, and reconnect require an untrusted LWS before and after
   login. A failed login cannot trigger a fallback to a full node. In contrast,
@@ -321,13 +326,15 @@ wallet closed.
   numeric remote address, but a remote proxy requires TLS for LWS/RPC by policy. See
   [network transport](architecture/network-transport.md) for provider requirements and
   DNS limitations. Clearnet full-node RPC requires TLS except direct loopback in
-  system-VPN mode; automatic node selection and trust preference are off by default, and
-  newly added nodes are not implicitly trusted. Wallet2 `socks5://`, IPv6 authority, DNS
+  system VPN mode. Automatic node selection and preference for trusted
+  nodes default to off. New entries start without the catalog trust label.
+  This label affects selection independently of wallet2 daemon trust.
+  Wallet2 `socks5://`, IPv6 authority, DNS
   and TLS handling remain unverified without native/device evidence.
 - `AndroidManifest.xml` denies framework cleartext traffic. Wallet2 and LWS HTTP
   connections are native and remain restricted by the selected transport, including
-  `.onion`/`.i2p` HTTP over their proxy and TLS for clearnet destinations. The app-level
-  transport rule keeps wallet traffic on the selected path.
+  the [destination and TLS rules](architecture/network-transport.md#choose-a-route).
+  Native traffic needs independent checks for DNS and connection leaks.
 
 ## Local anonymity, stealth, decoy, and duress
 
@@ -609,8 +616,12 @@ identify the client implementation. Consent does not revoke a key already
 disclosed. Use a server you control. No scan request needs a seed, secret
 spend key, wallet birth height or local address counters.
 
-The [native client](architecture/light-wallet-server.md) checks profile and
-route before and after authentication. It requests coverage and a full scan,
+Android's `AnonWalletHandler` checks the saved profile, consented endpoint
+and applied proxies around login. The [native client](architecture/light-wallet-server.md)
+uses the wallet HTTP connector. The address and view key authenticate the
+wallet. Additional requests reveal scan and subaddress coverage, requests
+for decoys and, on submission, the signed transaction. A server can
+associate those requests with each other. The client requests a full scan,
 checks coherent heights, reconciles owned outputs and uses locally derived or
 explicitly imported images. Prior indices and frozen outputs must survive.
 An invalid response must not authorize a transaction or replace a validated

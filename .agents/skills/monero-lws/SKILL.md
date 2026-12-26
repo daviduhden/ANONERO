@@ -26,6 +26,13 @@ Use `tor-networking` for the shared transport, proxy, VPN, and fail-closed mecha
 ## Read first
 
 - `AGENTS.md`
+- [Native LWS architecture](../../../docs/architecture/light-wallet-server.md)
+- [Transport policy](../../../docs/architecture/network-transport.md)
+- [Security model](../../../docs/security-model.md)
+- `external-libs/AGENTS.md`, `external-libs/lws/lws_client.h` and
+  `external-libs/lws/lws_contract.cpp`
+- `external-libs/patches/0011-lws-client.patch` and
+  `external-libs/patches/0012-lws-outputs.patch`
 - `app/src/main/java/dev/uhden/util/PrivacySettings.kt` (`LwsConfig`,
   `LwsValidationError`)
 - `app/src/main/java/dev/uhden/network/TransportModels.kt` and
@@ -94,8 +101,11 @@ Keep these separate in design and review:
 
 ## Invariants
 
-- Only `address` + `viewKey` are sent to the server. Do not add fields, headers, or
-  identifiers that increase linkability.
+- Limit wallet authentication to the public address and private view key.
+  The operator can also observe full-scan and subaddress coverage requests,
+  decoy queries and signed transaction submission. Review timing and
+  correlation before adding fields or headers. Never send local address
+  counters, wallet birth height, a seed or a secret spend key.
 - `setTrustedDaemon(false)` before and after `lightWalletLogin()`. A failed login must
   leave trust false.
 - `LwsConfig.validateTransport` must remain the only transport gate. Do not re-introduce

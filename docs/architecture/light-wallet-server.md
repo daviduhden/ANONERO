@@ -1,7 +1,9 @@
 # Native Light Wallet Server client
 
-ANONERO targets [Monero v0.18.5.5](https://github.com/monero-project/monero/tree/618450bc6b3c9fc87f82156c9b6153f6af00b814)
-and [monero-lws v1.0.6](https://github.com/vtnerd/monero-lws/tree/59bd4984b768eb349953bae7269c8b216f301c11).
+For setup and consent, see [Use a Light Wallet Server](../user/light-wallet-server.md).
+For the client source revisions and upgrade procedure, see the
+[paired dependency record](dependencies.md#paired-monero-and-lws-update).
+
 The server references Monero v0.18.5.4 internally. The client uses one copy of
 Monero and reuses the server project's generic JSON reader. Compatibility
 requires the specific REST fields below. A server advertised as MyMonero-compatible
@@ -16,14 +18,14 @@ may omit them. The integration is experimental until verified on both ARM ABIs.
 - **Reusable transport policy** stays in `TransportConfig`, `TransportController`,
   `NodeSelectionPolicy` and `TorService`. `AnonWalletHandler` applies the proxy,
   checks the saved profile and route, revokes authorization and coordinates
-  reconnects. `Node.fromSettings` replaces the temporary JSONObject and
-  `nodeFromPrefs` round trip. JSON storage for saved RPC nodes remains separate.
+  reconnects. `Node.fromSettings` constructs the endpoint directly.
+  JSON storage for saved RPC nodes remains separate.
 - **Lifecycle and state** stay in `WalletState`, `MoneroHandlerThread` and
   `WalletManager`. Wallet lock, background sync, QR, node settings and spending
   guards still apply. `Wallet.init`, `loginToUntrustedLws` and
   `untrustedLwsLogin` bind the existing JNI methods `initJ` and `lightWalletLogin`.
-  No independent LWS HTTP client, request DTOs, fee calculator or protocol parser
-  existed in Kotlin. No Android serialization dependency became unused.
+  Kotlin passes settings and receives wallet state. The HTTP client,
+  protocol parser and fee calculations stay in the native library.
 - **Monero** owns the client, account, wallet cache, HTTP connector, request
   serialization, output ownership, key images, unlock rules, transaction
   construction, signing and submission. Only an unlocked spending wallet can

@@ -1,0 +1,62 @@
+# Wallet and privacy terms
+
+## What a protection does
+
+- **Anonymity** makes it harder to associate activity with a particular
+  person. A network route can obscure an IP address while the recipient
+  still recognizes a payment from its timing.
+- **Privacy** concerns who can learn, combine, retain or share information
+  about you. Giving a service your view key changes that relationship.
+- **Confidentiality** limits who can read information. TLS protects data
+  in transit between its endpoints. The server still sees the requests.
+- **Security** includes preventing unauthorized spending, detecting
+  tampering and retaining the ability to recover a wallet.
+- **Pseudonymity** means acting through an identifier other than your real
+  name. Reusing an address lets people who see it compare records. Once
+  one party learns your identity, the association can spread.
+- **Metadata minimization** reduces clues such as timestamps, connection
+  patterns and identifiers. For example, requesting a fixed scan range
+  conceals how many addresses you actually use. The request itself can
+  still identify the type of client.
+
+These goals can pull in different directions. Backing up a wallet helps
+recovery and creates another sensitive copy. Read the
+[threat model](../security-model.md) before deciding whom to trust.
+
+## What you hold or share
+
+- **XMR** is the unit of Monero. A wallet uses keys to find and spend
+  outputs recorded on the blockchain.
+- **Seed** means the recovery words. An optional seed passphrase changes
+  which wallet the words recover. The app PIN unlocks local access. A
+  backup password protects a file. Keep their purposes separate.
+- A **private spend key** authorizes spending. A **private view key**
+  lets its holder identify incoming funds. Treat even a view-only QR
+  code as private. A **public address** is what you give a payer.
+- An **account** groups activity inside one wallet. A **subaddress** is
+  another receiving address for that account. Neither creates a separate
+  recovery seed. A **decoy profile** has separate wallet data.
+- An **output** is an individual amount received in a transaction.
+  A payment can consume several outputs and return change. A **key image**
+  helps recognize when an output has been spent. A view-only wallet can
+  miss spends without that information.
+- **Confirmation** means inclusion in the chain. An output may remain
+  locked after confirmation. A pending transaction may already have left
+  your device even if you saw a timeout.
+
+## How a wallet connects
+
+**RPC** is the interface a wallet uses to ask a node for blockchain data
+and submit transactions. With a full node the wallet scans locally. A
+**Light Wallet Server (LWS)** scans on your behalf. Switching to LWS
+changes what the operator can learn.
+
+A **proxy** forwards connections. **SOCKS5** is the protocol used to
+request that forwarding. **Loopback** means the local machine in the
+context where an address is interpreted. Through a proxy, this can be
+the proxy host. **Clearnet** refers here to ordinary network destinations
+outside the onion and I2P address spaces. It does not specify whether
+the connection uses TLS.
+
+See [connection choices](../user/networking.md) and the
+[wallet guides](../README.md#use-the-wallet).
