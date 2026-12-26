@@ -2,33 +2,57 @@
 
 ## Use the wallet
 
-- [Getting started](getting-started.md) covers installation, recovery, backups, and connection problems.
-- [APK verification](android-release-signing.md) lists the trusted package names and signing fingerprints.
-- [Features](features.md) explains what each app and profile can do.
-- [Security model](security-model.md) explains who can observe wallet activity and where protections end.
-- [Security policy](../.github/SECURITY.md) explains how to report a problem privately.
+Start with [installation and first use](getting-started.md). Check the
+[APK and signing certificate](android-release-signing.md#check-the-signer-before-installing)
+before installing. The [feature guide](features.md) compares ANON and NERO.
+For an older build, check [changes by version](../CHANGELOG.md).
 
-## Work on the code
+1. [Create, restore or watch a wallet](user/wallet-setup.md).
+2. [Protect recovery information and make a backup](user/backups.md).
+3. [Choose a route and node](user/networking.md). Read about
+   [Light Wallet Server mode](user/light-wallet-server.md) before sharing
+   a private view key.
+4. [Receive, send and review payments](user/payments.md) or
+   [exchange data between NERO and an offline ANON](user/offline-signing.md).
+5. [Control what appears on your device](user/privacy.md) and
+   [troubleshoot common problems](user/troubleshooting.md).
 
-Start with the [contribution guide](../CONTRIBUTING.md) and [development guide](development.md).
+## Understand the risks
 
-- [Agent coordination](../.agents/skills/agent-coordination/SKILL.md) covers prompt sequencing, subagent synchronization, ownership, and completion gates.
-- [Architecture overview](architecture/overview.md) follows wallet operations through the app.
-- [Kotlin and C++ boundary](architecture/jni-boundary.md) covers native ownership and callbacks.
-- [Network transport](architecture/network-transport.md) covers routing and failure handling.
-- [Dependencies](architecture/dependencies.md) and [native patches](../external-libs/patches/README.md) explain how to review upstream changes.
+- [Wallet and privacy terms](reference/terminology.md) explains what
+  different keys and protections do.
+- [Route compatibility](architecture/network-transport.md#choose-a-route)
+  and [provider visibility](architecture/network-transport.md#what-each-participant-can-observe)
+  explain where data travels.
+- The [threat model](security-model.md) describes trust, failure modes
+  and remaining limitations. [Report vulnerabilities privately](../.github/SECURITY.md).
 
-## Maintain the project
+## Develop and review changes
 
-- [Build and release](build-and-release.md) covers build inputs, tests, and publication.
-- [CI troubleshooting](ci/README.md) explains how to investigate a failed check.
-- [GitHub security](github-security.md) covers repository settings and release access.
-- [Signing key recovery](android-release-signing.md#recover-a-signing-key) is for release maintainers.
-- [Instruction validation](agent-knowledge-validation.md) covers checks for repository guidance.
+Read [Contributing](../CONTRIBUTING.md) and the [development guide](development.md)
+for layout, coding conventions and common changes. Then
+[build from source](build-and-release.md#6-build-from-source-as-a-contributor),
+[choose tests](development.md#choosing-tests) and
+[debug a session](development.md#debug-a-wallet-session).
 
-## Release readiness
+- [Android architecture](architecture/overview.md) follows the wallet
+  from startup through refresh, storage, lock and close.
+- [Kotlin and C++](architecture/jni-boundary.md) covers JNI calls,
+  callbacks, object ownership and errors.
+- [Network transport](architecture/network-transport.md) and the
+  [native LWS client](architecture/light-wallet-server.md) describe
+  routing, wallet2 and the server protocol.
+- [Dependencies](architecture/dependencies.md) and
+  [native patch history](../external-libs/patches/README.md) identify
+  upstream code, local changes and license obligations.
 
-Read the [candidate changes](../CHANGELOG.md), [baseline evidence](../PROGRESS.md),
-[validation matrix](../ROADMAP.md) and [open gates](../TODO.md) together.
+## Maintain a release
 
-Read the [native LWS client guide](architecture/light-wallet-server.md) for wire compatibility, server requirements and the division between Android and wallet2.
+Use the [build and release procedure](build-and-release.md),
+[signing guide](android-release-signing.md#release-maintainers),
+[CI troubleshooting guide](ci/README.md) and
+[repository security settings](github-security.md).
+Compare [recorded evidence](../PROGRESS.md) with the
+[device matrix](../ROADMAP.md) and [outstanding checks](../TODO.md).
+Only [published releases](https://github.com/daviduhden/ANONERO/releases)
+provide installation files for users.

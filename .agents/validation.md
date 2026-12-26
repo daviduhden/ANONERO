@@ -1,9 +1,9 @@
 # Agent Knowledge Validation
 
-ANONERO adapts the sibling repositories' Perl validator to Python 3.11+ and Git,
-using only the standard library. The CLI, AK001–AK006 identifiers, report fields,
-contract version `1.0.0`, schema `1.0`, and exit codes follow the shared convention.
-This is a Python adaptation, not a claim of complete Perl implementation parity.
+Use Python 3.11 or later and Git. The validator uses the standard library.
+It follows the shared Perl validator's command-line and report conventions
+(contract 1.0.0, schema 1.0). Check the Python implementation for supported
+features and exit codes.
 
 ```sh
 python3 scripts/validate-agent-knowledge.py --scope worktree

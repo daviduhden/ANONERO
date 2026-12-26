@@ -1,75 +1,59 @@
 # ANONERO
 
-ANONERO is an anonymity-focused Monero wallet for Android. **Anonymity is the primary
-product goal**; privacy and security are required supporting pillars. Choose **ANON** to
-send and receive Monero or **NERO** to monitor a wallet without putting its spend key on
-the device. No configuration guarantees anonymity, privacy, or fund safety.
+ANONERO is a Monero wallet for Android. It aims to make it harder to
+connect your identity with your wallet activity. You control the keys
+and choose how the wallet reaches the Monero network.
 
-| App | What you can do | Android application ID |
+This project builds on [Monerujo](https://github.com/m2049r/xmrwallet).
+It splits spending and monitoring into two Android apps, uses embedded Tor
+by default and supports exchanging transaction data by QR code.
+
+## Choose an app
+
+| App | Choose it when you want to | Package |
 | --- | --- | --- |
-| ANON | Create or restore a wallet, receive funds, and sign transactions | `dev.uhden.anon` |
-| NERO | Track incoming payments with view-only access | `dev.uhden.nero` |
+| **ANON** | Create or restore a wallet, receive XMR, send payments or sign offline | `dev.uhden.anon` |
+| **NERO** | Watch incoming payments and prepare unsigned transactions without keeping the private spend key on that phone | `dev.uhden.nero` |
 
-Download published packages from [GitHub Releases](https://github.com/daviduhden/ANONERO/releases).
-The [changelog](CHANGELOG.md) distinguishes source changes from installed releases.
-Check [outstanding validation](TODO.md) before relying on a build.
-NERO can export unsigned payments. Neither build relays a returned signed
-transaction file; use external broadcast.
+Both apps support accounts and subaddresses. ANON can pay multiple
+recipients and export encrypted backups. A NERO balance can be incomplete
+until you import spending information. Neither app broadcasts a returned
+signed transaction file. Read the [offline workflow](docs/user/offline-signing.md)
+before moving funds.
 
-## Optional light wallet mode
+## Install or update
 
-The source uses Monero v0.18.5.5 with the monero-lws v1.0.6 wire reader
-inside `libanonero.so`. The server receives your address and private view key.
-It can link incoming payments even over Tor. Use a server you control.
-The experimental client requires approval for full scanning and support for
-4,096 subaddresses. See the [native LWS guide](docs/architecture/light-wallet-server.md)
-for compatibility and recovery limits.
+1. Use an ARM phone running Android 10 or later. Download the matching
+   universal APK and `SHA256SUMS` from [published releases](https://github.com/daviduhden/ANONERO/releases).
+   A source tag alone does not mean an APK is available.
+2. [Check the checksum, package and signing certificate](docs/android-release-signing.md).
+   Update over the existing installation. If Android refuses an update,
+   keep the working app installed. Historical `io.anonero.*` packages
+   install separately.
+3. Follow [Getting started](docs/getting-started.md). Keep your recovery
+   words and any seed passphrase offline. Anyone with both can spend your
+   funds. The maintainers cannot recover them for you.
 
-## Install
+## Decide what to share
 
-You need Android 10 (API 29) or later on an ARM device. The universal APK
-includes both supported ARM architectures. It does not support x86 devices.
+The default route uses Tor and an onion node. External Tor and I2P
+providers, a system VPN and custom SOCKS5 are also available. Each route
+changes who can observe your connections. A node can correlate request
+timing even when it cannot see your home IP address.
 
-1. Look for a signed APK and `SHA256SUMS` on [GitHub Releases](https://github.com/daviduhden/ANONERO/releases).
-   A pre-release is experimental. Try it with a disposable wallet first.
-2. [Verify the APK and signing certificate](docs/android-release-signing.md)
-   before installing. If Android rejects an update, keep the working app installed.
-3. Follow the [getting started guide](docs/getting-started.md) to protect
-   your recovery information and connect to a node. Historical `io.anonero.*`
-   packages are separate installations; keep the old app until you verify the
-   restored address.
+Optional [Light Wallet Server](docs/user/light-wallet-server.md) mode
+shares your address and **private view key** with the server. It can
+identify incoming payments even after you disconnect. Review the
+[network choices](docs/user/networking.md) and [threat model](docs/security-model.md).
+No configuration guarantees anonymity or protects a compromised device.
 
-**Keep your recovery information offline.** Anyone with your seed and any
-required seed passphrase can spend your funds. Never share them with support.
-The maintainers cannot recover your wallet and are not responsible for lost
-or stolen funds.
+## Learn more
 
-## Understand what you share
+- [Wallet guides and developer documentation](docs/README.md)
+- [Changes by version](CHANGELOG.md) and [contributing](CONTRIBUTING.md)
+- [Report a vulnerability privately](.github/SECURITY.md)
 
-The default connection uses embedded Tor with an onion node. Changing the
-route changes who can observe your connection. A remote node sees the requests
-it handles. An optional light wallet server also receives your address and
-private view key. No route guarantees anonymity.
-
-Read the [feature guide](docs/features.md) and [security model](docs/security-model.md)
-before choosing a wallet or network configuration.
-
-## Get help or contribute
-
-- Browse the [documentation](docs/README.md) for user and developer guides.
-- [Report a security issue privately](.github/SECURITY.md). Keep wallet data
-  out of public issues, logs, and screenshots.
-- Read [how to contribute](CONTRIBUTING.md) before submitting changes.
-
-## License and credits
-
-ANONERO includes code derived from [Monerujo](https://github.com/m2049r/xmrwallet).
-See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
-[native patch origins and licenses](external-libs/patches/README.md).
-
-Development and releases use a single branch, `main`. Immutable annotated release tags add a
-`v` prefix to the semantic version, such as `v2.4.0`. The [release checklist](TODO.md)
-tracks the required device and CI evidence. The workflow stages a private
-draft. An operator with explicit advance authorization can publish that
-same draft through GitHub CLI after the [release checks](docs/build-and-release.md)
-pass. Install only published assets.
+ANONERO's modifications use the [Apache License 2.0](LICENSE).
+See [credits and third-party notices](NOTICE) and
+[native patch licenses](external-libs/patches/README.md) for inherited
+code and dependencies.

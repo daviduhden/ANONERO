@@ -1,6 +1,6 @@
 ---
 name: agent-coordination
-description: "Use when planning or executing a multi-step task, coordinating parallel subagents, enforcing sequential prompt handling and synchronization barriers, recovering after context compaction, or reviewing agent execution policy. Applies to every delegated task; not for product wallet, network, or cryptographic behavior."
+description: "Use when starting any independent prompt, coordinating parallel subagents, enforcing sequential prompt handling and synchronization barriers, recovering after context compaction, or reviewing agent execution policy. Applies to every delegated task; not for product wallet, network, or cryptographic behavior."
 ---
 
 # Agent execution and subagent coordination
@@ -12,47 +12,36 @@ skills.
 
 ## When to use
 
-- Planning or executing any significant multi-file, multi-subsystem, research,
-  implementation, audit, or verification task.
+- Initial reconnaissance for every prompt, including a one-file change.
 - Launching, supervising, resuming, integrating, or closing subagents and descendants.
 - Handling multiple prompts, clarifications, cancellations, context compaction,
   background commands, or a blocked worker.
 - Reviewing changes to repository agent instructions or delegation behavior.
 
-Do not use this skill as a substitute for the relevant domain skill (`android-kotlin`,
-`monero-wallet`, `native-jni`, `tor-networking`, `monero-lws`,
-`cryptographic-security`, `wallet-privacy`, `github-actions`, `jetpack-compose`,
-`compatibility-migrations`, or `static-analysis`).
+Pair this procedure with the relevant [domain skills](../../SKILLS.md).
 
 ## Read first
 
-- `AGENTS.md` (especially §5, §8.1, and §9)
+- `AGENTS.md` (especially §§5–6, §8.1, and §9)
 - `.agents/SKILLS.md`
 - The closest directory `AGENTS.md` for every owned path
 - The matching domain skill for each work unit
-- `docs/agent-knowledge-validation.md` when changing persistent instructions
+- `.agents/validation.md` when changing persistent instructions
 
 ## Invariants
-
-```text
-ONE PROMPT AT A TIME.
-MULTIPLE SUBAGENTS PER PROMPT.
-MANDATORY SYNCHRONIZATION BEFORE COMPLETION.
-NO ORPHANED SUBAGENTS.
-NO PREMATURE FINAL RESPONSES.
-NO EXECUTION OF SUBSEQUENT INDEPENDENT PROMPTS UNTIL THE CURRENT
-PROMPT HAS FULLY TERMINATED.
-```
 
 - The root `AGENTS.md` §9 rules MUST be followed even when the host has no subagent,
   task-list, cancellation, or close API. Use the remaining supported mechanisms,
   perform only the affected work directly, state the exact host limitation, and never
   pretend a missing operation occurred. Missing close or task tracking does not
   override subagent use when subagents are supported.
-- `MULTIPLE SUBAGENTS PER PROMPT` applies to significant work when the host supports
-  subagents; trivial or tightly coupled tasks MAY run directly under `AGENTS.md` §9.2.
-  Subagent count is a means, not a goal: parallelize independent read-only analysis and
-  independent owned components, and sequence dependent or incompatible writes.
+- Start multiple read-only investigators for every independent prompt when
+  supported, in batches if necessary. Distribute substantial implementation.
+  Serialize coupled writes even when discovery runs in parallel. Inherit
+  the active restrictions and permission scope. Authority expires with the
+  prompt. Only the main agent can perform expressly authorized Git or CI writes.
+- These instructions govern agent decisions within the host's available
+  controls. Markdown cannot schedule or enforce a host queue.
 - A subagent is not complete evidence. The main agent MUST collect its result, inspect
   the actual files or artifact, integrate it, and verify it before completion.
 
@@ -74,8 +63,9 @@ Maintain the register with the host's planning tool when available; if none exis
 keep it in working context and restate it after compaction or before long waits. An
 external non-repository scratch area MAY be used only when the host provides one and
 without secrets or wallet data; otherwise state the reduced compaction-recovery
-limitation. Do not add a temporary tracking file to the repository. `AGENTS.md` §9.4
-defines the required fields, statuses, and compaction-recovery content. Use stable identifiers such
+limitation. Do not add a temporary tracking file to the repository. For each unit record the ID, objective, owner, dependencies,
+scope, state, result, checks pending and blockers. Preserve prompt constraints,
+worker IDs, descendants and the integration state across compaction. Use stable identifiers such
 as `T1` and descendant `T2.1`, and keep status transitions truthful: `COMPLETED` means
 the owner finished its unit, not that it is integrated; `INTEGRATED` means the main
 agent reviewed and merged it; `VERIFIED` means required authorized checks and
@@ -125,8 +115,8 @@ A brief MUST include:
 - dependencies and boundaries with other workers;
 - explicit prohibitions: no local build/tests; no secrets or profile leakage; subagents
   MAY perform read-only Git inspection (`status`, `diff`, `show`, `log`, `ls-tree`) but
-  MUST NOT mutate the index, history, branches, tags, submodule state, or repository
-  state, and MUST NEVER run Git commit/push/tag/publish/release operations, workflow
+  MUST NOT mutate the index, history, branches, tags, submodule state, or Git configuration
+  and MUST NEVER run Git commit/push/tag/publish/release operations, workflow
   dispatch, or any GitHub API mutation regardless of authorization — only the main
   agent may execute an explicitly authorized operation itself;
 - required evidence format (file/line facts, commands run, static vs inferred vs
@@ -140,7 +130,7 @@ Do not put secrets, wallet data, credentials, or unrelated user data in a brief.
 
 ## Mandatory synchronization barrier
 
-Before every final response, execute the ten-step barrier in `AGENTS.md` §9.5 for every
+Before every final response, execute the synchronization barrier below for every
 worker of the active prompt and all its descendants. The barrier is transitive: a
 parent cannot finish while descendants run or their results remain unintegrated, and
 the main agent cannot accept a parent's completion without observable descendant
@@ -212,11 +202,11 @@ finalizing:
 - resolve failures or mark a real blocker;
 - cancel or clean up unwanted operations when the host permits;
 - respect an explicit user request to leave a required service running or not to wait
-  for a workflow dispatch authorized under `AGENTS.md` §5.
+  for a workflow dispatch authorized under `AGENTS.md` §6.
 
 Never run a local build or test. Do not trigger CI, change remote workflow state,
 commit, push, tag, or publish except as permitted by explicit authorization under
-`AGENTS.md` §5 and §8.1.
+`AGENTS.md` §6 and §8.1.
 
 ## Context compaction and long sessions
 
@@ -272,7 +262,7 @@ prove semantic consistency or runtime behavior.
 - [ ] All feasible tasks in active non-cancelled scope completed; blockers and
       cancelled/partial work documented honestly; cancelled scope not labeled complete.
 - [ ] No unsupervised delegated task.
-- [ ] No active subagent or descendant from the prompt, unless the §9.6 unresolved-worker
+- [ ] No active subagent or descendant from the prompt, unless the unresolved-worker
       exception is reported as blocked/incomplete naming the worker and host limitation.
 - [ ] Real blockers documented; no blocked objective claimed complete.
 - [ ] All results collected and modifications reviewed.
@@ -284,7 +274,7 @@ prove semantic consistency or runtime behavior.
 - [ ] Final repository state checked.
 - [ ] No later independent prompt started.
 - [ ] Final response confirms no active subagents or descendants remain, or under the
-      §9.6 unresolved-worker exception reports a blocked/incomplete result naming the
+      unresolved-worker exception reports a blocked/incomplete result naming the
       worker and host limitation without claiming an empty set or completion; when
       applicable it reports files, instructions, contradictions removed, skills,
       verification, host limitations, blockers, cancelled/partial results, and cleanup

@@ -1,114 +1,71 @@
 # ANONERO skills index
 
-Skills are procedures, not substitutes for `AGENTS.md`. Read the root `AGENTS.md`
-first, then the closest directory `AGENTS.md`, then the skill. If a skill conflicts
-with an anonymity, privacy, or security invariant in `AGENTS.md`, the invariant wins.
+Read the [root instructions](../AGENTS.md) and each applicable directory
+contract before selecting procedures. Follow §9 and the coordination skill
+from the start of every task. Where supported, the main agent launches
+multiple agents for initial read-only review. A delegated agent needs
+explicit authorization from the main agent before delegating further.
 
-**Git authorization:** no skill authorizes a commit, push, tag, or publication.
-`AGENTS.md` §8.1 requires prior, explicit human authorization for each operation.
+Stay within the assigned scope. Static checks follow §5. No skill grants
+permission to build, test, dispatch workflows or perform Git or publication
+operations that require separate authorization under §8.1.
 
-For changes spanning proxy acquisition and LWS login, use both the transport and LWS skills.
+## Choose a procedure
 
-## Available skills
-
-| Skill | Purpose | Location | Use when |
-| --- | --- | --- | --- |
-| `agent-coordination` | Prompt sequencing, parallel subagents, ownership, task register, synchronization barrier, compaction and blocker recovery | `.agents/skills/agent-coordination/SKILL.md` | Planning or executing any significant multi-step task, delegating work to subagents, independent review, queued prompts, user corrections or cancellation, or reviewing agent execution policy |
-| `android-kotlin` | Android/Kotlin architecture, product resource roots, state, coroutines, services, persistence | `.agents/skills/android-kotlin/SKILL.md` | Changing ViewModels, Flow, Koin, lifecycle, wallet-state plumbing, or app services |
-| `jetpack-compose` | Compose screens, navigation, theming, accessibility, localization | `.agents/skills/jetpack-compose/SKILL.md` | Changing UI, routes, components, text resources, or accessibility |
-| `native-jni` | C++ JNI adapter, handles, callbacks, symbol contract | `.agents/skills/native-jni/SKILL.md` | Changing `external` declarations, JNI exports, native memory, or `app/CMakeLists.txt` |
-| `monero-wallet` | Wallet2 behavior: create/restore, accounts, UTXOs, transactions, signing | `.agents/skills/monero-wallet/SKILL.md` | Changing wallet operations, fees, coin control, sync, or transaction review |
-| `cryptographic-security` | PIN, Keystore, wallet secret, backups, randomness, secret handling | `.agents/skills/cryptographic-security/SKILL.md` | Reviewing or changing any cryptographic boundary or secret lifecycle |
-| `tor-networking` | Embedded Tor, SOCKS/custom proxy, fail-closed networking, network anonymity hierarchy | `.agents/skills/tor-networking/SKILL.md` | Changing connectivity, proxy application, Tor lifecycle, or network anonymity |
-| `monero-lws` | Optional LWS configuration, login, trust, sync, UI | `.agents/skills/monero-lws/SKILL.md` | Changing LWS behavior or reviewing view-key/transport/trust rules |
-| `wallet-privacy` | Local anonymity, stealth mode, decoy wallet, duress PIN, lock, wipe, notifications | `.agents/skills/wallet-privacy/SKILL.md` | Changing local-exposure or coercion controls and profile isolation |
-| `github-actions` | CI/CD, build gates, per-app signing and certificate pins, native inventory checks, release draft review, GitHub security configuration | `.agents/skills/github-actions/SKILL.md` | Editing workflows, security policy/Dependabot config, or auditing build/sign/publish and GitHub security behavior |
-| `static-analysis` | Audits without building or running tests | `.agents/skills/static-analysis/SKILL.md` | Reviewing references, JNI parity, i18n, manifest, dependencies, or diffs |
-| `compatibility-migrations` | Persisted formats, legacy paths, Monero/toolchain upgrades | `.agents/skills/compatibility-migrations/SKILL.md` | Changing backups, PIN/Keystore migration, preferences, pins, SDK/AGP/Gradle |
-
-## Selection shortcuts
-
-- Any significant multi-step task, delegation, prompt queue, or independent review ->
-  `agent-coordination` first; combine it with the domain skill for each work unit.
-- UI only -> `jetpack-compose`.
-- UI plus state -> `jetpack-compose` + `android-kotlin`.
-- Wallet operation -> `monero-wallet`; add `native-jni` if the boundary changes.
-- Key, PIN, backup encryption, or secret handling -> `cryptographic-security`; add
-  `compatibility-migrations` if an old format must keep working.
-- Network or LWS -> `tor-networking`; add `monero-lws` for LWS-specific rules.
-- Decoy, duress, stealth, lock, or wipe -> `wallet-privacy`.
-- CI, signing, or release -> `github-actions`.
-- “Review/audit only, do not build” -> `static-analysis`.
-- Old data or pinned dependency upgrade -> `compatibility-migrations`.
-
-## Deliberate omissions
-
-- **`jni-ffi` is covered by `native-jni`.** The boundary is C++/JNI; there is one
-  procedure for symbol parity, handle lifetime, callbacks, and native memory.
-- **`code-migration` is replaced by `compatibility-migrations`.** The Java-to-Kotlin
-  migration is complete (no `.java` files), and C++ is the intentional native
-  adapter language. The remaining migration work is persisted formats, legacy
-  compatibility, Monero patches, and toolchain upgrades.
-- **No per-subsystem skills for `AppModule.kt`, `Prefs.kt`, or `WalletState.kt`.** They
-  share the `android-kotlin` procedure and do not justify separate files.
-- **No `SKILLS.md` substitute.** Each `SKILL.md` is the discoverable unit; this file is
-  only an index.
-
-## Directory instruction files
-
-| File | Scope |
+| Skill | When to use it |
 | --- | --- |
-| `AGENTS.md` | Repository-wide contract |
-| `app/AGENTS.md` | Android module |
-| `app/src/main/cpp/AGENTS.md` | C++ JNI adapter |
-| `external-libs/AGENTS.md` | Pinned native build and Monero patches |
-| `.github/workflows/AGENTS.md` | CI, signing, release |
+| [.agents/skills/agent-coordination/SKILL.md](skills/agent-coordination/SKILL.md) | Start every task with parallel reconnaissance where supported. Track ownership, corrections, independent review and completion. |
+| [.agents/skills/documentation/SKILL.md](skills/documentation/SKILL.md) | Update developer and user guides, navigation, examples and cross-references. |
+| [.agents/skills/static-analysis/SKILL.md](skills/static-analysis/SKILL.md) | Review code, logs, artifacts and references without building or running tests. |
+| [.agents/skills/android-kotlin/SKILL.md](skills/android-kotlin/SKILL.md) | Trace state, coroutines, service ownership, persistence and product source sets. |
+| [.agents/skills/jetpack-compose/SKILL.md](skills/jetpack-compose/SKILL.md) | Change screens, routes, accessibility, forms or presentation state. |
+| [.agents/skills/localization/SKILL.md](skills/localization/SKILL.md) | Change shared strings, plurals, translated security warnings or ANON and NERO labels. |
+| [.agents/skills/monero-wallet/SKILL.md](skills/monero-wallet/SKILL.md) | Review account ownership, output selection, fees, balances, signing and wallet recovery. |
+| [.agents/skills/native-jni/SKILL.md](skills/native-jni/SKILL.md) | Change native bindings, handle or callback lifetime, model conversion and shared library linkage. |
+| [.agents/skills/monero-lws/SKILL.md](skills/monero-lws/SKILL.md) | Review view-key consent, native wire decoding, server trust and snapshot reconciliation. |
+| [.agents/skills/tor-networking/SKILL.md](skills/tor-networking/SKILL.md) | Trace Tor, I2P, VPN and custom SOCKS routing, proxy readiness and revocation. |
+| [.agents/skills/wallet-privacy/SKILL.md](skills/wallet-privacy/SKILL.md) | Review lock transitions, decoy isolation, duress, notifications, clipboard and diagnostics. |
+| [.agents/skills/cryptographic-security/SKILL.md](skills/cryptographic-security/SKILL.md) | Review Keystore, credentials, backup encryption, randomness and secret handling. |
+| [.agents/skills/compatibility-migrations/SKILL.md](skills/compatibility-migrations/SKILL.md) | Change persisted formats, legacy readers, native pins or toolchains. |
+| [.agents/skills/github-actions/SKILL.md](skills/github-actions/SKILL.md) | Review manual workflows, build and test evidence, security settings, signing, draft verification or publication gates. |
+
+## Combine skills across boundaries
+
+- For an account change during payment review, start with Compose state, follow
+  the wallet owner and pending wrapper, then check JNI lifetime and atomic units.
+- For a failed restore, follow the migration snapshot and credential rollback
+  together. Check profile isolation before deleting temporary files.
+- For a delayed LWS reconnect, trace the saved endpoint, consent, proxy and
+  active wallet through the same wait. Check the localized failure message.
+- For paired native upgrades, compare both upstream pins, wire types and
+  wallet2 behavior. Review JNI exports and ELF dependencies for each ABI
+  alongside the isolated codec fixture and transport checks.
+- For a missing report or unexpected sanitizer output, use GitHub Actions
+  and static analysis together. Match the first diagnostic to the run, SHA,
+  flavor and retained artifact before attributing a result.
+- For release work, review the workflow, version and signing gates together.
+  Keep development on main and require an authorized annotated release tag.
+
+## Directory instructions
+
+| Contract | Scope |
+| --- | --- |
+| [AGENTS.md](../AGENTS.md) | Repository rules and authorization |
+| [app/AGENTS.md](../app/AGENTS.md) | Android module |
+| [app/src/main/cpp/AGENTS.md](../app/src/main/cpp/AGENTS.md) | JNI adapter |
+| [external-libs/AGENTS.md](../external-libs/AGENTS.md) | Native sources and patches |
+| [.github/workflows/AGENTS.md](../.github/workflows/AGENTS.md) | Manual workflows and distribution |
 
 ## Maintenance
 
-When adding a skill:
+Keep each procedure in `.agents/skills/<name>/SKILL.md`. Match its
+frontmatter name to the directory and describe the trigger on one line.
+Include prerequisites, failure cases, static checks, required CI or device
+evidence and the exact heading `Maintenance & Continuous Learning`.
+Update this index whenever a procedure changes scope.
 
-1. Create `.agents/skills/<lowercase-hyphen-name>/SKILL.md`.
-2. Add YAML frontmatter with `name` and a trigger-oriented `description`.
-3. Include when to use, read-first paths, invariants, procedure, static checks, and
-   completion criteria.
-4. Add it to this table and remove any now-redundant skill.
-5. Verify every referenced path exists.
-
-When changing architecture, update the affected skill and this index in the same
-change. Do not leave a skill describing a subsystem that no longer exists.
-
-
-See the [security model](../docs/security-model.md) for privacy limits and
-the [architecture guide](../docs/architecture/overview.md) for wallet ownership.
-
-Knowledge synchronization is checked by `scripts/validate-agent-knowledge.py`. Every
-skill must retain its Maintenance & Continuous Learning section and current name and
-description frontmatter. The gate checks text structure, not procedural correctness.
-
-For failed wallet re-key or restore, use compatibility-migrations for snapshot
-replay and cryptographic-security for credential rollback. For a delayed LWS
-reconnect, use monero-lws to trace the initiating profile through the transport
-wait. For a missing lint or instrumentation report, use github-actions to trace
-the first failed dependency request and the job that wrote its cache.
-
-For monetary narrowing and receive-address issuance, follow the native-jni
-and monero-wallet contracts together. For a green workflow with unexpected
-XML counters or guest sanitizer output, consult github-actions before
-attributing a pass to either flavor.
-
-Use monero-wallet and native-jni together for two-stage wallet initialization
-and pending payment review. Pair tor-networking and monero-lws when checking
-local destinations through SOCKS, callback loss or consent during reconnect.
-Use wallet-privacy for initial foreground and progress redaction.
-
-Use github-actions for releases from main with protected annotated `v<SemVer>` tags. Never create version branches.
-
-For account-scoped forms, combine jetpack-compose and monero-wallet.
-Use native-jni when changing message byte arrays or borrowed snapshot rows,
-and wallet-privacy when changing copy, expiration or lock behavior.
-
-For the paired native upgrade, use compatibility-migrations for both source
-pins, monero-lws for wire fields and approval, monero-wallet for output
-reconciliation, native-jni for the single shared library, tor-networking for
-route revocation and github-actions for the isolated codec and APK gates.
+Follow the [validation guide](validation.md) before review. Resolve broken
+paths and inspect AK004 warnings against the actual change. A structural
+pass cannot establish that an instruction is safe or current. Cross-check
+the [security model](../docs/security-model.md) and
+[architecture guide](../docs/architecture/overview.md) for user-facing claims.
