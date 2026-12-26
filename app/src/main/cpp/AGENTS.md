@@ -8,7 +8,8 @@ These instructions apply to `app/src/main/cpp/` and `app/CMakeLists.txt`. The ro
 - This directory contains the project-owned C++ JNI adapter (`anonero.cpp`,
   `anonero.h`).
 - Kotlin is the primary language. C++ is the only project-owned native language and is
-  retained for the JNI boundary and build glue.
+  used here for the JNI boundary and build glue. Keep wire decoding in
+  `external-libs/lws/lws_client.h` alongside wallet2 in the native build.
 - Do not add a new native runtime or FFI layer; JNI to C++ is the permanent boundary.
 - Do not add new C++ source files unless the JNI boundary genuinely requires it. UI,
   wallet policy, formatting, validation, and cryptography belong in Kotlin or in the

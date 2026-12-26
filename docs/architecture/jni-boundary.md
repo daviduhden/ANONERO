@@ -88,7 +88,7 @@ the adapter and matching contract changes together. Preserve wallet files.
 
 A damaged file or incorrect backup credential can yield a non-null native
 wallet with an error status. In the pinned
-[wallet API](https://github.com/monero-project/monero/blob/85f036ba7019cd36f08e8a38a27c37ea7b522618/src/wallet/api/wallet.cpp),
+[wallet API](https://github.com/monero-project/monero/blob/618450bc6b3c9fc87f82156c9b6153f6af00b814/src/wallet/api/wallet.cpp),
 `PRE_VALIDATE_BACKGROUND_SYNC` clears the prior status and rejects watch-only
 wallets. Calling it before checking acquisition risks hiding the original
 failure or rejecting a valid NERO import.
@@ -274,3 +274,11 @@ Two additional transaction checks apply.
 See the [dependency guide](dependencies.md) for the patched wallet API
 and the [security model](../security-model.md) for transaction and
 credential handling.
+
+### LWS session lifetime
+
+Existing initJ and lightWalletLogin exports reject RPC credentials and
+unexpected trust in light mode. Native login requires the exact URL scheme,
+a current Kotlin route and daemon trust cleared before and after the call.
+No JNI response DTO or independent lifetime is introduced. See the
+[wire contract](light-wallet-server.md) for request ownership and limits.

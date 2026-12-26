@@ -1,0 +1,629 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+# Integrate the bounded wire reader, transport limits and wallet API snapshot locks.
+
+diff --git a/src/wallet/CMakeLists.txt b/src/wallet/CMakeLists.txt
+--- a/src/wallet/CMakeLists.txt
++++ b/src/wallet/CMakeLists.txt
+@@ -30,7 +30,13 @@
+ 
+ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
+ 
++set(lws_root "${PROJECT_SOURCE_DIR}/external/lws")
++include_directories("${lws_root}")
+ set(wallet_sources
++  ${lws_root}/wire/error.cpp
++  ${lws_root}/wire/read.cpp
++  ${lws_root}/wire/json/error.cpp
++  ${lws_root}/wire/json/read.cpp
+   wallet2.cpp
+   wallet_args.cpp
+   pending_tx_validation.cpp
+@@ -106,4 +112,10 @@
+   install(TARGETS wallet_rpc_server DESTINATION bin)
+ endif()
+ 
++if(NOT ANDROID AND NOT IOS)
++  add_executable(anonero_lws_contract EXCLUDE_FROM_ALL lws_contract.cpp)
++  set_target_properties(anonero_lws_contract PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
++  target_link_libraries(anonero_lws_contract PRIVATE wallet)
++endif()
++
+ add_subdirectory(api)
+diff --git a/src/net/http.cpp b/src/net/http.cpp
+--- a/src/net/http.cpp
++++ b/src/net/http.cpp
+@@ -50,6 +50,8 @@
+     {
+       auto always_fail = net::socks::connector{};
+       set_connector(always_fail);
++      disconnect();
++      return false;
+     }
+     else
+     {
+diff --git a/src/wallet/wallet_light_rpc.h b/src/wallet/wallet_light_rpc.h
+--- a/src/wallet/wallet_light_rpc.h
++++ b/src/wallet/wallet_light_rpc.h
+@@ -31,6 +31,7 @@
+ #pragma once
+ #include "cryptonote_basic/cryptonote_basic.h"
+ #include "crypto/hash.h"
++#include "cryptonote_basic/subaddress_index.h"
+ 
+ namespace tools
+ {
+@@ -69,6 +70,8 @@
+       struct transaction
+       {
+         uint64_t id;
++        uint64_t fee{};
++        cryptonote::subaddress_index recipient{};
+         std::string hash;
+         uint64_t timestamp;
+         uint64_t total_received;
+@@ -213,6 +216,7 @@
+         std::string tx_hash;
+         std::string tx_pub_key;
+         std::string tx_prefix_hash;
++        cryptonote::subaddress_index recipient{};
+         std::vector<std::string> spend_key_images;
+         uint64_t timestamp;
+         uint64_t height;                
+@@ -238,6 +242,8 @@
+         uint64_t amount;
+         std::list<output> outputs;
+         uint64_t per_kb_fee;
++        uint64_t fee_mask{};
++        std::vector<uint64_t> fees;
+         std::string status;
+         std::string reason;
+         BEGIN_KV_SERIALIZE_MAP()
+@@ -251,6 +257,15 @@
+       typedef epee::misc_utils::struct_init<response_t> response;
+   };
+   //-----------------------------------------------
++  struct lws_lookahead
++  {
++    uint32_t maj_i = 0, min_i = 0;
++    BEGIN_KV_SERIALIZE_MAP()
++      KV_SERIALIZE(maj_i)
++      KV_SERIALIZE(min_i)
++    END_KV_SERIALIZE_MAP()
++  };
++
+   struct COMMAND_RPC_LOGIN
+   {
+       struct request_t
+@@ -258,11 +273,13 @@
+         std::string address;
+         std::string view_key;
+         bool create_account;
++        bool generated_locally = false;
+ 
+         BEGIN_KV_SERIALIZE_MAP()
+           KV_SERIALIZE(address)
+           KV_SERIALIZE(view_key) 
+-          KV_SERIALIZE(create_account) 
++          KV_SERIALIZE(create_account)
++          KV_SERIALIZE(generated_locally)
+         END_KV_SERIALIZE_MAP()
+       };
+       typedef epee::misc_utils::struct_init<request_t> request;
+@@ -272,6 +289,7 @@
+         std::string status;
+         std::string reason;
+         bool new_address;
++        lws_lookahead lookahead;
+         
+         BEGIN_KV_SERIALIZE_MAP()
+           KV_SERIALIZE(status)
+@@ -288,10 +306,12 @@
+       {
+         std::string address;
+         std::string view_key;
++        lws_lookahead lookahead;
+         
+         BEGIN_KV_SERIALIZE_MAP()
+           KV_SERIALIZE(address)
+           KV_SERIALIZE(view_key)
++          KV_SERIALIZE(lookahead)
+         END_KV_SERIALIZE_MAP()
+       };
+       typedef epee::misc_utils::struct_init<request_t> request;
+diff --git a/contrib/epee/include/net/http_client.h b/contrib/epee/include/net/http_client.h
+--- a/contrib/epee/include/net/http_client.h
++++ b/contrib/epee/include/net/http_client.h
+@@ -127,7 +127,8 @@
+ 			};
+ 
+ 
+-			net_client_type m_net_client;
++			size_t m_response_limit = 0;
++      net_client_type m_net_client;
+ 			std::string m_host_buff;
+ 			std::string m_port;
+ 			http_client_auth m_auth;
+@@ -215,7 +216,9 @@
+ 			virtual bool handle_target_data(std::string& piece_of_transfer) override
+ 			{
+ 				CRITICAL_REGION_LOCAL(m_lock);
+-				m_response_info.m_body += piece_of_transfer;
++				if (m_response_limit && piece_of_transfer.size() > m_response_limit - m_response_info.m_body.size())
++          { disconnect(); throw std::length_error("Light wallet response too large"); }
++        m_response_info.m_body += piece_of_transfer;
+         piece_of_transfer.clear();
+ 				return true;
+ 			}
+@@ -250,7 +253,12 @@
+ 					}
+ 				}
+ 
+-				std::string req_buff{};
++				// Only limit LWS endpoints. Full daemon block sync has its own sizing.
++        m_response_limit = (uri == "/login" || uri == "/get_subaddrs" || uri == "/provision_subaddrs" ||
++          uri == "/get_address_info" || uri == "/get_address_txs" || uri == "/get_unspent_outs" ||
++          uri == "/get_random_outs" || uri == "/import_wallet_request" || uri == "/submit_raw_tx")
++          ? 8 * 1024 * 1024 : 0;
++        std::string req_buff{};
+ 				req_buff.reserve(2048);
+ 				req_buff.append(method.data(), method.size()).append(" ").append(uri.data(), uri.size()).append(" HTTP/1.1\r\n");
+ 				add_field(req_buff, "Host", m_host_buff);
+@@ -339,17 +347,31 @@
+ 			inline bool handle_reciev(std::chrono::milliseconds timeout)
+ 			{
+ 				CRITICAL_REGION_LOCAL(m_lock);
+-				bool keep_handling = true;
++				m_header_cache.clear();
++        m_chunked_cache.clear();
++        const auto deadline = std::chrono::steady_clock::now() + timeout;
++        size_t remaining = m_response_limit;
++        bool keep_handling = true;
+ 				bool need_more_data = true;
+ 				std::string recv_buffer;
+ 				while(keep_handling)
+ 				{
+ 					if(need_more_data)
+ 					{
+-						if(!m_net_client.recv(recv_buffer, timeout))
++						if (m_response_limit)
++          {
++            timeout = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
++            if (timeout.count() <= 0) { disconnect(); return false; }
++          }
++          if(!m_net_client.recv(recv_buffer, timeout))
+ 						{
+ 							MERROR("Unexpected recv fail");
+ 							m_state = reciev_machine_state_error;
++            }
++            if (m_response_limit)
++            {
++              if (recv_buffer.size() > remaining) { disconnect(); return false; }
++              remaining -= recv_buffer.size();
+             }
+             if(!recv_buffer.size())
+             {
+@@ -565,6 +587,7 @@
+ 				if(!recv_buff.size())
+ 				{
+ 					MERROR("Warning: CHUNKED mode, but connection unexpectedly closed");
++          if (m_response_limit) { m_state = reciev_machine_state_error; return false; }
+ 					m_state = reciev_machine_state_done;
+ 					return true;
+ 				}
+diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
+--- a/src/wallet/api/wallet.cpp
++++ b/src/wallet/api/wallet.cpp
+@@ -544,6 +544,7 @@
+ 
+ bool WalletImpl::createWatchOnly(const std::string &path, const std::string &password, const std::string &language) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     clearStatus();
+     std::unique_ptr<tools::wallet2> view_wallet(new tools::wallet2(m_wallet->nettype()));
+ 
+@@ -1004,6 +1005,7 @@
+ 
+ std::string WalletImpl::address(uint32_t accountIndex, uint32_t addressIndex) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->get_subaddress_as_str({accountIndex, addressIndex});
+ }
+ 
+@@ -1058,6 +1060,7 @@
+ 
+ bool WalletImpl::store(const std::string &path)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     clearStatus();
+     try {
+         if (path.empty()) {
+@@ -1086,6 +1089,9 @@
+ 
+ bool WalletImpl::init(const std::string &daemon_address, uint64_t upper_transaction_size_limit, const std::string &daemon_username, const std::string &daemon_password, bool use_ssl, bool lightWallet, const std::string &proxy_address)
+ {
++    // Match doRefresh's lock order. Snapshot readers never wait for the refresh thread.
++    boost::lock_guard<boost::mutex> refresh_guard(m_refreshMutex2);
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     clearStatus();
+     m_wallet->set_light_wallet(lightWallet);
+     if(daemon_username != "")
+@@ -1097,6 +1103,7 @@
+ 
+ bool WalletImpl::lightWalletLogin(bool &isNewWallet) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+   return m_wallet->light_wallet_login(isNewWallet);
+ }
+ 
+@@ -1144,21 +1151,25 @@
+ 
+ void WalletImpl::setSubaddressLookahead(uint32_t major, uint32_t minor)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     m_wallet->set_subaddress_lookahead(major, minor);
+ }
+ 
+ uint64_t WalletImpl::balance(uint32_t accountIndex) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->balance(accountIndex, false);
+ }
+ 
+ uint64_t WalletImpl::unlockedBalance(uint32_t accountIndex) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->unlocked_balance(accountIndex, false);
+ }
+ 
+ uint64_t WalletImpl::viewOnlyBalance(uint32_t accountIndex, const std::vector<std::string> &key_images) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     clearStatus();
+ 
+     std::vector<crypto::key_image> kis;
+@@ -1195,7 +1206,7 @@
+ uint64_t WalletImpl::daemonBlockChainHeight() const
+ {
+     if(m_wallet->light_wallet()) {
+-        return m_wallet->get_light_wallet_scanned_block_height();
++        return m_wallet->get_light_wallet_blockchain_height();
+     }
+     if (!m_is_connected)
+         return 0;
+@@ -1444,11 +1455,13 @@
+ 
+ bool WalletImpl::hasUnknownKeyImages() const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->has_unknown_key_images();
+ }
+ 
+ bool WalletImpl::exportKeyImages(const string &filename, bool all)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+   if (m_wallet->watch_only())
+   {
+     setStatusError(tr("Wallet is view only"));
+@@ -1476,6 +1489,7 @@
+ 
+ std::string WalletImpl::exportKeyImagesUR(size_t max_fragment_length, bool all)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (m_wallet->watch_only())
+     {
+         setStatusError(tr("Wallet is view only"));
+@@ -1508,6 +1522,7 @@
+ 
+ bool WalletImpl::importKeyImages(const string &filename)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+   if (checkBackgroundSync("cannot import key images"))
+     return false;
+   if (!trustedDaemon()) {
+@@ -1534,6 +1549,7 @@
+ 
+ bool WalletImpl::importKeyImagesUR(const string &input)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot import key images"))
+         return false;
+     if (!trustedDaemon()) {
+@@ -1586,6 +1602,7 @@
+ 
+ bool WalletImpl::exportOutputs(const string &filename, bool all)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot export outputs"))
+         return false;
+     if (m_wallet->key_on_device())
+@@ -1618,6 +1635,7 @@
+ 
+ std::string WalletImpl::exportOutputsUR(size_t max_fragment_length, bool all)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+ 
+     if (checkBackgroundSync("cannot export outputs"))
+         return "";
+@@ -1651,6 +1669,7 @@
+ 
+ bool WalletImpl::importOutputs(const string &filename)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot import outputs"))
+         return false;
+     if (m_wallet->key_on_device())
+@@ -1686,6 +1705,7 @@
+ 
+ bool WalletImpl::importOutputsUR(const string &input)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot import outputs"))
+         return false;
+     if (m_wallet->key_on_device())
+@@ -1856,26 +1876,31 @@
+ 
+ void WalletImpl::addSubaddressAccount(const std::string& label)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot add account"))
+         return;
+     m_wallet->add_subaddress_account(label);
+ }
+ size_t WalletImpl::numSubaddressAccounts() const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->get_num_subaddress_accounts();
+ }
+ size_t WalletImpl::numSubaddresses(uint32_t accountIndex) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     return m_wallet->get_num_subaddresses(accountIndex);
+ }
+ void WalletImpl::addSubaddress(uint32_t accountIndex, const std::string& label)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot add subbaddress"))
+         return;
+     m_wallet->add_subaddress(accountIndex, label);
+ }
+ std::string WalletImpl::getSubaddressLabel(uint32_t accountIndex, uint32_t addressIndex) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot get subbaddress label"))
+         return "";
+     try
+@@ -1891,6 +1916,7 @@
+ }
+ void WalletImpl::setSubaddressLabel(uint32_t accountIndex, uint32_t addressIndex, const std::string &label)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot set subbaddress label"))
+         return;
+     try
+@@ -2059,6 +2085,7 @@
+ PendingTransaction *WalletImpl::createTransactionMultDest(const std::vector<string> &dst_addr, const string &payment_id, optional<std::vector<uint64_t>> amount, uint32_t mixin_count, PendingTransaction::Priority priority, uint32_t subaddr_account, std::set<uint32_t> subaddr_indices, const std::set<std::string> &preferred_inputs)
+ 
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     clearStatus();
+     // Pause refresh thread while creating transaction
+     pauseRefresh();
+@@ -2395,6 +2422,7 @@
+ uint64_t WalletImpl::estimateTransactionFee(const std::vector<std::pair<std::string, uint64_t>> &destinations,
+                                             PendingTransaction::Priority priority) const
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     const size_t pubkey_size = 33;
+     const size_t encrypted_paymentid_size = 11;
+     const size_t extra_size = pubkey_size + encrypted_paymentid_size;
+@@ -2739,6 +2767,7 @@
+ 
+ std::string WalletImpl::signMessage(const std::string &message, const std::string &address)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_lws_snapshot_mutex);
+     if (checkBackgroundSync("cannot sign message"))
+         return "";
+ 
+@@ -2971,6 +3000,13 @@
+            LOG_PRINT_L3(__FUNCTION__ << ": skipping refresh - daemon is not synced");
+         }
+     } catch (const std::exception &e) {
++        if (m_wallet->light_wallet())
++        {
++            m_synchronized = false;
++            m_wallet->set_offline(true);
++            setStatusError("Light wallet refresh failed");
++            break;
++        }
+         setStatusError(e.what());
+         break;
+     }while(!rescan && (rescan=m_refreshShouldRescan.exchange(false))); // repeat if not rescanned and rescan was requested
+@@ -3060,13 +3096,13 @@
+     epee::net_utils::ssl_options_t ssl_options =
+         secure ? epee::net_utils::ssl_options_t{epee::net_utils::ssl_support_t::e_ssl_support_enabled}
+                : epee::net_utils::ssl_options_t{epee::net_utils::ssl_support_t::e_ssl_support_autodetect};
+-    if (!m_wallet->init(daemon_address, m_daemon_login, proxy_address, upper_transaction_size_limit, true, std::move(ssl_options)))
++    if (!m_wallet->init(daemon_address, m_daemon_login, proxy_address, upper_transaction_size_limit, !m_wallet->light_wallet(), std::move(ssl_options)))
+        return false;
+ 
+     // in case new wallet, this will force fast-refresh (pulling hashes instead of blocks)
+     // If daemon isn't synced a calculated block height will be used instead
+     //TODO: Handle light wallet scenario where block height = 0.
+-    if (isNewWallet() && daemonSynced()) {
++    if (!m_wallet->light_wallet() && isNewWallet() && daemonSynced()) {
+         LOG_PRINT_L2(__FUNCTION__ << ":New Wallet - fast refresh until " << daemonBlockChainHeight());
+         m_wallet->set_refresh_from_block_height(daemonBlockChainHeight());
+     }
+@@ -3074,7 +3110,7 @@
+     if (m_rebuildWalletCache)
+       LOG_PRINT_L2(__FUNCTION__ << ": Rebuilding wallet cache, fast refresh until block " << m_wallet->get_refresh_from_block_height());
+ 
+-    if (Utils::isAddressLocal(daemon_address)) {
++    if (!m_wallet->light_wallet() && Utils::isAddressLocal(daemon_address)) {
+         this->setTrustedDaemon(true);
+         m_refreshIntervalMillis = DEFAULT_REFRESH_INTERVAL_MILLIS;
+     } else {
+diff --git a/src/wallet/api/pending_transaction.cpp b/src/wallet/api/pending_transaction.cpp
+--- a/src/wallet/api/pending_transaction.cpp
++++ b/src/wallet/api/pending_transaction.cpp
+@@ -82,6 +82,7 @@
+ 
+ bool PendingTransactionImpl::commit(const std::string &filename, bool overwrite)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet.m_wallet->m_lws_snapshot_mutex);
+ 
+     LOG_PRINT_L3("m_pending_tx size: " << m_pending_tx.size());
+ 
+@@ -165,6 +166,7 @@
+ }
+ 
+ std::string PendingTransactionImpl::commitUR(int max_fragment_length) {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet.m_wallet->m_lws_snapshot_mutex);
+ 
+     try {
+         std::string ptx = m_wallet.m_wallet->dump_tx_to_str(m_pending_tx);
+diff --git a/src/wallet/api/transaction_history.cpp b/src/wallet/api/transaction_history.cpp
+--- a/src/wallet/api/transaction_history.cpp
++++ b/src/wallet/api/transaction_history.cpp
+@@ -105,6 +105,7 @@
+ 
+ void TransactionHistoryImpl::refresh()
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     // multithreaded access:
+     // boost::lock_guard<boost::mutex> guarg(m_historyMutex);
+     // for "write" access, locking exclusively
+diff --git a/src/wallet/api/coins.cpp b/src/wallet/api/coins.cpp
+--- a/src/wallet/api/coins.cpp
++++ b/src/wallet/api/coins.cpp
+@@ -49,6 +49,7 @@
+ 
+ void CoinsImpl::refresh()
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     boost::unique_lock<boost::shared_mutex> lock(m_rowsMutex);
+     boost::shared_lock<boost::shared_mutex> transfers_lock(m_wallet->m_wallet->m_transfers_mutex);
+ 
+@@ -90,6 +91,7 @@
+ 
+ void CoinsImpl::setFrozen(std::string public_key)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     crypto::public_key pk;
+     if (!epee::string_tools::hex_to_pod(public_key, pk))
+     {
+@@ -110,6 +112,7 @@
+ 
+ void CoinsImpl::setFrozen(int index)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     try
+     {
+         m_wallet->m_wallet->freeze(index);
+@@ -123,6 +126,7 @@
+ 
+ void CoinsImpl::thaw(std::string public_key)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     crypto::public_key pk;
+     if (!epee::string_tools::hex_to_pod(public_key, pk))
+     {
+@@ -143,6 +147,7 @@
+ 
+ void CoinsImpl::thaw(int index)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     try
+     {
+         m_wallet->m_wallet->thaw(index);
+@@ -160,6 +165,7 @@
+ 
+ void CoinsImpl::setDescription(const std::string &public_key, const std::string &description)
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+     crypto::public_key pk;
+     if (!epee::string_tools::hex_to_pod(public_key, pk))
+     {
+diff --git a/src/wallet/api/subaddress_account.cpp b/src/wallet/api/subaddress_account.cpp
+--- a/src/wallet/api/subaddress_account.cpp
++++ b/src/wallet/api/subaddress_account.cpp
+@@ -43,18 +43,21 @@
+ 
+ void SubaddressAccountImpl::addRow(const std::string &label)
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   m_wallet->m_wallet->add_subaddress_account(label);
+   refresh();
+ }
+ 
+ void SubaddressAccountImpl::setLabel(uint32_t accountIndex, const std::string &label)
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   m_wallet->m_wallet->set_subaddress_label({accountIndex, 0}, label);
+   refresh();
+ }
+ 
+ void SubaddressAccountImpl::refresh() 
+ {
++    boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   LOG_PRINT_L2("Refreshing subaddress account");
+   
+   clearRows();
+@@ -79,6 +82,7 @@
+ 
+ std::vector<SubaddressAccountRow*> SubaddressAccountImpl::getAll() const
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   return m_rows;
+ }
+ 
+diff --git a/src/wallet/api/subaddress.cpp b/src/wallet/api/subaddress.cpp
+--- a/src/wallet/api/subaddress.cpp
++++ b/src/wallet/api/subaddress.cpp
+@@ -43,12 +43,14 @@
+ 
+ void SubaddressImpl::addRow(uint32_t accountIndex, const std::string &label)
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   m_wallet->m_wallet->add_subaddress(accountIndex, label);
+   refresh(accountIndex);
+ }
+ 
+ void SubaddressImpl::setLabel(uint32_t accountIndex, uint32_t addressIndex, const std::string &label)
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   try
+   {
+     m_wallet->m_wallet->set_subaddress_label({accountIndex, addressIndex}, label);
+@@ -62,6 +64,7 @@
+ 
+ void SubaddressImpl::refresh(uint32_t accountIndex) 
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   LOG_PRINT_L2("Refreshing subaddress");
+   
+   clearRows();
+@@ -80,6 +83,7 @@
+ 
+ std::vector<SubaddressRow*> SubaddressImpl::getAll() const
+ {
++  boost::lock_guard<boost::recursive_mutex> snapshot(m_wallet->m_wallet->m_lws_snapshot_mutex);
+   return m_rows;
+ }
+ 

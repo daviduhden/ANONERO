@@ -1,0 +1,1407 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+# Reconcile untrusted LWS history and outputs with wallet2 before publication.
+
+diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
+--- a/src/wallet/wallet2.h
++++ b/src/wallet/wallet2.h
+@@ -1259,7 +1259,7 @@
+     void sanity_check_pending_tx(const wallet2::pending_tx &ptx, const bool redacted, const bool expect_imported_key_images, boost::optional<std::function<const crypto::key_image(const size_t)>> transfer_ki_resolver, const bool allow_read_only) const;
+     void sanity_check_pending_tx_set(const std::vector<pending_tx> &ptxs, const bool redacted, const bool expect_imported_key_images, boost::optional<std::function<const crypto::key_image(const size_t)>> transfer_ki_resolver, const bool allow_read_only) const;
+ 
+-    uint64_t get_blockchain_current_height() const { return m_light_wallet_blockchain_height ? m_light_wallet_blockchain_height : m_blockchain.size(); }
++    uint64_t get_blockchain_current_height() const { return m_light_wallet ? m_light_wallet_blockchain_height.load() : m_blockchain.size(); }
+     void rescan_spent();
+     void rescan_blockchain(bool hard, bool refresh = true, bool keep_key_images = false);
+     bool is_transfer_unlocked(const transfer_details& td);
+@@ -1738,10 +1738,8 @@
+     template<typename T> void handle_payment_changes(const T &res, std::false_type) {}
+ 
+     // Light wallet specific functions
+-    // fetch unspent outs from lw node and store in m_transfers
+-    void light_wallet_get_unspent_outs();
+-    // fetch txs and store in m_payments
+-    void light_wallet_get_address_txs();
++    void light_wallet_get_unspent_outs(COMMAND_RPC_GET_UNSPENT_OUTS::response &ores);
++    void light_wallet_get_address_txs(uint64_t blockchain_height, uint64_t scanned, uint64_t expected_received);
+     // get_address_info
+     bool light_wallet_get_address_info(tools::COMMAND_RPC_GET_ADDRESS_INFO::response &response);
+     // Login. new_address is true if address hasn't been used on lw node before.
+@@ -1752,8 +1750,6 @@
+     void light_wallet_get_outs(std::vector<std::vector<get_outs_entry>> &outs, const std::vector<size_t> &selected_transfers, size_t fake_outputs_count);
+     // Parse rct string
+     bool light_wallet_parse_rct_str(const std::string& rct_string, const crypto::public_key& tx_pub_key, uint64_t internal_output_index, rct::key& decrypted_mask, rct::key& rct_commit, bool decrypt) const;
+-    // check if key image is ours
+-    bool light_wallet_key_image_is_ours(const crypto::key_image& key_image, const crypto::public_key& tx_public_key, uint64_t out_index);
+ 
+     /*
+      * "attributes" are a mechanism to store an arbitrary number of string values
+@@ -1862,7 +1858,9 @@
+ 
+     static std::string get_default_daemon_address() { CRITICAL_REGION_LOCAL(default_daemon_address_lock); return default_daemon_address; }
+ 
+-      boost::shared_mutex m_transfers_mutex;
++    // Wallet API readers acquire this before transfer or history locks.
++    boost::recursive_mutex m_lws_snapshot_mutex;
++    boost::shared_mutex m_transfers_mutex;
+ 
+   private:
+     /*!
+@@ -2046,7 +2044,7 @@
+ 
+     boost::recursive_mutex m_daemon_rpc_mutex;
+ 
+-    bool m_trusted_daemon;
++    std::atomic<bool> m_trusted_daemon;
+     i_wallet2_callback* m_callback;
+     hw::device::device_type m_key_device_type;
+     cryptonote::network_type m_nettype;
+@@ -2110,7 +2108,7 @@
+     std::string m_device_derivation_path;
+     uint64_t m_device_last_key_image_sync;
+     bool m_use_dns;
+-    bool m_offline;
++    std::atomic<bool> m_offline;
+     uint32_t m_rpc_version;
+     crypto::secret_key m_rpc_client_secret_key;
+     rpc_payment_state_t m_rpc_payment_state;
+@@ -2123,17 +2121,14 @@
+ 
+     // Light wallet
+     bool m_light_wallet; /* sends view key to daemon for scanning */
+-    uint64_t m_light_wallet_scanned_block_height;
+-    uint64_t m_light_wallet_blockchain_height;
+-    uint64_t m_light_wallet_per_kb_fee = FEE_PER_KB;
+-    bool m_light_wallet_connected;
+-    uint64_t m_light_wallet_balance;
+-    uint64_t m_light_wallet_unlocked_balance;
+-    // Light wallet info needed to populate m_payment requires 2 separate api calls (get_address_txs and get_unspent_outs)
+-    // We save the info from the first call in m_light_wallet_address_txs for easier lookup.
+-    std::unordered_map<crypto::hash, address_tx> m_light_wallet_address_txs;
+-    // store calculated key image for faster lookup
+-    serializable_unordered_map<crypto::public_key, serializable_map<uint64_t, crypto::key_image> > m_key_image_cache;
++    std::atomic<uint64_t> m_light_wallet_scanned_block_height;
++    std::atomic<uint64_t> m_light_wallet_blockchain_height;
++    uint64_t m_light_wallet_per_kb_fee = 0;
++    uint64_t m_light_wallet_fee_mask = 0;
++    std::vector<uint64_t> m_light_wallet_fees;
++    std::atomic<bool> m_light_wallet_connected;
++    lws_lookahead m_lws_lookahead;
++    std::atomic<bool> m_lws_authorized{false};
+ 
+     std::string m_ring_database;
+     bool m_ring_history_saved;
+diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -51,6 +51,7 @@
+ #include "cryptonote_core/tx_sanity_check.h"
+ #include "wallet_rpc_helpers.h"
+ #include "wallet2.h"
++#include "lws_client.h"
+ #include "wallet_args.h"
+ #include "cryptonote_basic/cryptonote_format_utils.h"
+ #include "net/parse.h"
+@@ -1268,8 +1269,6 @@
+   m_light_wallet_scanned_block_height(0),
+   m_light_wallet_blockchain_height(0),
+   m_light_wallet_connected(false),
+-  m_light_wallet_balance(0),
+-  m_light_wallet_unlocked_balance(0),
+   m_original_keys_available(false),
+   m_message_store(http_client_factory->create()),
+   m_key_device_type(hw::device::device_type::SOFTWARE),
+@@ -1441,11 +1440,19 @@
+ //----------------------------------------------------------------------------------------------------
+ bool wallet2::set_proxy(const std::string &address)
+ {
++  m_lws_authorized = false;
++  m_light_wallet_connected = false;
+   return m_http_client->set_proxy(address);
+ }
+ //----------------------------------------------------------------------------------------------------
+ bool wallet2::init(std::string daemon_address, boost::optional<epee::net_utils::http::login> daemon_login, const std::string &proxy_address, uint64_t upper_transaction_weight_limit, bool trusted_daemon, epee::net_utils::ssl_options_t ssl_options)
+ {
++  m_lws_authorized = false;
++  m_light_wallet_connected = false;
++  m_light_wallet_per_kb_fee = m_light_wallet_fee_mask = 0;
++  m_light_wallet_fees.clear();
++  m_light_wallet_scanned_block_height = 0;
++  m_light_wallet_blockchain_height = 0;
+   m_proxy = proxy_address;
+   CHECK_AND_ASSERT_MES(set_proxy(m_proxy), false, "failed to set proxy address");
+   m_checkpoints.init_default_checkpoints(m_nettype);
+@@ -1630,6 +1637,8 @@
+ void wallet2::add_subaddress_account(const std::string& label)
+ {
+   uint32_t index_major = (uint32_t)get_num_subaddress_accounts();
++  THROW_WALLET_EXCEPTION_IF(m_light_wallet && index_major >= lws_client::accounts,
++    error::wallet_internal_error, "Light wallet account window exhausted");
+   expand_subaddresses({index_major, 0});
+   m_subaddress_labels[index_major][0] = label;
+ }
+@@ -1638,6 +1647,8 @@
+ {
+   THROW_WALLET_EXCEPTION_IF(index_major >= m_subaddress_labels.size(), error::account_index_outofbound);
+   uint32_t index_minor = (uint32_t)get_num_subaddresses(index_major);
++  THROW_WALLET_EXCEPTION_IF(m_light_wallet && (index_major >= lws_client::accounts || index_minor >= lws_client::minors),
++    error::wallet_internal_error, "Light wallet address window exhausted");
+   expand_subaddresses({index_major, index_minor});
+   m_subaddress_labels[index_major][index_minor] = label;
+ }
+@@ -4138,34 +4149,19 @@
+ 
+   if(m_light_wallet) {
+ 
+-    // MyMonero get_address_info needs to be called occasionally to trigger wallet sync.
+-    // This call is not really needed for other purposes and can be removed if mymonero changes their backend.
++    m_light_wallet_connected = false;
++    if (!m_lws_authorized)
++      return;
++    m_run.store(true, std::memory_order_relaxed);
+     tools::COMMAND_RPC_GET_ADDRESS_INFO::response res;
+-
+-    // Get basic info
+-    if(light_wallet_get_address_info(res)) {
+-      // Last stored block height
+-      uint64_t prev_height = m_light_wallet_blockchain_height;
+-      // Update lw heights
+-      m_light_wallet_scanned_block_height = res.scanned_block_height;
+-      m_light_wallet_blockchain_height = res.blockchain_height;
+-      // If new height - call new_block callback
+-      if(m_light_wallet_blockchain_height != prev_height)
+-      {
+-        MDEBUG("new block since last time!");
+-        m_callback->on_lw_new_block(m_light_wallet_blockchain_height - 1);
+-      }
+-      m_light_wallet_connected = true;
+-      MDEBUG("lw scanned block height: " <<  m_light_wallet_scanned_block_height);
+-      MDEBUG("lw blockchain height: " <<  m_light_wallet_blockchain_height);
+-      MDEBUG(m_light_wallet_blockchain_height-m_light_wallet_scanned_block_height << " blocks behind");
+-      // TODO: add wallet created block info
+-
+-      light_wallet_get_address_txs();
+-    } else
+-      m_light_wallet_connected = false;
+-
+-    // Lighwallet refresh done
++    if (!light_wallet_get_address_info(res) || !m_run || m_offline)
++      return;
++    const auto previous = m_light_wallet_blockchain_height.load();
++    light_wallet_get_address_txs(res.blockchain_height, res.scanned_block_height, res.total_received);
++    if (!m_run || m_offline)
++      return;
++    if (m_callback && m_lws_authorized && previous != res.blockchain_height)
++      m_callback->on_lw_new_block(res.blockchain_height - 1);
+     return;
+   }
+ 
+@@ -6467,7 +6463,7 @@
+       if (version)
+         *version = 0;
+       if (ssl)
+-        *ssl = m_light_wallet_connected; // light wallet is always SSL
++        *ssl = m_light_wallet_connected && m_daemon_address.compare(0, 8, "https://") == 0;
+       return m_light_wallet_connected;
+   }
+ 
+@@ -6584,6 +6580,11 @@
+ void wallet2::set_offline(bool offline)
+ {
+   m_offline = offline;
++  if (offline)
++  {
++    m_lws_authorized = false;
++    m_light_wallet_connected = false;
++  }
+   m_node_rpc_proxy.set_offline(offline);
+   m_http_client->set_auto_connect(!offline);
+   if (offline)
+@@ -7172,8 +7173,6 @@
+ uint64_t wallet2::balance(uint32_t index_major, bool strict) const
+ {
+   uint64_t amount = 0;
+-  if(m_light_wallet)
+-    return m_light_wallet_balance;
+   for (const auto& i : balance_per_subaddress(index_major, strict))
+     amount += i.second;
+   return amount;
+@@ -7186,8 +7185,6 @@
+     *blocks_to_unlock = 0;
+   if (time_to_unlock)
+     *time_to_unlock = 0;
+-  if(m_light_wallet)
+-    return m_light_wallet_unlocked_balance;
+   for (const auto& i : unlocked_balance_per_subaddress(index_major, strict))
+   {
+     amount += i.second.first;
+@@ -7568,6 +7565,8 @@
+ //----------------------------------------------------------------------------------------------------
+ bool wallet2::is_tx_spendtime_unlocked(uint64_t unlock_time, uint64_t block_height)
+ {
++  if (m_light_wallet && !get_blockchain_current_height())
++    return false;
+   if(unlock_time < CRYPTONOTE_MAX_BLOCK_NUMBER)
+   {
+     //interpret as block index
+@@ -7579,7 +7578,7 @@
+   {
+     //interpret as time
+     uint64_t adjusted_time;
+-    try { adjusted_time = get_daemon_adjusted_time(); }
++    try { adjusted_time = m_light_wallet ? time(NULL) : get_daemon_adjusted_time(); }
+     catch(...) { adjusted_time = time(NULL); } // use local time if no daemon to report blockchain time
+     // XXX: this needs to be fast, so we'd need to get the starting heights
+     // from the daemon to be correct once voting kicks in
+@@ -7813,14 +7812,12 @@
+   
+   if(m_light_wallet) 
+   {
+-    cryptonote::COMMAND_RPC_SUBMIT_RAW_TX::request oreq;
++    lws_client::Submission oreq;
+     cryptonote::COMMAND_RPC_SUBMIT_RAW_TX::response ores;
+-    oreq.address = get_account().get_public_address_str(m_nettype);
+-    oreq.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
+     oreq.tx = epee::string_tools::buff_to_hex_nodelimer(tx_to_blob(ptx.tx));
+     {
+       const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
+-      bool r = epee::net_utils::invoke_http_json("/submit_raw_tx", oreq, ores, *m_http_client, rpc_timeout, "POST");
++      bool r = !m_offline && !m_trusted_daemon && m_lws_authorized && is_synced() && lws_client::invoke(*m_http_client, "/submit_raw_tx", oreq, ores);
+       THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "submit_raw_tx");
+       // MyMonero and OpenMonero use different status strings
+       THROW_WALLET_EXCEPTION_IF(ores.status != "OK" && ores.status != "success" , error::tx_rejected, ptx.tx, get_rpc_status(ores.status), ores.error);
+@@ -8929,6 +8926,8 @@
+ {
+   if(m_light_wallet)
+   {
++    THROW_WALLET_EXCEPTION_IF(!m_light_wallet_connected || !m_light_wallet_per_kb_fee,
++      error::wallet_internal_error, "Missing light wallet fee");
+     if (use_fork_rules(HF_VERSION_PER_BYTE_FEE))
+       return m_light_wallet_per_kb_fee / 1024;
+     else
+@@ -8953,6 +8952,12 @@
+       priority = 4;
+     --priority;
+ 
++    if (m_light_wallet)
++    {
++      THROW_WALLET_EXCEPTION_IF(!m_light_wallet_connected || priority >= m_light_wallet_fees.size(),
++        error::wallet_internal_error, "Missing light wallet priority fee");
++      return m_light_wallet_fees[priority];
++    }
+     std::vector<uint64_t> fees;
+     boost::optional<std::string> result = m_node_rpc_proxy.get_dynamic_base_fee_estimate_2021_scaling(FEE_ESTIMATE_GRACE_BLOCKS, fees);
+     if (result)
+@@ -8979,7 +8984,9 @@
+ {
+   if(m_light_wallet)
+   {
+-    return 1; // TODO
++    THROW_WALLET_EXCEPTION_IF(!m_light_wallet_connected || !m_light_wallet_fee_mask,
++      error::wallet_internal_error, "Missing light wallet fee mask");
++    return m_light_wallet_fee_mask;
+   }
+   bool use_per_byte_fee = use_fork_rules(HF_VERSION_PER_BYTE_FEE, 0);
+   if (!use_per_byte_fee)
+@@ -9047,7 +9054,7 @@
+ //----------------------------------------------------------------------------------------------------
+ uint32_t wallet2::adjust_priority(uint32_t priority)
+ {
+-  if (priority == 0 && m_default_priority == 0 && auto_low_priority())
++  if (!m_light_wallet && priority == 0 && m_default_priority == 0 && auto_low_priority())
+   {
+     try
+     {
+@@ -9441,12 +9448,15 @@
+   tools::COMMAND_RPC_GET_RANDOM_OUTS::request oreq;
+   tools::COMMAND_RPC_GET_RANDOM_OUTS::response ores;
+   
+-  size_t light_wallet_requested_outputs_count = (size_t)((fake_outputs_count + 1) * 1.5 + 1);
+-  
++  // v1.0.6 caps requests at 20 candidates and 150 rings. Keep the consensus ring size.
++  THROW_WALLET_EXCEPTION_IF(fake_outputs_count >= 20 || selected_transfers.empty() || selected_transfers.size() > 150,
++    error::wallet_internal_error, "Unsupported light wallet ring request");
++  const size_t light_wallet_requested_outputs_count = std::min<size_t>(20, (fake_outputs_count + 1) * 3 / 2 + 1);
++
+   // Amounts to ask for
+   // MyMonero api handle amounts and fees as strings
+   for(size_t idx: selected_transfers) {
+-    const uint64_t ask_amount = m_transfers[idx].is_rct() ? 0 : m_transfers[idx].amount();
++    const uint64_t ask_amount = m_transfers.at(idx).is_rct() ? 0 : m_transfers.at(idx).amount();
+     std::ostringstream amount_ss;
+     amount_ss << ask_amount;
+     oreq.amounts.push_back(amount_ss.str());
+@@ -9456,87 +9466,61 @@
+ 
+   {
+     const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
+-    bool r = epee::net_utils::invoke_http_json("/get_random_outs", oreq, ores, *m_http_client, rpc_timeout, "POST");
++    bool r = !m_offline && !m_trusted_daemon && m_lws_authorized && is_synced() && lws_client::invoke(*m_http_client, "/get_random_outs", oreq, ores);
+     THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "get_random_outs");
+     THROW_WALLET_EXCEPTION_IF(ores.amount_outs.empty() , error::wallet_internal_error, "No outputs received from light wallet node. Error: " + ores.Error);
+   }
+   
+-  // Check if we got enough outputs for each amount
+-  for(auto& out: ores.amount_outs) {
+-    THROW_WALLET_EXCEPTION_IF(out.outputs.size() < light_wallet_requested_outputs_count , error::wallet_internal_error, "Not enough outputs for amount: " + boost::lexical_cast<std::string>(out.amount));
+-    MDEBUG(out.outputs.size() << " outputs for amount "+ boost::lexical_cast<std::string>(out.amount) + " received from light wallet node");
+-  }
+-
+-  MDEBUG("selected transfers size: " << selected_transfers.size());
+-
++  THROW_WALLET_EXCEPTION_IF(ores.amount_outs.size() != selected_transfers.size(),
++    error::wallet_internal_error, "Incomplete light wallet rings");
+   std::unordered_set<crypto::public_key> valid_public_keys_cache;
+-  for(size_t idx: selected_transfers)
+-  { 
+-    // Create new index
+-    outs.push_back(std::vector<get_outs_entry>());
+-    outs.back().reserve(fake_outputs_count + 1);
+-    
+-    // add real output first
+-    const transfer_details &td = m_transfers[idx];
++  std::vector<bool> used(ores.amount_outs.size());
++  for (size_t idx : selected_transfers)
++  {
++    const auto &td = m_transfers.at(idx);
+     const uint64_t amount = td.is_rct() ? 0 : td.amount();
+-    outs.back().push_back(std::make_tuple(td.m_global_output_index, td.get_public_key(), rct::commit(td.amount(), td.m_mask)));
+-    MDEBUG("added real output " << string_tools::pod_to_hex(td.get_public_key()));
+-    
+-    // Even if the lightwallet server returns random outputs, we pick them randomly.
+-    std::vector<size_t> order;
+-    order.resize(light_wallet_requested_outputs_count);
+-    for (size_t n = 0; n < order.size(); ++n)
+-      order[n] = n;
++    size_t pos = 0;
++    while (pos < used.size() && (used[pos] || ores.amount_outs[pos].amount != amount))
++      ++pos;
++    THROW_WALLET_EXCEPTION_IF(pos == used.size(), error::wallet_internal_error, "Missing light wallet ring");
++    used[pos] = true;
++    const auto &ring = ores.amount_outs[pos].outputs;
++    THROW_WALLET_EXCEPTION_IF(ring.size() != light_wallet_requested_outputs_count,
++      error::wallet_internal_error, "Incomplete light wallet ring");
++
++    outs.emplace_back();
++    outs.back().emplace_back(td.m_global_output_index, td.get_public_key(), rct::commit(td.amount(), td.m_mask));
++    std::vector<size_t> order(ring.size());
++    for (size_t i = 0; i < order.size(); ++i)
++      order[i] = i;
+     std::shuffle(order.begin(), order.end(), crypto::random_device{});
+-    
+-    
+-    LOG_PRINT_L2("Looking for " << (fake_outputs_count+1) << " outputs with amounts " << print_money(td.is_rct() ? 0 : td.amount()));
+-    MDEBUG("OUTS SIZE: " << outs.back().size());
+-    for (size_t o = 0; o < light_wallet_requested_outputs_count && outs.back().size() < fake_outputs_count + 1; ++o)
+-    {
+-      // Random pick
+-      size_t i = order[o];
+-             
+-      // Find which random output key to use
+-      bool found_amount = false;
+-      size_t amount_key;
+-      for(amount_key = 0; amount_key < ores.amount_outs.size(); ++amount_key)
+-      {
+-        if(boost::lexical_cast<uint64_t>(ores.amount_outs[amount_key].amount) == amount) {
+-          found_amount = true;
+-          break;
+-        }
+-      }
+-      THROW_WALLET_EXCEPTION_IF(!found_amount , error::wallet_internal_error, "Outputs for amount " + boost::lexical_cast<std::string>(ores.amount_outs[amount_key].amount) + " not found" );
+-
+-      LOG_PRINT_L2("Index " << i << "/" << light_wallet_requested_outputs_count << ": idx " << ores.amount_outs[amount_key].outputs[i].global_index << " (real " << td.m_global_output_index << "), unlocked " << "(always in light)" << ", key " << ores.amount_outs[0].outputs[i].public_key);
+-      
+-      // Convert light wallet string data to proper data structures
+-      crypto::public_key tx_public_key;
+-      rct::key mask = AUTO_VAL_INIT(mask); // decrypted mask - not used here
+-      rct::key rct_commit = AUTO_VAL_INIT(rct_commit);
+-      THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, ores.amount_outs[amount_key].outputs[i].public_key), error::wallet_internal_error, "Invalid public_key");
+-      string_tools::hex_to_pod(ores.amount_outs[amount_key].outputs[i].public_key, tx_public_key);
+-      const uint64_t global_index = ores.amount_outs[amount_key].outputs[i].global_index;
+-      if(!light_wallet_parse_rct_str(ores.amount_outs[amount_key].outputs[i].rct, tx_public_key, 0, mask, rct_commit, false))
+-        rct_commit = rct::zeroCommit(td.amount());
+-      
+-      if (tx_add_fake_output(outs, global_index, tx_public_key, rct_commit, td.m_global_output_index, true, valid_public_keys_cache)) {
+-        MDEBUG("added fake output " << ores.amount_outs[amount_key].outputs[i].public_key);
+-        MDEBUG("index " << global_index);
+-      }
+-    }
+-
+-    THROW_WALLET_EXCEPTION_IF(outs.back().size() < fake_outputs_count + 1 , error::wallet_internal_error, "Not enough fake outputs found" );
+-    
+-    // Real output is the first. Shuffle outputs
+-    MTRACE(outs.back().size() << " outputs added. Sorting outputs by index:");
++    std::unordered_set<uint64_t> indices;
++    std::unordered_set<crypto::public_key> keys;
++    for (size_t i : order)
++    {
++      const auto &output = ring[i];
++      crypto::public_key key{};
++      rct::key ignored{}, commitment{};
++      THROW_WALLET_EXCEPTION_IF(!string_tools::hex_to_pod(output.public_key, key) ||
++        !indices.insert(output.global_index).second || !keys.insert(key).second ||
++        !light_wallet_parse_rct_str(output.rct, key, 0, ignored, commitment, false),
++        error::wallet_internal_error, "Malformed light wallet ring");
++      if (output.global_index == td.m_global_output_index)
++      {
++        THROW_WALLET_EXCEPTION_IF(key != td.get_public_key() || !(commitment == std::get<2>(outs.back().front())),
++          error::wallet_internal_error, "Inconsistent light wallet output");
++        continue;
++      }
++      THROW_WALLET_EXCEPTION_IF(key == td.get_public_key(), error::wallet_internal_error, "Duplicate light wallet key");
++      if (outs.back().size() < fake_outputs_count + 1)
++      {
++        THROW_WALLET_EXCEPTION_IF(!tx_add_fake_output(outs, output.global_index, key, commitment,
++          td.m_global_output_index, true, valid_public_keys_cache), error::wallet_internal_error, "Invalid light wallet decoy");
++      }
++    }
++    THROW_WALLET_EXCEPTION_IF(outs.back().size() != fake_outputs_count + 1,
++      error::wallet_internal_error, "Not enough light wallet decoys");
+     std::sort(outs.back().begin(), outs.back().end(), [](const get_outs_entry &a, const get_outs_entry &b) { return std::get<0>(a) < std::get<0>(b); });
+-
+-    // Print output order
+-    for(auto added_out: outs.back())
+-      MTRACE(std::get<0>(added_out));
+-
+   }
+ }
+ 
+@@ -10907,30 +10891,59 @@
+ 
+ bool wallet2::light_wallet_login(bool &new_address)
+ {
+-  MDEBUG("Light wallet login request");
++  const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
+   m_light_wallet_connected = false;
+-  tools::COMMAND_RPC_LOGIN::request request;
+-  tools::COMMAND_RPC_LOGIN::response response;
++  m_lws_authorized = false;
++  new_address = false;
++  if (!m_light_wallet || m_offline || m_trusted_daemon ||
++      get_num_subaddress_accounts() > lws_client::accounts)
++    return false;
++  for (uint32_t i = 0; i < get_num_subaddress_accounts(); ++i)
++    if (get_num_subaddresses(i) > lws_client::minors)
++      return false;
++
++  COMMAND_RPC_LOGIN::request request;
++  lws_client::Wipe wipe{request.view_key};
++  COMMAND_RPC_LOGIN::response response;
+   request.address = get_account().get_public_address_str(m_nettype);
+   request.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
+-  // Always create account if it doesn't exist.
+   request.create_account = true;
+-  m_daemon_rpc_mutex.lock();
+-  bool connected = invoke_http_json("/login", request, response, rpc_timeout, "POST");
+-  m_daemon_rpc_mutex.unlock();
+-  // MyMonero doesn't send any status message. OpenMonero does. 
+-  m_light_wallet_connected  = connected && (response.status.empty() || response.status == "success");
++  if (!lws_client::invoke(*m_http_client, "/login", request, response))
++    return false;
+   new_address = response.new_address;
+-  MDEBUG("Status: " << response.status);
+-  MDEBUG("Reason: " << response.reason);
+-  MDEBUG("New wallet: " << response.new_address);
+-  if(m_light_wallet_connected)
+-  {
+-    // Clear old data on successful login.
+-    // m_transfers.clear();
+-    // m_payments.clear();
+-    // m_unconfirmed_payments.clear();
+-  }
++  if (new_address)
++  {
++    // Registration can require operator approval. Do not retry creation.
++    request.create_account = false;
++    if (m_offline || !lws_client::invoke(*m_http_client, "/login", request, response) || response.new_address)
++      return false;
++  }
++  lws_client::Coverage coverage;
++  COMMAND_RPC_GET_ADDRESS_INFO::request query;
++  lws_client::Wipe wipe_query{query.view_key};
++  query.address = request.address;
++  query.view_key.swap(request.view_key);
++  if (m_offline || !lws_client::invoke(*m_http_client, "/get_subaddrs", query, coverage))
++    return false;
++  if (!coverage.complete())
++  {
++    lws_client::Provision provision;
++    lws_client::Wipe wipe_provision{provision.view_key};
++    provision.address = query.address;
++    provision.view_key.swap(query.view_key);
++    if (m_offline || !lws_client::invoke(*m_http_client, "/provision_subaddrs", provision, coverage))
++      return false;
++  }
++  if (!coverage.complete() || m_offline || m_trusted_daemon)
++    return false;
++  // Request the same full scan for every account. Preserve the server's
++  // lookahead and never transmit a wallet creation or restore height.
++  m_lws_lookahead = response.lookahead;
++  COMMAND_RPC_IMPORT_WALLET_REQUEST::response imported;
++  if (!light_wallet_import_wallet_request(imported) || !imported.request_fulfilled)
++    return false;
++  m_lws_authorized = !m_offline && !m_trusted_daemon;
++  m_light_wallet_connected = m_lws_authorized.load();
+   return m_light_wallet_connected;
+ }
+ 
+@@ -10938,23 +10951,25 @@
+ {
+   MDEBUG("Light wallet import wallet request");
+   tools::COMMAND_RPC_IMPORT_WALLET_REQUEST::request oreq;
++  oreq.lookahead = m_lws_lookahead;
+   oreq.address = get_account().get_public_address_str(m_nettype);
+   oreq.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
+-  m_daemon_rpc_mutex.lock();
+-  bool r = invoke_http_json("/import_wallet_request", oreq, response, rpc_timeout, "POST");
+-  m_daemon_rpc_mutex.unlock();
++  lws_client::Wipe wipe{oreq.view_key};
++  const bool r = [&] {
++    const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++    return m_light_wallet && !m_offline && !m_trusted_daemon && lws_client::invoke(*m_http_client, "/import_wallet_request", oreq, response);
++  }();
+   THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "import_wallet_request");
+ 
+ 
+   return true;
+ }
+ 
+-void wallet2::light_wallet_get_unspent_outs()
++void wallet2::light_wallet_get_unspent_outs(COMMAND_RPC_GET_UNSPENT_OUTS::response &ores)
+ {
+   MDEBUG("Getting unspent outs");
+   
+   tools::COMMAND_RPC_GET_UNSPENT_OUTS::request oreq;
+-  tools::COMMAND_RPC_GET_UNSPENT_OUTS::response ores;
+   
+   oreq.amount = "0";
+   oreq.address = get_account().get_public_address_str(m_nettype);
+@@ -10966,141 +10981,21 @@
+   oreq.use_dust = true;
+ 
+ 
+-  m_daemon_rpc_mutex.lock();
+-  bool r = invoke_http_json("/get_unspent_outs", oreq, ores, rpc_timeout, "POST");
+-  m_daemon_rpc_mutex.unlock();
++  lws_client::Wipe wipe{oreq.view_key};
++  const bool r = [&] {
++    const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++    return m_lws_authorized && m_light_wallet && !m_offline && !m_trusted_daemon && m_run && lws_client::invoke(*m_http_client, "/get_unspent_outs", oreq, ores);
++  }();
+   THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "get_unspent_outs");
+   THROW_WALLET_EXCEPTION_IF(ores.status == "error", error::wallet_internal_error, ores.reason);
+   
+-  m_light_wallet_per_kb_fee = ores.per_kb_fee;
+-  
+-  std::unordered_map<crypto::hash,bool> transfers_txs;
+-  for(const auto &t: m_transfers)
+-    transfers_txs.emplace(t.m_txid,t.m_spent);
+-  
+-  MDEBUG("FOUND " << ores.outputs.size() <<" outputs");
+-  
+-  // return if no outputs found
+-  if(ores.outputs.empty())
+-    return;
+-  
+-  // Clear old outputs
+-  m_transfers.clear();
+-  
+-  for (const auto &o: ores.outputs) {
+-    bool spent = false;
+-    bool add_transfer = true;
+-    crypto::key_image unspent_key_image;
+-    crypto::public_key tx_public_key = AUTO_VAL_INIT(tx_public_key);
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, o.tx_pub_key), error::wallet_internal_error, "Invalid tx_pub_key field");
+-    string_tools::hex_to_pod(o.tx_pub_key, tx_public_key);
+-    
+-    for (const std::string &ski: o.spend_key_images) {
+-      spent = false;
+-
+-      // Check if key image is ours
+-      THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, ski), error::wallet_internal_error, "Invalid key image");
+-      string_tools::hex_to_pod(ski, unspent_key_image);
+-      if(light_wallet_key_image_is_ours(unspent_key_image, tx_public_key, o.index)){
+-        MTRACE("Output " << o.public_key << " is spent. Key image: " <<  ski);
+-        spent = true;
+-        break;
+-      } {
+-        MTRACE("Unspent output found. " << o.public_key);
+-      }
+-    }
+-
+-    // Check if tx already exists in m_transfers. 
+-    crypto::hash txid;
+-    crypto::public_key tx_pub_key;
+-    crypto::public_key public_key;
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, o.tx_hash), error::wallet_internal_error, "Invalid tx_hash field");
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, o.public_key), error::wallet_internal_error, "Invalid public_key field");
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, o.tx_pub_key), error::wallet_internal_error, "Invalid tx_pub_key field");
+-    string_tools::hex_to_pod(o.tx_hash, txid);
+-    string_tools::hex_to_pod(o.public_key, public_key);
+-    string_tools::hex_to_pod(o.tx_pub_key, tx_pub_key);
+-    
+-    for(auto &t: m_transfers){
+-      if(t.get_public_key() == public_key) {
+-        t.m_spent = spent;
+-        add_transfer = false;
+-        break;
+-      }
+-    }
+-    
+-    if(!add_transfer)
+-      continue;
+-    
+-    m_transfers.push_back(transfer_details{});
+-    transfer_details& td = m_transfers.back();
+-    
+-    td.m_block_height = o.height;
+-    td.m_global_output_index = o.global_index;
+-    td.m_txid = txid;
+-     
+-    // Add to extra
+-    add_tx_pub_key_to_extra(td.m_tx, tx_pub_key);
+-    
+-    td.m_key_image = unspent_key_image;
+-    td.m_key_image_known = !m_watch_only && !m_multisig;
+-    td.m_key_image_request = false;
+-    td.m_key_image_partial = m_multisig;
+-    td.m_amount = o.amount;
+-    td.m_pk_index = 0;
+-    td.m_internal_output_index = o.index;
+-    td.m_spent = spent;
+-    td.m_frozen = false;
+-
+-    tx_out txout;
+-    txout.target = txout_to_key(public_key);
+-    txout.amount = td.m_amount;
+-    
+-    td.m_tx.vout.resize(td.m_internal_output_index + 1);
+-    td.m_tx.vout[td.m_internal_output_index] = txout;
+-    
+-    // Add unlock time and coinbase bool got from get_address_txs api call
+-    std::unordered_map<crypto::hash,address_tx>::const_iterator found = m_light_wallet_address_txs.find(txid);
+-    THROW_WALLET_EXCEPTION_IF(found == m_light_wallet_address_txs.end(), error::wallet_internal_error, "Lightwallet: tx not found in m_light_wallet_address_txs");
+-    bool miner_tx = found->second.m_coinbase;
+-    td.m_tx.unlock_time = found->second.m_unlock_time;
+-
+-    if (!o.rct.empty())
+-    {
+-      // Coinbase tx's
+-      if(miner_tx)
+-      {
+-        td.m_mask = rct::identity();
+-      }
+-      else
+-      {
+-        // rct txs
+-        // decrypt rct mask, calculate commit hash and compare against blockchain commit hash
+-        rct::key rct_commit;
+-        light_wallet_parse_rct_str(o.rct, tx_pub_key, td.m_internal_output_index, td.m_mask, rct_commit, true);
+-        bool valid_commit = (rct_commit == rct::commit(td.amount(), td.m_mask));
+-        if(!valid_commit)
+-        {
+-          MDEBUG("output index: " << o.global_index);
+-          MDEBUG("mask: " + string_tools::pod_to_hex(td.m_mask));
+-          MDEBUG("calculated commit: " + string_tools::pod_to_hex(rct::commit(td.amount(), td.m_mask)));
+-          MDEBUG("expected commit: " + string_tools::pod_to_hex(rct_commit));
+-          MDEBUG("amount: " << td.amount());
+-        }
+-        THROW_WALLET_EXCEPTION_IF(!valid_commit, error::wallet_internal_error, "Lightwallet: rct commit hash mismatch!");
+-      }
+-      td.m_rct = true;
+-    }
+-    else
+-    {
+-      td.m_mask = rct::identity();
+-      td.m_rct = false;
+-    }
+-    if(!spent)
+-      set_unspent(m_transfers.size()-1);
+-    m_key_images[td.m_key_image] = m_transfers.size()-1;
+-    m_pub_keys[td.get_public_key()] = m_transfers.size()-1;
+-  }
++  // The server provides byte fees by priority. Bound their products with transaction weights.
++  constexpr uint64_t max_fee = 1000000000;
++  THROW_WALLET_EXCEPTION_IF(!ores.fee_mask || ores.fee_mask > max_fee || !ores.per_kb_fee ||
++    ores.per_kb_fee > max_fee * 1024 || ores.fees.size() != 4 ||
++    !std::is_sorted(ores.fees.begin(), ores.fees.end()) || !ores.fees.front() || ores.fees.back() > max_fee ||
++    ores.per_kb_fee != 1024 * ores.fees.front(),
++    error::wallet_internal_error, "Invalid light wallet fees");
+ }
+ 
+ bool wallet2::light_wallet_get_address_info(tools::COMMAND_RPC_GET_ADDRESS_INFO::response &response)
+@@ -11111,15 +11006,17 @@
+   
+   request.address = get_account().get_public_address_str(m_nettype);
+   request.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
+-  m_daemon_rpc_mutex.lock();
+-  bool r = invoke_http_json("/get_address_info", request, response, rpc_timeout, "POST");
+-  m_daemon_rpc_mutex.unlock();
++  lws_client::Wipe wipe{request.view_key};
++  const bool r = [&] {
++    const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++    return m_lws_authorized && m_light_wallet && !m_offline && !m_trusted_daemon && m_run && lws_client::invoke(*m_http_client, "/get_address_info", request, response);
++  }();
+   THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "get_address_info");
+   // TODO: Validate result
+   return true;
+ }
+ 
+-void wallet2::light_wallet_get_address_txs()
++void wallet2::light_wallet_get_address_txs(uint64_t blockchain_height, uint64_t scanned, uint64_t expected_received)
+ {
+   MDEBUG("Refreshing light wallet");
+   
+@@ -11128,198 +11025,381 @@
+   
+   ireq.address = get_account().get_public_address_str(m_nettype);
+   ireq.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
+-  m_daemon_rpc_mutex.lock();
+-  bool r = invoke_http_json("/get_address_txs", ireq, ires, rpc_timeout, "POST");
+-  m_daemon_rpc_mutex.unlock();
++  lws_client::Wipe wipe{ireq.view_key};
++  const bool r = [&] {
++    const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++    return m_lws_authorized && m_light_wallet && !m_offline && !m_trusted_daemon && m_run && lws_client::invoke(*m_http_client, "/get_address_txs", ireq, ires);
++  }();
+   THROW_WALLET_EXCEPTION_IF(!r, error::no_connection_to_daemon, "get_address_txs");
+   //OpenMonero sends status=success, Mymonero doesn't. 
+   THROW_WALLET_EXCEPTION_IF((!ires.status.empty() && ires.status != "success"), error::no_connection_to_daemon, "get_address_txs");
+ 
+   
+-  // Abort if no transactions
+-  if(ires.transactions.empty())
+-    return;
+-  
+-  // Create searchable vectors
+-  std::vector<crypto::hash> payments_txs;
+-  for(const auto &p: m_payments)
+-    payments_txs.push_back(p.second.m_tx_hash);
+-  std::vector<crypto::hash> unconfirmed_payments_txs;
+-  for(const auto &up: m_unconfirmed_payments)
+-    unconfirmed_payments_txs.push_back(up.second.m_pd.m_tx_hash);
+-
+-  // for balance calculation
+-  uint64_t wallet_total_sent = 0;
+-  // txs in pool
+-  std::vector<crypto::hash> pool_txs;
+-
+-  for (const auto &t: ires.transactions) {
+-    const uint64_t total_received = t.total_received;
+-    uint64_t total_sent = t.total_sent;
+-
+-    // Check key images - subtract fake outputs from total_sent
+-    for(const auto &so: t.spent_outputs)
+-    {
+-      crypto::public_key tx_public_key;
+-      crypto::key_image key_image;
+-      THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, so.tx_pub_key), error::wallet_internal_error, "Invalid tx_pub_key field");
+-      THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, so.key_image), error::wallet_internal_error, "Invalid key_image field");
+-      string_tools::hex_to_pod(so.tx_pub_key, tx_public_key);
+-      string_tools::hex_to_pod(so.key_image, key_image);
+-
+-      if(!light_wallet_key_image_is_ours(key_image, tx_public_key, so.out_index)) {
+-        THROW_WALLET_EXCEPTION_IF(so.amount > t.total_sent, error::wallet_internal_error, "Lightwallet: total sent is negative!");
+-        total_sent -= so.amount;
+-      }
+-    }
+-
+-    // Do not add tx if empty. 
+-    if(total_sent == 0 && total_received == 0)
+-      continue;
+-    
+-    crypto::hash payment_id = null_hash;
+-    crypto::hash tx_hash;
+-    
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, t.payment_id), error::wallet_internal_error, "Invalid payment_id field");
+-    THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, t.hash), error::wallet_internal_error, "Invalid hash field");
+-    string_tools::hex_to_pod(t.payment_id, payment_id);
+-    string_tools::hex_to_pod(t.hash, tx_hash);
+-
+-    // lightwallet specific info
+-    bool incoming = (total_received > total_sent);
+-    address_tx address_tx;
+-    address_tx.m_tx_hash = tx_hash;
+-    address_tx.m_incoming = incoming;
+-    address_tx.m_amount  =  incoming ? total_received - total_sent : total_sent - total_received;
+-    address_tx.m_fee = 0;                 // TODO
+-    address_tx.m_block_height = t.height;
+-    address_tx.m_unlock_time  = t.unlock_time;
+-    address_tx.m_timestamp = t.timestamp;
+-    address_tx.m_coinbase  = t.coinbase;
+-    address_tx.m_mempool  = t.mempool;
+-    m_light_wallet_address_txs.emplace(tx_hash,address_tx);
+-
+-    // populate data needed for history (m_payments, m_unconfirmed_payments, m_confirmed_txs)
+-    // INCOMING transfers
+-    if(total_received > total_sent) {
+-      payment_details payment;
+-      payment.m_tx_hash = tx_hash;
+-      payment.m_amount       = total_received - total_sent;
+-      payment.m_fee          = 0;         // TODO
+-      payment.m_block_height = t.height;
+-      payment.m_unlock_time  = t.unlock_time;
+-      payment.m_timestamp = t.timestamp;
+-      payment.m_coinbase = t.coinbase;
+-        
+-      if (t.mempool) {   
+-        if (std::find(unconfirmed_payments_txs.begin(), unconfirmed_payments_txs.end(), tx_hash) == unconfirmed_payments_txs.end()) {
+-          pool_txs.push_back(tx_hash);
+-          // assume false as we don't get that info from the light wallet server
+-          crypto::hash payment_id;
+-          THROW_WALLET_EXCEPTION_IF(!epee::string_tools::hex_to_pod(t.payment_id, payment_id),
+-              error::wallet_internal_error, "Failed to parse payment id");
+-          emplace_or_replace(m_unconfirmed_payments, payment_id, pool_payment_details{payment, false});
+-          if (0 != m_callback) {
+-            m_callback->on_lw_unconfirmed_money_received(t.height, payment.m_tx_hash, payment.m_amount);
+-          }
++  THROW_WALLET_EXCEPTION_IF(!blockchain_height || blockchain_height >= CRYPTONOTE_MAX_BLOCK_NUMBER ||
++    ires.blockchain_height != blockchain_height || ires.scanned_block_height != scanned || scanned > blockchain_height ||
++    m_multisig || m_background_syncing, error::wallet_internal_error, "Unsupported light wallet snapshot");
++
++  COMMAND_RPC_GET_UNSPENT_OUTS::response outputs;
++  light_wallet_get_unspent_outs(outputs);
++  using tx_type = COMMAND_RPC_GET_ADDRESS_TXS::transaction;
++  std::unordered_map<crypto::hash, const tx_type*> history;
++  uint64_t received = 0;
++  auto accumulate_amount = [](uint64_t &sum, uint64_t amount) {
++    THROW_WALLET_EXCEPTION_IF(amount > uint64_t(INT64_MAX) - sum,
++      error::wallet_internal_error, "Light wallet amount overflow");
++    sum += amount;
++  };
++  for (const auto &tx : ires.transactions)
++  {
++    crypto::hash hash{};
++    THROW_WALLET_EXCEPTION_IF(!string_tools::hex_to_pod(tx.hash, hash) ||
++      !history.emplace(hash, &tx).second || tx.height > ires.scanned_block_height ||
++      tx.fee > INT64_MAX || (!tx.mempool && !tx.height),
++      error::wallet_internal_error, "Invalid light wallet transaction");
++    accumulate_amount(received, tx.total_received);
++  }
++  THROW_WALLET_EXCEPTION_IF(received != ires.total_received,
++    error::wallet_internal_error, "Incomplete light wallet history");
++
++  // Derive ownership locally, including the subaddress. A server key image
++  // is a possible ring spend, never the wallet's authoritative key image.
++  boost::unique_lock<boost::recursive_mutex> snapshot(m_lws_snapshot_mutex);
++  boost::unique_lock<boost::shared_mutex> transfers_lock(m_transfers_mutex);
++  transfer_container transfers;
++  decltype(m_key_images) images;
++  decltype(m_pub_keys) pubs;
++  std::unordered_map<crypto::hash, uint64_t> amounts;
++  std::unordered_map<crypto::hash, std::unordered_map<cryptonote::subaddress_index, uint64_t>> recipients;
++  std::unordered_map<crypto::public_key, std::unordered_map<uint64_t, size_t>> sources;
++  std::set<std::pair<uint64_t, uint64_t>> global_indices;
++  uint64_t total = 0;
++  size_t slots = 0;
++  std::map<uint32_t, uint32_t> restored;
++  std::unordered_map<crypto::public_key, cryptonote::subaddress_index> candidates;
++  // Existing transfer indices are referenced by reviewed transactions and imported images.
++  using output_type = COMMAND_RPC_GET_UNSPENT_OUTS::output;
++  std::vector<const output_type*> ordered(m_transfers.size());
++  for (const auto &o : outputs.outputs)
++  {
++    crypto::public_key key{};
++    THROW_WALLET_EXCEPTION_IF(!string_tools::hex_to_pod(o.public_key, key),
++      error::wallet_internal_error, "Invalid light wallet public key");
++    auto prior = m_pub_keys.find(key);
++    if (prior == m_pub_keys.end())
++      ordered.push_back(&o);
++    else
++    {
++      THROW_WALLET_EXCEPTION_IF(prior->second >= m_transfers.size() || ordered[prior->second],
++        error::wallet_internal_error, "Duplicate light wallet output");
++      ordered[prior->second] = &o;
++    }
++  }
++  for (const auto *row : ordered)
++  {
++    THROW_WALLET_EXCEPTION_IF(!row, error::wallet_internal_error, "Missing light wallet output");
++    const auto &o = *row;
++    crypto::hash hash{};
++    crypto::public_key key{}, tx_key{};
++    THROW_WALLET_EXCEPTION_IF(o.index >= 4096 || (slots += size_t(o.index) + 1) > 262144 ||
++      !string_tools::hex_to_pod(o.tx_hash, hash) || !string_tools::hex_to_pod(o.public_key, key) ||
++      !string_tools::hex_to_pod(o.tx_pub_key, tx_key) || !crypto::check_key(key) || !crypto::check_key(tx_key) ||
++      o.recipient.major >= lws_client::accounts || o.recipient.minor >= lws_client::minors,
++      error::wallet_internal_error, "Invalid light wallet output");
++    const auto found = history.find(hash);
++    THROW_WALLET_EXCEPTION_IF(found == history.end() || found->second->mempool ||
++      found->second->height != o.height || !pubs.emplace(key, transfers.size()).second ||
++      !sources[tx_key].emplace(o.index, transfers.size()).second ||
++      !global_indices.emplace(o.rct.empty() ? o.amount : 0, o.global_index).second,
++      error::wallet_internal_error, "Inconsistent light wallet output");
++    const auto &tx = *found->second;
++    crypto::key_derivation derivation{};
++    const auto &keys = m_account.get_keys();
++    auto &device = m_account.get_device();
++    THROW_WALLET_EXCEPTION_IF(!crypto::generate_key_derivation(tx_key, keys.m_view_secret_key, derivation),
++      error::wallet_internal_error, "Invalid light wallet derivation");
++    auto owned = cryptonote::is_out_to_acc_precomp(m_subaddresses, key, derivation, {}, o.index, device);
++    if (!owned)
++    {
++      // The fixed LWS window can exceed wallet2's initial minor lookahead.
++      // Check the suggested index locally without extending the wallet yet.
++      candidates.emplace(get_subaddress_spend_public_key(o.recipient), o.recipient);
++      owned = cryptonote::is_out_to_acc_precomp(candidates, key, derivation, {}, o.index, device);
++    }
++    THROW_WALLET_EXCEPTION_IF(!owned || owned->index != o.recipient,
++      error::wallet_internal_error, "Light wallet output ownership mismatch");
++    if (owned->index.minor >= get_num_subaddresses(owned->index.major))
++    {
++      auto &last = restored[owned->index.major];
++      last = std::max(last, owned->index.minor);
++    }
++
++    transfer_details td{};
++    td.m_subaddr_index = owned->index;
++    td.m_block_height = o.height;
++    td.m_txid = hash;
++    td.m_amount = o.amount;
++    td.m_internal_output_index = o.index;
++    td.m_global_output_index = o.global_index;
++    td.m_tx.unlock_time = tx.unlock_time;
++    if (tx.coinbase)
++      td.m_tx.vin.push_back(txin_gen{static_cast<size_t>(o.height)});
++    add_tx_pub_key_to_extra(td.m_tx, tx_key);
++    td.m_tx.vout.resize(o.index + 1);
++    td.m_tx.vout[o.index].target = txout_to_key(key);
++    td.m_rct = !o.rct.empty();
++    td.m_tx.vout[o.index].amount = td.m_rct ? 0 : td.m_amount;
++    td.m_mask = rct::identity();
++    if (td.m_rct && !tx.coinbase)
++    {
++      rct::key commitment{};
++      THROW_WALLET_EXCEPTION_IF(!light_wallet_parse_rct_str(o.rct, tx_key, o.index, td.m_mask, commitment, true) ||
++        !(commitment == rct::commit(td.m_amount, td.m_mask)), error::wallet_internal_error, "Invalid light wallet commitment");
++    }
++
++    const auto prior = m_pub_keys.find(key);
++    if (prior != m_pub_keys.end())
++    {
++      const auto &old = m_transfers.at(prior->second);
++      THROW_WALLET_EXCEPTION_IF(old.get_public_key() != key || old.m_txid != hash || old.m_amount != td.m_amount ||
++        old.m_subaddr_index != td.m_subaddr_index || old.m_internal_output_index != o.index ||
++        old.m_global_output_index != o.global_index || old.m_rct != td.m_rct ||
++        old.m_tx.unlock_time != tx.unlock_time || old.m_block_height != o.height || !(old.m_mask == td.m_mask) ||
++        prior->second != transfers.size(), error::wallet_internal_error, "Changed light wallet output");
++      td = old;
++      // Re-evaluate dropped remote pool candidates, preserving local reservations.
++      if (td.m_spent && !td.m_spent_height && m_unconfirmed_txs.empty() && td.m_key_image_known)
++        td.m_spent = false;
++    }
++    if (!m_watch_only)
++    {
++      cryptonote::keypair ephemeral{};
++      crypto::key_image local{};
++      THROW_WALLET_EXCEPTION_IF(keys.m_spend_secret_key == crypto::null_skey ||
++        !cryptonote::generate_key_image_helper_precomp(keys, key, derivation, o.index, owned->index, ephemeral, local, device) ||
++        ephemeral.pub != key || (td.m_key_image_known && td.m_key_image != local),
++        error::wallet_internal_error, "Invalid light wallet key image");
++      td.m_key_image = local;
++      td.m_key_image_known = true;
++    }
++    td.m_key_image_request = !td.m_key_image_known;
++    THROW_WALLET_EXCEPTION_IF(td.m_key_image_known && !images.emplace(td.m_key_image, transfers.size()).second,
++      error::wallet_internal_error, "Duplicate light wallet key image");
++    for (const auto &encoded : o.spend_key_images)
++    {
++      crypto::key_image image{};
++      THROW_WALLET_EXCEPTION_IF(!string_tools::hex_to_pod(encoded, image),
++        error::wallet_internal_error, "Invalid light wallet spend");
++      if (td.m_key_image_known && td.m_key_image == image)
++        td.m_spent = true;
++    }
++    accumulate_amount(total, o.amount);
++    accumulate_amount(amounts[hash], o.amount);
++    accumulate_amount(recipients[hash][td.m_subaddr_index], o.amount);
++    transfers.push_back(std::move(td));
++  }
++  THROW_WALLET_EXCEPTION_IF(total != expected_received || total != outputs.amount || transfers.size() < m_transfers.size(),
++    error::wallet_internal_error, "Incomplete light wallet outputs");
++
++  payment_container payments;
++  decltype(m_unconfirmed_payments) pool;
++  auto confirmed = m_confirmed_txs;
++  auto pending = m_unconfirmed_txs;
++  std::unordered_set<crypto::key_image> used;
++  std::unordered_set<crypto::hash> known, in_pool;
++  for (const auto &row : m_payments)
++    known.insert(row.second.m_tx_hash);
++  for (const auto &row : m_unconfirmed_payments)
++    in_pool.insert(row.second.m_pd.m_tx_hash);
++  std::vector<address_tx> events;
++  for (const auto &entry : history)
++  {
++    const auto &hash = entry.first;
++    const auto &tx = *entry.second;
++    crypto::hash pid{};
++    THROW_WALLET_EXCEPTION_IF(!tx.payment_id.empty() &&
++      !string_tools::hex_to_pod(tx.payment_id.size() == 16 ? tx.payment_id + std::string(48, '0') : tx.payment_id, pid),
++      error::wallet_internal_error, "Invalid light wallet payment id");
++    THROW_WALLET_EXCEPTION_IF(!tx.mempool && amounts[hash] != tx.total_received,
++      error::wallet_internal_error, "Inconsistent light wallet transaction amount");
++
++    uint64_t sent = 0, possible = 0, change = 0;
++    uint32_t account = 0;
++    std::set<uint32_t> minors;
++    for (const auto &spend : tx.spent_outputs)
++    {
++      crypto::key_image image{};
++      crypto::public_key tx_key{};
++      THROW_WALLET_EXCEPTION_IF(!string_tools::hex_to_pod(spend.key_image, image) ||
++        !string_tools::hex_to_pod(spend.tx_pub_key, tx_key),
++        error::wallet_internal_error, "Invalid light wallet spend reference");
++      const auto source = sources.find(tx_key);
++      THROW_WALLET_EXCEPTION_IF(source == sources.end() || !source->second.count(spend.out_index),
++        error::wallet_internal_error, "Missing light wallet spend source");
++      auto &td = transfers.at(source->second.at(spend.out_index));
++      THROW_WALLET_EXCEPTION_IF(spend.amount != td.m_amount, error::wallet_internal_error, "Invalid light wallet spend amount");
++      accumulate_amount(possible, spend.amount);
++      if (!td.m_key_image_known || image != td.m_key_image)
++        continue;
++      THROW_WALLET_EXCEPTION_IF(!used.emplace(image).second || (sent && account != td.m_subaddr_index.major),
++        error::wallet_internal_error, "Conflicting light wallet spends");
++      account = td.m_subaddr_index.major;
++      minors.insert(td.m_subaddr_index.minor);
++      accumulate_amount(sent, spend.amount);
++      td.m_spent = true;
++      td.m_spent_height = tx.height;
++    }
++    THROW_WALLET_EXCEPTION_IF(possible != tx.total_sent, error::wallet_internal_error, "Incomplete light wallet spends");
++    if (sent)
++    {
++      THROW_WALLET_EXCEPTION_IF(tx.fee > sent || tx.total_received > sent - tx.fee,
++        error::wallet_internal_error, "Invalid light wallet change");
++      if (tx.mempool)
++        continue;
++      for (const auto &part : recipients[hash])
++        if (part.first.major == account)
++          accumulate_amount(change, part.second);
++      if (!confirmed.count(hash))
++      {
++        events.emplace_back();
++        events.back().m_tx_hash = hash;
++        events.back().m_block_height = tx.height;
++        events.back().m_amount = sent - change;
++      }
++      auto &ctd = confirmed[hash];
++      auto local = pending.find(hash);
++      if (local != pending.end())
++      {
++        ctd = confirmed_transfer_details(local->second, tx.height);
++        pending.erase(local);
++      }
++      if (ctd.m_amount_in)
++      {
++        THROW_WALLET_EXCEPTION_IF(ctd.m_amount_in != sent || ctd.m_subaddr_account != account ||
++          ctd.m_amount_out > sent || (tx.fee && ctd.m_amount_out != sent - tx.fee),
++          error::wallet_internal_error, "Light wallet conflicts with local transaction");
++      }
++      else
++      {
++        ctd.m_amount_in = sent;
++        ctd.m_amount_out = sent - tx.fee;
++        ctd.m_change = change;
++        ctd.m_payment_id = pid;
++        ctd.m_block_height = tx.height;
++        ctd.m_timestamp = tx.timestamp;
++        ctd.m_unlock_time = tx.unlock_time;
++        ctd.m_subaddr_account = account;
++        ctd.m_subaddr_indices = std::move(minors);
++      }
++      if (change == tx.total_received)
++        continue;
++    }
++    if (tx.total_received)
++    {
++      // A pool row has no independently verified output. Never discover an
++      // address from it. Confirmed rows must match a locally owned recipient.
++      THROW_WALLET_EXCEPTION_IF(tx.mempool && tx.recipient.minor >= get_num_subaddresses(tx.recipient.major),
++        error::wallet_internal_error, "Invalid light wallet recipient");
++      payment_details payment{};
++      payment.m_tx_hash = hash;
++      payment.m_amount = tx.total_received - change;
++
++      payment.m_fee = tx.fee;
++      payment.m_block_height = tx.height;
++      payment.m_unlock_time = tx.unlock_time;
++      payment.m_timestamp = tx.timestamp;
++      payment.m_coinbase = tx.coinbase;
++      payment.m_subaddr_index = tx.recipient;
++      if (tx.mempool ? !in_pool.count(hash) : !known.count(hash))
++      {
++        events.emplace_back();
++        events.back().m_incoming = true;
++        events.back().m_mempool = tx.mempool;
++        events.back().m_tx_hash = hash;
++        events.back().m_block_height = tx.height;
++        events.back().m_amount = payment.m_amount;
++      }
++      if (tx.mempool)
++      {
++        payment.m_amounts.push_back(tx.total_received);
++        pool.emplace(pid, pool_payment_details{payment, false});
++      }
++      else
++      {
++        THROW_WALLET_EXCEPTION_IF(!recipients.at(hash).count(tx.recipient),
++          error::wallet_internal_error, "Inconsistent light wallet recipient");
++        for (const auto &part : recipients.at(hash))
++        {
++          if (sent && part.first.major == account)
++            continue;
++          payment.m_subaddr_index = part.first;
++          payment.m_amount = part.second;
++          payment.m_amounts.assign(1, part.second);
++          payments.emplace(pid, payment);
+         }
+-      } else {
+-        if (std::find(payments_txs.begin(), payments_txs.end(), tx_hash) == payments_txs.end()) {
+-          m_payments.emplace(tx_hash, payment);
+-          if (0 != m_callback) {
+-            m_callback->on_lw_money_received(t.height, payment.m_tx_hash, payment.m_amount);
+-          }
+-        }
+-      }
+-    // Outgoing transfers
+-    } else {
+-      uint64_t amount_sent = total_sent - total_received;
+-      cryptonote::transaction dummy_tx; // not used by light wallet
+-      // increase wallet total sent
+-      wallet_total_sent += total_sent;
+-      if (t.mempool)
+-      {
+-        // Handled by add_unconfirmed_tx in commit_tx
+-        // If sent from another wallet instance we need to add it
+-        if(m_unconfirmed_txs.find(tx_hash) == m_unconfirmed_txs.end())
+-        {
+-          unconfirmed_transfer_details utd;
+-          utd.m_amount_in = amount_sent;
+-          utd.m_amount_out = amount_sent;
+-          utd.m_change = 0;
+-          utd.m_payment_id = payment_id;
+-          utd.m_timestamp = t.timestamp;
+-          utd.m_state = wallet2::unconfirmed_transfer_details::pending;
+-          m_unconfirmed_txs.emplace(tx_hash,utd);
+-        }
+-      }
+-      else
+-      {
+-        // Only add if new
+-        auto confirmed_tx = m_confirmed_txs.find(tx_hash);
+-        if(confirmed_tx == m_confirmed_txs.end()) {
+-          // tx is added to m_unconfirmed_txs - move to confirmed
+-          if(m_unconfirmed_txs.find(tx_hash) != m_unconfirmed_txs.end()) 
+-          { 
+-            process_unconfirmed(tx_hash, dummy_tx, t.height);
+-          }
+-          // Tx sent by another wallet instance
+-          else
+-          {
+-            confirmed_transfer_details ctd;
+-            ctd.m_amount_in = amount_sent;
+-            ctd.m_amount_out = amount_sent;
+-            ctd.m_change = 0;
+-            ctd.m_payment_id = payment_id;
+-            ctd.m_block_height = t.height;
+-            ctd.m_timestamp = t.timestamp;
+-            m_confirmed_txs.emplace(tx_hash,ctd);
+-          }
+-          if (0 != m_callback)
+-          {
+-            m_callback->on_lw_money_spent(t.height, tx_hash, amount_sent);
+-          } 
+-        }
+-        // If not new - check the amount and update if necessary.
+-        // when sending a tx to same wallet the receiving amount has to be credited
+-        else
+-        {
+-          if(confirmed_tx->second.m_amount_in != amount_sent || confirmed_tx->second.m_amount_out != amount_sent)
+-          {
+-            MDEBUG("Adjusting amount sent/received for tx: <" + t.hash + ">. Is tx sent to own wallet? " << print_money(amount_sent) << " != " << print_money(confirmed_tx->second.m_amount_in));
+-            confirmed_tx->second.m_amount_in = amount_sent;
+-            confirmed_tx->second.m_amount_out = amount_sent;
+-            confirmed_tx->second.m_change = 0;
+-          }
+-        }
+-      }
+-    }    
+-  }
+-  // TODO: purge old unconfirmed_txs
+-  remove_obsolete_pool_txs(pool_txs, false);
+-
+-  // Calculate wallet balance
+-  m_light_wallet_balance = ires.total_received-wallet_total_sent;
+-  // MyMonero doesn't send unlocked balance
+-  if(ires.total_received_unlocked > 0)
+-    m_light_wallet_unlocked_balance = ires.total_received_unlocked-wallet_total_sent;
+-  else
+-    m_light_wallet_unlocked_balance = m_light_wallet_balance;
++      }
++    }
++  }
++
++  THROW_WALLET_EXCEPTION_IF(!m_run || !m_lws_authorized || m_offline || m_trusted_daemon,
++    error::wallet_internal_error, "Light wallet session interrupted");
++  if (!restored.empty())
++  {
++    // Expand once per account only after validating the complete snapshot.
++    // wallet2 updates labels, tags and the scanning map during expansion.
++    auto labels = m_subaddress_labels;
++    auto tags = m_account_tags;
++    auto addresses = m_subaddresses;
++    try
++    {
++      for (const auto &index : restored)
++        expand_subaddresses({index.first, index.second});
++      THROW_WALLET_EXCEPTION_IF(!m_run || !m_lws_authorized || m_offline || m_trusted_daemon,
++        error::wallet_internal_error, "Light wallet session interrupted");
++    }
++    catch (...)
++    {
++      m_subaddress_labels.swap(labels);
++      m_account_tags.swap(tags);
++      m_subaddresses.swap(addresses);
++      throw;
++    }
++  }
++  m_transfers.swap(transfers);
++  m_pub_keys.swap(pubs);
++  m_key_images.swap(images);
++  m_payments.swap(payments);
++  m_unconfirmed_payments.swap(pool);
++  m_confirmed_txs.swap(confirmed);
++  m_unconfirmed_txs.swap(pending);
++  m_light_wallet_per_kb_fee = outputs.per_kb_fee;
++  m_light_wallet_fee_mask = outputs.fee_mask;
++  m_light_wallet_fees.swap(outputs.fees);
++  m_light_wallet_scanned_block_height = scanned;
++  m_light_wallet_blockchain_height = blockchain_height;
++  m_light_wallet_connected = true;
++  transfers_lock.unlock();
++  snapshot.unlock();
++  for (const auto &event : events)
++  {
++    if (!m_callback || !m_run || !m_lws_authorized || m_offline)
++      break;
++    if (!event.m_incoming)
++      m_callback->on_lw_money_spent(event.m_block_height, event.m_tx_hash, event.m_amount);
++    else if (event.m_mempool)
++      m_callback->on_lw_unconfirmed_money_received(event.m_block_height, event.m_tx_hash, event.m_amount);
++    else
++      m_callback->on_lw_money_received(event.m_block_height, event.m_tx_hash, event.m_amount);
++  }
+ }
+ 
+ bool wallet2::light_wallet_parse_rct_str(const std::string& rct_string, const crypto::public_key& tx_pub_key, uint64_t internal_output_index, rct::key& decrypted_mask, rct::key& rct_commit, bool decrypt) const
+ {
+-  // rct string is empty if output is non RCT
+-  if (rct_string.empty())
+-    return false;
+-  // rct_string is a string with length 64+64+64 (<rct commit> + <encrypted mask> + <rct amount>)
+-  rct::key encrypted_mask;
+-  std::string rct_commit_str = rct_string.substr(0,64);
+-  std::string encrypted_mask_str = rct_string.substr(64,64);
+-  THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, rct_commit_str), error::wallet_internal_error, "Invalid rct commit hash: " + rct_commit_str);
+-  THROW_WALLET_EXCEPTION_IF(string_tools::validate_hex(64, encrypted_mask_str), error::wallet_internal_error, "Invalid rct mask: " + encrypted_mask_str);
+-  string_tools::hex_to_pod(rct_commit_str, rct_commit);
+-  string_tools::hex_to_pod(encrypted_mask_str, encrypted_mask);
++  rct::key encrypted_mask{};
++  THROW_WALLET_EXCEPTION_IF(rct_string.size() != 192 ||
++    !string_tools::hex_to_pod(rct_string.substr(0, 64), rct_commit) ||
++    !string_tools::hex_to_pod(rct_string.substr(64, 64), encrypted_mask) ||
++    !string_tools::validate_hex(64, rct_string.substr(128)),
++    error::wallet_internal_error, "Invalid light wallet commitment encoding");
+   if (decrypt) {
+     // Decrypt the mask
+     crypto::key_derivation derivation;
+@@ -11330,49 +11410,6 @@
+     sc_sub(decrypted_mask.bytes,encrypted_mask.bytes,rct::hash_to_scalar(rct::sk2rct(scalar)).bytes);
+   }
+   return true;
+-}
+-
+-bool wallet2::light_wallet_key_image_is_ours(const crypto::key_image& key_image, const crypto::public_key& tx_public_key, uint64_t out_index)
+-{
+-  // Lookup key image from cache
+-  serializable_map<uint64_t, crypto::key_image> index_keyimage_map;
+-  serializable_unordered_map<crypto::public_key, serializable_map<uint64_t, crypto::key_image> >::const_iterator found_pub_key = m_key_image_cache.find(tx_public_key);
+-  if(found_pub_key != m_key_image_cache.end()) {
+-    // pub key found. key image for index cached?
+-    index_keyimage_map = found_pub_key->second;
+-    std::map<uint64_t,crypto::key_image>::const_iterator index_found = index_keyimage_map.find(out_index);
+-    if(index_found != index_keyimage_map.end())
+-      return key_image == index_found->second;
+-  }
+-
+-  // Not in cache - calculate key image
+-  crypto::key_image calculated_key_image;
+-  cryptonote::keypair in_ephemeral;
+-  
+-  // Subaddresses aren't supported in mymonero/openmonero yet. Roll out the original scheme:
+-  //   compute D = a*R
+-  //   compute P = Hs(D || i)*G + B
+-  //   compute x = Hs(D || i) + b      (and check if P==x*G)
+-  //   compute I = x*Hp(P)
+-  const account_keys& ack = get_account().get_keys();
+-  crypto::key_derivation derivation;
+-  bool r = crypto::generate_key_derivation(tx_public_key, ack.m_view_secret_key, derivation);
+-  CHECK_AND_ASSERT_MES(r, false, "failed to generate_key_derivation(" << tx_public_key << ", " << crypto::secret_key_explicit_print_ref{ack.m_view_secret_key} << ")");
+-
+-  r = crypto::derive_public_key(derivation, out_index, ack.m_account_address.m_spend_public_key, in_ephemeral.pub);
+-  CHECK_AND_ASSERT_MES(r, false, "failed to derive_public_key (" << derivation << ", " << out_index << ", " << ack.m_account_address.m_spend_public_key << ")");
+-
+-  crypto::derive_secret_key(derivation, out_index, ack.m_spend_secret_key, in_ephemeral.sec);
+-  crypto::public_key out_pkey_test;
+-  r = crypto::secret_key_to_public_key(in_ephemeral.sec, out_pkey_test);
+-  CHECK_AND_ASSERT_MES(r, false, "failed to secret_key_to_public_key(" << crypto::secret_key_explicit_print_ref{in_ephemeral.sec} << ")");
+-  CHECK_AND_ASSERT_MES(in_ephemeral.pub == out_pkey_test, false, "derived secret key doesn't match derived public key");
+-
+-  crypto::generate_key_image(in_ephemeral.pub, in_ephemeral.sec, calculated_key_image);
+-
+-  index_keyimage_map.emplace(out_index, calculated_key_image);
+-  m_key_image_cache.emplace(tx_public_key, index_keyimage_map);
+-  return key_image == calculated_key_image;
+ }
+ 
+ // Another implementation of transaction creation that is hopefully better
+@@ -11399,10 +11436,9 @@
+ 
+   auto original_dsts = dsts;
+ 
+-  if(m_light_wallet) {
+-    // Populate m_transfers
+-    light_wallet_get_unspent_outs();
+-  }
++  // Refresh publishes a validated snapshot. Do not replace reviewed coin indices here.
++  THROW_WALLET_EXCEPTION_IF(m_light_wallet && (!is_synced() || m_light_wallet_fees.empty()),
++    error::wallet_internal_error, "Missing light wallet snapshot");
+   std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_transfers_indices_per_subaddr;
+   std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_dust_indices_per_subaddr;
+   uint64_t needed_money, total_needed_money; // 'needed_money' is the sum of the destination amounts, while 'total_needed_money' includes 'needed_money' plus the fee if not 'subtract_fee_from_outputs'
+@@ -16324,6 +16360,9 @@
+ //----------------------------------------------------------------------------------------------------
+ bool wallet2::is_synced()
+ {
++  if (m_light_wallet)
++    return !m_offline && m_lws_authorized && m_light_wallet_connected && m_light_wallet_blockchain_height.load() &&
++      m_light_wallet_scanned_block_height.load() == m_light_wallet_blockchain_height.load();
+   uint64_t height;
+   boost::optional<std::string> result = m_node_rpc_proxy.get_height(height);
+   if (result && *result != CORE_RPC_STATUS_OK)

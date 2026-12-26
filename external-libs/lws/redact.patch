@@ -1,0 +1,57 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+# Do not include an excerpt of an untrusted JSON response in diagnostics.
+
+diff --git a/wire/json/read.cpp b/wire/json/read.cpp
+--- a/wire/json/read.cpp
++++ b/wire/json/read.cpp
+@@ -39,9 +39,6 @@
+ 
+ namespace
+ {
+-  //! Maximum number of bytes to display "near" JSON error.
+-  constexpr const std::size_t snippet_size = 30;
+-
+   struct json_default_reject : rapidjson::BaseReaderHandler<rapidjson::UTF8<>, json_default_reject>
+   {
+     bool Default() const noexcept { return false; }
+@@ -50,21 +47,17 @@
+   //! \throw std::system_error by converting `code` into a std::error_code
+   [[noreturn]] void throw_json_error(const epee::span<const std::uint8_t> source, const rapidjson::Reader& reader, const wire::error::schema expected)
+   {
+-    const std::size_t offset = std::min(source.size(), reader.GetErrorOffset());
+-    const std::size_t start = offset;//std::max(snippet_size / 2, offset) - (snippet_size / 2);
+-    const std::size_t end = start + std::min(snippet_size, source.size() - start);
+-
+-    const boost::string_ref text{reinterpret_cast<const char*>(source.data()) + start, end - start};
++    (void)source;
+     const rapidjson::ParseErrorCode parse_error = reader.GetParseErrorCode();
+     switch (parse_error)
+     {
+     default:
+-      WIRE_DLOG_THROW(wire::error::rapidjson_e(parse_error), "near \"" << text << '"');
++      WIRE_DLOG_THROW_(wire::error::rapidjson_e(parse_error));
+     case rapidjson::kParseErrorNone:
+     case rapidjson::kParseErrorTermination: // the handler returned false
+       break;
+     }
+-    WIRE_DLOG_THROW(expected, "near '" << text << '\'');
++    WIRE_DLOG_THROW_(expected);
+   }
+ }
+ 

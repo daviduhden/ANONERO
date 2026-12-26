@@ -230,3 +230,8 @@ string must be disposed and invalidated before any pending wrapper is published.
 When a stable Boolean captures a nullable account check, Kotlin can narrow
 the immutable owner after the validity guard. Keep the live session check
 at click time because the account can change after form validation.
+
+For light wallet refresh, compare both scan heights, verify owned outputs,
+retain transfer indices and freeze state, and distinguish imported key images
+from possible server spends. Reconcile cross-account receipts separately from
+change. Invalidate fees on init and reject spending from an incomplete scan.

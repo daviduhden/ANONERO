@@ -14,15 +14,15 @@ authoritative for security, language, build, and Git policy.
 - `include/wallet2_api.h` for the JNI adapter.
 
 The app's own JNI adapter is compiled separately by `app/CMakeLists.txt`. This
-directory does not contain application logic.
+directory also supplies the native LWS adapter and its isolated CI fixture.
 
 ## 2. Pinned inputs
 
 The build is intended to be reproducible. Treat every pin as a security input.
 
 - `external-libs/monero` is a git submodule. The gitlink is the authoritative Monero
-  commit. Current gitlink: `85f036ba7019cd36f08e8a38a27c37ea7b522618` (README:
-  `v0.18.5.4`).
+  commit. Current gitlink: `618450bc6b3c9fc87f82156c9b6153f6af00b814` (README:
+  `v0.18.5.5`).
 - `build.sh` pins dependency versions and SHA-256/SHA-1 hashes together. Never change
   a version without changing its hash and verifying the source.
 - `Containerfile` pins the base image by digest and the Debian snapshot date.
@@ -34,7 +34,7 @@ The build is intended to be reproducible. Treat every pin as a security input.
   wallet API patches to the official submodule and dependency patches to its
   container copy. Never commit a locally modified Monero tree.
 
-The eight wallet API patches are applied before recursive submodule
+The eight wallet API patches and LWS patches 0011 and 0012 are applied before recursive submodule
 initialization. Two dependency header patches, 0009 and 0010, apply only in the
 container. Keep the toolchain and dependency fetch layers independent of those
 patches. Verify both whole-header SHA-256 pairs against the pinned sources
@@ -179,3 +179,13 @@ The pinned upstream PendingTransactionImpl::commit already logs the pending
 count. Scope the stale UR diagnostic check to the single complete commitUR
 definition. Keep the patch-addition scan independent. Apply the series with
 the index against the pinned tree and reject mismatches without merging.
+
+### LWS build boundary
+
+Pin monero-lws v1.0.6 at `59bd4984b768eb349953bae7269c8b216f301c11`.
+Verify the codeload digest before extracting only src/wire. The container
+copies the local adapter alongside wallet2. Keep the transport in wallet2,
+remove response snippets from the upstream JSON error path, and review the exact
+wire source list in patch 0011. The Linux contract executable is a CI input
+only. Authenticate the adapter, build script and patches in every native
+manifest. Check 0011 and 0012 against a fresh tree and reject stale applications.

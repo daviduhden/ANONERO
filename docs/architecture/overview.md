@@ -148,3 +148,10 @@ not independently authenticate native transaction construction.
 The wallet network mutex serializes LWS changes with startup and reconnect.
 Saving changed consent revokes the applied route before writing preferences.
 See [network transport](network-transport.md) for VPN and proxy limitations.
+
+### Light wallet data path
+
+Android configuration and consent flow through Wallet and JNI to WalletImpl.
+The [LWS client](light-wallet-server.md) reuses the wallet2 HTTP connector,
+the monero-lws wire reader and the existing Monero transaction engine. CMake
+links one wallet archive into one JNI object for both products.

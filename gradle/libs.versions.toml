@@ -16,6 +16,9 @@
 #
 
 [versions]
+# Native source pins. Git and external-libs/build.sh select the exact revisions.
+monero = "0.18.5.5"
+moneroLws = "1.0.6"
 agp = "9.5.3"
 kotlin = "2.5.0"
 coreKtx = "1.20.0"

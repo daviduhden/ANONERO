@@ -185,3 +185,38 @@ Consider C++23 expected for internal conversion errors only after checking
 the library feature macro. Keep exceptions contained, preserve pending JNI
 exceptions and avoid changing Monero's ABI. Require clean builds and linkage
 for both ARM targets, then exercise API 29 with CheckJNI before adopting either.
+
+## Paired Monero and LWS update
+
+The gitlink for Monero v0.18.5.5 is `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
+The [release delta](https://github.com/monero-project/monero/compare/v0.18.5.4...v0.18.5.5)
+includes offline-signed transaction handling, incoming key scanning, HTTP header
+parsing, TLS write synchronization, daemon fixes and a supercop gitlink change.
+The Wallet API signatures and light RPC header did not change in that delta.
+The existing API, Polyseed, UR, coin control, build and TLS patches remain necessary.
+Keep returned signed-file relay disabled.
+
+The native source fetch pins monero-lws v1.0.6 at
+`59bd4984b768eb349953bae7269c8b216f301c11`. The codeload archive SHA-256 is
+`6f0881c4b4bf49a1e6ebf6a5576418678aad4485bd214003983b75da94c51430`.
+Only the generic reader and error translation units enter the wallet archive.
+The local [diagnostic patch](../../external-libs/lws/redact.patch) removes
+JSON excerpts. The existing Monero dependency graph supplies Boost, RapidJSON,
+epee and common headers. No second LMDB, Boost, OpenSSL, libc++ or Monero
+runtime is required. The server, scanner, administration tools and database
+implementations are excluded.
+
+For each upgrade, resolve both tags and their peeled commit IDs with
+`git ls-remote`. Check the upstream comparison, submodule trees, RPC writers,
+server dispatch limits, tests and source notices. Compare the LWS Monero
+gitlink with the app pin. Verify the archive digest independently. Change
+the gitlink, native pins, version catalog, CI checks and patch bases together.
+Reapply from clean sources, verify both dependency header hashes, update the
+[wire contract](light-wallet-server.md) and regenerate the embedded Release jobs.
+
+The new reader carries the Monero Project BSD-3-Clause notice in the
+[APK assets](../../app/src/main/assets/licenses/monero-lws.txt). Retain notices for
+Monero and RapidJSON and check the exact transitive archive inventory in both
+ABIs. Existing LGPL-3.0 patch and static linking obligations, including source
+availability and relinking materials, still require distribution review.
+The source comparison alone cannot establish license compliance of an APK.

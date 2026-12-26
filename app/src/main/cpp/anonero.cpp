@@ -1721,10 +1721,21 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_initJ(
         WipedString usernameValue(usernameChars.get());
         WipedString passwordValue(passwordChars.get());
         WipedString proxyValue(proxyChars.get());
-        return static_cast<jboolean>(
-            wallet->init(daemonChars.get(), static_cast<uint64_t>(upper_transaction_size_limit),
-                         usernameValue.get(), passwordValue.get(), static_cast<bool>(use_tls),
-                         static_cast<bool>(light_wallet), proxyValue.get()));
+        const bool light = light_wallet == JNI_TRUE;
+        if (light) {
+            const char *scheme = use_tls ? "https://" : "http://";
+            const auto &proxy = proxyValue.get();
+            if (!usernameValue.get().empty() || !passwordValue.get().empty() ||
+                std::strncmp(daemonChars.get(), scheme, std::strlen(scheme)) != 0 ||
+                (!proxy.empty() && proxy.compare(0, 9, "socks5://") != 0) ||
+                wallet->trustedDaemon())
+                return JNI_FALSE;
+        }
+        if (!wallet->init(daemonChars.get(), static_cast<uint64_t>(upper_transaction_size_limit),
+                          usernameValue.get(), passwordValue.get(), static_cast<bool>(use_tls),
+                          light, proxyValue.get()))
+            return JNI_FALSE;
+        return light && wallet->trustedDaemon() ? JNI_FALSE : JNI_TRUE;
     } catch (...) {
         LOGE("Wallet.init failed");
         return JNI_FALSE;
@@ -1738,10 +1749,16 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_lightWalletLogin(JNIEnv *
         return JNI_FALSE;
     try {
         bool isNewWallet = false;
-        if (wallet->lightWalletLogin(isNewWallet))
+        if (!wallet->trustedDaemon() && wallet->lightWalletLogin(isNewWallet) &&
+            !wallet->trustedDaemon())
             return JNI_TRUE;
     } catch (...) {
-        LOGE("lightWalletLogin threw");
+        // The Kotlin finally block also enforces and checks the untrusted policy.
+    }
+    try {
+        wallet->setOffline(true);
+    } catch (...) {
+        LOGE("LWS offline transition failed");
         return JNI_FALSE;
     }
     LOGE("lightWalletLogin failed");

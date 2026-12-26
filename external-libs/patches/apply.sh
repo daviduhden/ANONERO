@@ -48,6 +48,11 @@ EOF
     exit 1
 fi
 
+if [ "$(git -C "$MONERO" rev-parse HEAD)" != 618450bc6b3c9fc87f82156c9b6153f6af00b814 ]; then
+    echo "Expected the pinned Monero v0.18.5.5 checkout." >&2
+    exit 1
+fi
+
 if grep -q "$MARKER" "$API"; then
     # Patches 0001-0007 may already be applied in an older checkout; check the TLS
     # patch separately before treating the tree as ready. Do not treat the CoinsInfo
@@ -73,8 +78,8 @@ EOF
         exit 1
     fi
 
-    echo "Applying ANONERO wallet-API patches to official Monero v0.18.5.4..."
-    # `apply --index` keeps the submodule at the tagged v0.18.5.4 commit, so
+    echo "Applying ANONERO wallet-API patches to official Monero v0.18.5.5..."
+    # `apply --index` keeps the submodule at the tagged v0.18.5.5 commit, so
     # `git describe`/VERSION stay deterministic; no local commits are created.
     # Numeric filename prefixes define application order. The nested gitlinks
     # from the series must be present before the recursive submodule update.
@@ -86,6 +91,13 @@ EOF
         git -C "$MONERO" apply --index "$patch"
     done
 fi
+
+for patch in "$PWD"/001[12]-*.patch; do
+    git -C "$MONERO" apply --reverse --check --index "$patch" || {
+        echo "Missing or stale native LWS patch. Use a fresh pinned checkout." >&2
+        exit 1
+    }
+done
 
 # The CoinsInfo and TLS markers also occur in older, more verbose patch sets.
 # Never mark such a source tree as ready or edit a user's existing checkout.

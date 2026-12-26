@@ -34,6 +34,10 @@ if [ "${1:-}" = fetch ]; then TARGET=${TARGET:-android64}; fi
 CMAKE_VERSION=4.4.5 # https://github.com/Kitware/CMake/releases
 CMAKE_SHA256=ed85135c5a5135b45e50423cb406dea04ca3338da0b8ef3c9ede963559680be0
 
+# monero-lws v1.0.6. Use only its generic wire reader with our pinned Monero.
+LWS_COMMIT=59bd4984b768eb349953bae7269c8b216f301c11
+LWS_SHA256=6f0881c4b4bf49a1e6ebf6a5576418678aad4485bd214003983b75da94c51430
+
 NDK_REVISION=r30 # https://developer.android.com/ndk/downloads  (r30 == 30.0.16248370)
 NDK_SHA1=5107f898313790e449e87eee2183d9a20602dee9
 
@@ -171,6 +175,7 @@ cc() {
 
 # Target-independent, so all three images share this layer instead of re-fetching ~400MB.
 step_fetch() {
+    grab "https://codeload.github.com/vtnerd/monero-lws/tar.gz/$LWS_COMMIT" monero-lws.tar.gz "$LWS_SHA256"
     grab "https://github.com/boostorg/boost/releases/download/boost-$BOOST_VERSION/boost-$BOOST_VERSION-b2-nodocs.tar.gz" "boost-$BOOST_VERSION.tar.gz" "$BOOST_SHA256"
     grab "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-$ICONV_VERSION.tar.gz" "libiconv-$ICONV_VERSION.tar.gz" "$ICONV_SHA256"
     grab "https://github.com/madler/zlib/releases/download/v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz" "zlib-$ZLIB_VERSION.tar.gz" "$ZLIB_SHA256"
@@ -340,6 +345,12 @@ dep_utf8proc() {
 }
 
 step_monero() {
+    echo "$LWS_SHA256  $SRC/monero-lws.tar.gz" | sha256sum -c
+    mkdir -p "$MONERO/external/lws"
+    tar -xzf "$SRC/monero-lws.tar.gz" -C "$MONERO/external/lws" --strip-components=2 \
+        "monero-lws-$LWS_COMMIT/src/wire"
+    # Keep upstream typed errors, never the nearby response bytes.
+    git -C / apply --directory="${MONERO#/}/external/lws" --whitespace=error "$BUILD_SCRIPT_DIR/redact.patch"
     cc
     cd "$MONERO"
     if android; then
@@ -372,7 +383,7 @@ step_monero() {
             -D CMAKE_POSITION_INDEPENDENT_CODE=ON -D BUILD_TAG="linux-x64" \
             -D CMAKE_PREFIX_PATH="$PREFIX" -D BOOST_ROOT="$PREFIX" \
             -D BOOST_IGNORE_SYSTEM_PATHS=ON -D OPENSSL_ROOT_DIR="$PREFIX" ../..
-        make wallet_api polyseed_wrapper -j"$NPROC"
+        make wallet_api polyseed_wrapper anonero_lws_contract -j"$NPROC"
     fi
     # wallet_api is EXCLUDE_FROM_ALL.  Build it (and the Polyseed wrapper the JNI
     # library links) explicitly with their real CMake target names.

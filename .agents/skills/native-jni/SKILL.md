@@ -252,3 +252,8 @@ commented-out guards or compare an enum with an out-of-range constant in added
 code; fix the code instead of suppressing Clang diagnostics. Do not remove the
 LGPL/Apache attributions. Validate every hunk with `git apply --numstat` and the
 static hunk-count check; apply the series only in the pinned native container job.
+
+Keep LWS on the managed wallet handle. Reject login under unexpected daemon
+trust, stale routing or RPC credentials. Verify the existing exports in each
+APK and keep static wire symbols hidden. Review wallet2 snapshot locking
+before transfer and history locks and release locks before callbacks.

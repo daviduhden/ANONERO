@@ -1,7 +1,7 @@
 # ANONERO Monero wallet-API patch series
 
 These patches extend the official Monero wallet API with support used by ANONERO's
-JNI adapter and related wallet-API surface. `apply.sh` applies 0001–0008 in lexical
+JNI adapter and related wallet-API surface. `apply.sh` applies 0001–0008 and 0011–0012 in lexical
 order with `git apply --index`. Apply against the pinned tree directly. Intermediate
 blob hashes from patch development may be absent from a shallow checkout.
 A rejected hunk must stop the build. The [Containerfile](../Containerfile) applies
@@ -10,7 +10,7 @@ A rejected hunk must stop the build. The [Containerfile](../Containerfile) appli
 ## Base
 
 - Repository: `https://github.com/monero-project/monero.git`
-- Commit: `85f036ba7019cd36f08e8a38a27c37ea7b522618` (v0.18.5.4)
+- Commit: `618450bc6b3c9fc87f82156c9b6153f6af00b814` (v0.18.5.5)
 
 ## Origin and license
 
@@ -62,7 +62,7 @@ provided under Apache-2.0. It is not part of the `monero_c` series.
 
 - Rebased from the `monero_c` submodule commit
   `22578c3f7d7b4b6dd85ff7daa42a827d97cc53d0` onto the pinned
-  `85f036ba7019cd36f08e8a38a27c37ea7b522618`.
+  `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
 - The `monero_c` RandomX-fork context in `.gitmodules` was replaced with the
   official `tevador/RandomX` entry. ANONERO does not need the iOS RandomX fork.
 - No ANONERO application source, network, or consensus rule is changed. Patch 0004
@@ -119,7 +119,7 @@ The project-authored changes in 0009 and 0010 carry the Apache-2.0 notice
 in each patch. Retain the original MIT notices for the affected headers.
 
 - [0009](0009-easylogging-empty-prefix.patch) gives the filename formatter an
-  empty default prefix. The [easylogging++ header](https://github.com/monero-project/monero/blob/85f036ba7019cd36f08e8a38a27c37ea7b522618/external/easylogging%2B%2B/easylogging%2B%2B.h)
+  empty default prefix. The [easylogging++ header](https://github.com/monero-project/monero/blob/618450bc6b3c9fc87f82156c9b6153f6af00b814/external/easylogging%2B%2B/easylogging%2B%2B.h)
   credits Zuhd Web Services and @abumusamq (2012–2018).
 - [0010](0010-bc-ur-wide-shifts.patch) widens the operands for high-byte
   shifts. The [CBOR-lite header](https://github.com/MrCyjaneK/bc-ur/blob/d82e7c753e710b8000706dc3383b498438795208/src/cbor-lite.hpp)
@@ -150,3 +150,13 @@ Start from a fresh pinned source tree when updating a previously patched
 build. The helper rejects known old diagnostic markers without cleaning
 the checkout. Validate both ARM builds and check that native logs stay
 silent during import, export, freeze and spending.
+
+## Light wallet patches
+
+0011 adds the wire reader to the wallet target, extends the RPC fields, prevents
+implicit trust or local address probing in LWS mode, bounds HTTP reception and
+coordinates Wallet API access. 0012 adapts wallet2 login, scan, output validation,
+fees, ring requests and relay. Both contain local Apache-2.0 changes against
+BSD-3-Clause Monero sources. Preserve all upstream notices. The reader has a
+separate [binary notice](../../app/src/main/assets/licenses/monero-lws.txt).
+See the [endpoint contract](../../docs/architecture/light-wallet-server.md).

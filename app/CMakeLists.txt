@@ -235,6 +235,9 @@ set_target_properties(cryptonote_format_utils_basic PROPERTIES IMPORTED_LOCATION
 #############
 
 if(ANDROID)
+    # The LWS reader is part of libwallet.a. Keep a single JNI export surface.
+    set_target_properties(anonero PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+    target_link_options(anonero PRIVATE "-Wl,--no-undefined")
     find_library( log-lib log )
     set(PLATFORM_LIBS ${log-lib})
     if(ANDROID_ABI STREQUAL "arm64-v8a")
