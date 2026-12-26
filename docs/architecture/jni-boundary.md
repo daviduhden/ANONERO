@@ -277,8 +277,16 @@ credential handling.
 
 ### LWS session lifetime
 
-Existing initJ and lightWalletLogin exports reject RPC credentials and
-unexpected trust in light mode. Native login requires the exact URL scheme,
-a current Kotlin route and daemon trust cleared before and after the call.
-No JNI response DTO or independent lifetime is introduced. See the
-[wire contract](light-wallet-server.md) for request ownership and limits.
+The existing wallet handle owns the light wallet session. The Kotlin handler
+checks consent, the active wallet and the route before starting login.
+In light mode, `Wallet.initJ` rejects RPC credentials, a scheme that disagrees
+with the TLS flag, a nonempty proxy without a `socks5://` prefix and unexpected
+daemon trust. A prefix check cannot determine whether a route is authorized.
+
+`Wallet.lightWalletLogin` checks daemon trust before and after the wallet API
+call. On failure it tries to take the wallet offline and reports failure even
+if that transition fails. The Kotlin handler must withhold refresh and clear
+trust. A reconnect requires a new successful login after initialization.
+See the [wire contract](light-wallet-server.md) for request ownership and
+limits, and the [debugging guide](../development.md#debug-a-wallet-session)
+for tracing the Kotlin and native calls without printing credentials.

@@ -163,13 +163,7 @@ failure use a critical status or disconnected result. Credential verification,
 re-key and store must preserve the existing failure signal so callers can
 recover without assuming the persisted file is unchanged.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Native lifetime and conversion pitfalls
 
 Range-check every wallet2 atomic amount, balance, fee and dust value against the
 signed Kotlin Long domain before publishing a model or transaction review. Cover
@@ -250,10 +244,22 @@ return null on failed creation, initialize query device types, and avoid raw row
 allocation/leaks in coin control. Do not leave dead accumulators beside
 commented-out guards or compare an enum with an out-of-range constant in added
 code; fix the code instead of suppressing Clang diagnostics. Do not remove the
-LGPL/Apache attributions. Validate every hunk with `git apply --numstat` and the
-static hunk-count check; apply the series only in the pinned native container job.
+LGPL/Apache attributions. Inspect the patch inventory with `git apply --numstat`.
+That command cannot verify context. Review each patch against its pinned
+preimage. In CI, the host applies wallet patches before nested checkout.
+The container alone applies the dependency fixes to its copy and verifies
+complete file hashes before and after the changes.
 
 Keep LWS on the managed wallet handle. Reject login under unexpected daemon
 trust, stale routing or RPC credentials. Verify the existing exports in each
 APK and keep static wire symbols hidden. Review wallet2 snapshot locking
 before transfer and history locks and release locks before callbacks.
+
+## Maintenance & Continuous Learning
+
+When a native signature changes, update the Kotlin declaration, implementation
+and source checker together. Record remaining descriptor, linkage and lifetime
+checks for both ABIs.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

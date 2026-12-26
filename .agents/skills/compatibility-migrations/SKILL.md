@@ -46,7 +46,7 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - Migrations must be idempotent, resumable, and rollback-safe.
 - Do not delete a compatibility path without a written deprecation decision and a
   test vector proving the old format is no longer needed.
-- Do not change a version marker (`ANONBAK2`, `v2:` PIN prefix, backup version 2/3,
+- Do not change a version marker (`ANONBAK2`, `v2:` PIN prefix, backup versions 2–4,
   `.premigrate`) without a migration.
 - Do not lower cryptographic parameters to ease compatibility.
 - Do not change `minSdk`, target behavior, ABI, JNI signatures, or the Monero pin as
@@ -184,13 +184,7 @@ ls external-libs/patches
 - [ ] Documentation updated.
 - [ ] CI evidence defined; static review not presented as migration proof.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Archive and native upgrade pitfalls
 
 During backup compatibility review, verify both the complete four-file flat layout and rejection before materializing an oversized ZIP directory. Decompressed byte limits alone do not bound entry allocation.
 
@@ -199,4 +193,16 @@ For v4 validate pinKeyedCopy after authenticated extraction. Preserve v1–v3 cr
 Compare the LWS server's nested Monero revision against the app gitlink
 without pulling a second wallet engine. Review changes in both directions
 of the wire contract and preserve existing cache indices, imported images
-and frozen outputs. Treat unsupported server fields as an explicit failure.
+and frozen outputs. The upstream reader skips
+unknown fields. Reject duplicate mapped fields and missing required fields.
+Review any extension that changes the meaning of an existing value with the
+[native LWS procedure](../monero-lws/SKILL.md).
+
+## Maintenance & Continuous Learning
+
+For each reader and writer, record the oldest supported fixture, failure
+behavior and rollback boundary. Recheck both native source pins when updating
+wallet2.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

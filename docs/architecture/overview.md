@@ -23,7 +23,13 @@ flowchart TD
     H --> M[WalletManager]
     M --> W[Wallet]
     W --> JNI[libanonero.so]
-    JNI --> API[Monero wallet2]
+    JNI --> API[Monero Wallet API]
+    API --> W2[wallet2]
+    W2 -->|Light wallet mode| C[LWS adapter and wire reader]
+    W2 -->|Full node mode| RPC[Daemon RPC]
+    C --> HTTP[wallet2 HTTP connector]
+    RPC --> HTTP
+    T -->|Selected route| HTTP
     API -->|listener callbacks through JNI| L[MoneroHandlerThread]
     L --> S[WalletState]
     S --> UI
@@ -76,7 +82,11 @@ auto-lock also handles `onStop` with guards for configuration changes and
 permission prompts. The lock overlay covers the navigation graph while
 background sync is active. Restoring spend capability requires a successful
 native transition with the wallet credential. A failed unlock keeps the
-overlay in place.
+overlay in place. A light wallet cannot use the same background transition.
+Locking closes the native light wallet and requires an authenticated reopen.
+A background sync fault also requires a fresh unlock. Inspect the
+[session lifecycle](jni-boundary.md#lws-session-lifetime) when diagnosing
+a refresh that stops during lock.
 
 `ManagedWalletSlot` reserves one canonical wallet path. If initialization
 fails after acquisition, the slot still owns the handle for cleanup. Close
@@ -151,7 +161,15 @@ See [network transport](network-transport.md) for VPN and proxy limitations.
 
 ### Light wallet data path
 
-Android configuration and consent flow through Wallet and JNI to WalletImpl.
+Android checks consent for the saved server and the selected transport.
+`Wallet` passes the approved configuration through JNI to `WalletImpl`.
 The [LWS client](light-wallet-server.md) reuses the wallet2 HTTP connector,
-the monero-lws wire reader and the existing Monero transaction engine. CMake
-links one wallet archive into one JNI object for both products.
+the monero-lws wire reader and the Monero transaction engine. The server
+learns the public address and private view key during login. It can link
+incoming transfers to the wallet even over Tor.
+
+For each ARM ABI, [app CMake](../../app/CMakeLists.txt) links the JNI adapter,
+`libwallet_api.a`, `libwallet.a` and their dependencies into `libanonero.so`.
+The reader is part of `libwallet.a`. Both products use this same library
+layout. See the [native build diagram](../build-and-release.md#3-native-build)
+for the source and artifact boundaries.

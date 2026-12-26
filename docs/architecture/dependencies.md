@@ -15,7 +15,8 @@ files below hold the version and checksum declarations.
 | [gradle/wrapper/gradle-wrapper.properties](../../gradle/wrapper/gradle-wrapper.properties) | Gradle distribution URL and checksum |
 | [app/build.gradle.kts](../../app/build.gradle.kts) | Dependencies by configuration, SDK levels, JVM settings, native toolchain, product flavors and ABI filters |
 | [app/CMakeLists.txt](../../app/CMakeLists.txt) | JNI sources, imported archives, link order and native library target |
-| [external-libs/Containerfile](../../external-libs/Containerfile) | Base image, package snapshot and native build environment |
+| [external-libs/Makefile](../../external-libs/Makefile) | Base image digest, Debian snapshot, build timestamp, container engine and ABI targets |
+| [external-libs/Containerfile](../../external-libs/Containerfile) | Native build environment and checks on patched dependency sources |
 | [external-libs/build.sh](../../external-libs/build.sh) | Source archive locations, checksums, NDK, standalone CMake, target settings and build steps |
 | [external-libs/patches/README.md](../../external-libs/patches/README.md) | Monero base revision, patch origins, licensing and changes to the wallet API |
 | [.github/dependabot.yml](../../.github/dependabot.yml) | Ecosystems and directories that receive automated update proposals |
@@ -209,13 +210,29 @@ epee and common headers. No second LMDB, Boost, OpenSSL, libc++ or Monero
 runtime is required. The server, scanner, administration tools and database
 implementations are excluded.
 
-For each upgrade, resolve both tags and their peeled commit IDs with
-`git ls-remote`. Check the upstream comparison, submodule trees, RPC writers,
+For each upgrade, check the exact upstream tags. These read-only queries
+show the current pins. Substitute both tag names in each query when reviewing
+a different release.
+
+```sh
+git ls-remote --exit-code https://github.com/monero-project/monero.git \
+  'refs/tags/v0.18.5.5' 'refs/tags/v0.18.5.5^{}'
+git ls-remote --exit-code https://github.com/vtnerd/monero-lws.git \
+  'refs/tags/v1.0.6' 'refs/tags/v1.0.6^{}'
+git ls-tree HEAD external-libs/monero
+```
+
+For an annotated tag compare the peeled `^{}` commit with the pin. For a
+lightweight tag check the direct target is the expected commit. Stop if a
+tag is missing or the release identity differs. Review signatures separately
+where available. Check the upstream comparison, submodule trees, RPC writers,
 server dispatch limits, tests and source notices. Compare the LWS Monero
 gitlink with the app pin. Verify the archive digest independently. Change
 the gitlink, native pins, version catalog, CI checks and patch bases together.
 Reapply from clean sources, verify all three dependency file hashes, update the
-[wire contract](light-wallet-server.md) and regenerate the embedded Release jobs.
+[wire contract](light-wallet-server.md) and [regenerate the embedded Release jobs](../build-and-release.md#9-maintain-the-embedded-release-suite).
+Review the [isolated fixture and device scenarios](../build-and-release.md#native-lws-verification)
+before approving the pair.
 
 The new reader carries the Monero Project BSD-3-Clause notice in the
 [APK assets](../../app/src/main/assets/licenses/monero-lws.txt). Retain notices for
