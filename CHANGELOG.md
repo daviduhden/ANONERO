@@ -1,5 +1,9 @@
 # Changes
 
+Entries describe changes in source. Check [published releases](https://github.com/daviduhden/ANONERO/releases)
+for available APKs. A tag or successful build alone does not establish
+public availability.
+
 ## 2.4.0
 
 - Update Monero to v0.18.5.5 and use the monero-lws v1.0.6 JSON reader in the native wallet.

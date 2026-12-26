@@ -1,5 +1,10 @@
 # Verify an Android release
 
+To install an APK, follow the checks below. They require only public data.
+[Release maintainers](#release-maintainers) have separate procedures for
+[key custody](#key-custody), [recovery](#recover-a-signing-key) and
+[distribution](build-and-release.md#verify-and-publish-the-same-draft).
+
 ## Check the signer before installing
 
 Compare the certificate against a copy of the fingerprint you trust independently.
@@ -44,6 +49,10 @@ separate storage and Android Keystore entries. [Verify wallet recovery](getting-
 before removing an old installation.
 
 ## Release maintainers
+
+Signing requires successful instrumentation in the same Release run.
+The workflow's `publish` option requests a private draft. Public distribution
+requires separate authorization and verification of that exact draft.
 
 A contributor, compromised dependency, runner, or administrator could replace
 release inputs. Review the entire change on `main`. Require the protected

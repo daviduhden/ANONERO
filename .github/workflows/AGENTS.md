@@ -133,7 +133,8 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 - Do not remove artifact verification, checksum verification, or signature
   verification.
 - Staging requires `publish == true`, instrumentation, a valid `tag` input, and successful preparation.
-  A disabled `publish` input must still leave the signed artifacts available for review.
+  With `publish=false`, expect signed artifacts only after successful
+  instrumentation, signing and upload. Skipping instrumentation skips signing.
 - Do not overwrite an existing release's assets. The current workflow refuses this.
 - Do not add a step that uploads source, artifacts, logs, environment data, or build
   metadata to an external service. CI must not introduce telemetry or a new identifier.

@@ -147,10 +147,11 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 7. **Check artifact paths.** Native layout is `external-libs/<abi>/` plus the
    generated `include/` and `VERSION` entries under `external-libs/`; the workflow
    accepts either a `native-out/` wrapper or the flat layout.
-8. **Check the release matrix.** Three versioned APKs per flavor, plus a
-   release alias (`anon-release.apk`/`nero-release.apk`) and a version alias
-   (`ANON-<version>.apk`/`NERO-<version>.apk`) per flavor, all byte-identical
-   copies of the universal APK. Do not add an ABI without a native target.
+8. **Check the release matrix.** Each flavor has three versioned APKs covering
+   both ARM targets and the universal build. Only the release alias
+   (`anon-release.apk`/`nero-release.apk`) and version alias
+   (`ANON-<version>.apk`/`NERO-<version>.apk`) must match that flavor's
+   universal APK byte for byte. Do not add an ABI without a native target.
 9. **Update documentation.** If the contract changes, update
    `.github/workflows/AGENTS.md`, `docs/github-security.md`, and this skill.
 10. **State evidence.** Only a real CI run can validate YAML, action behavior, and

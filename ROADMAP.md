@@ -1,8 +1,8 @@
 # Validation path for 2.4.0 and later changes
 
 Use disposable wallets and controlled endpoints. Never use real funds or
-production credentials for automated tests. Run builds and tests only in
-authorized CI. Check the [release blockers](TODO.md) after each stage.
+production credentials for automated tests. Use the authorized CI run for release evidence.
+Record physical device results separately. Check the [release blockers](TODO.md) after each stage.
 
 ## 1. Candidate CI
 
@@ -64,4 +64,4 @@ conditions. Advance only after explicit review of the remaining risks.
 Before approval, lock during LWS consent, log export, QR import, backup
 password entry and transaction review. Verify dismissal or denial of each
 sensitive action, including late file-picker results. Repeat with low disk
-space and after a profile change. Record the supervisor's verdict per case.
+space and after a profile change. Record the result and any unresolved risk for each case.
