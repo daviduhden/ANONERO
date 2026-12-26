@@ -116,13 +116,16 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   signatures pinned to one distinct certificate and public key per app, and `SHA256SUMS`.
 - The manual `tag` input must equal v followed by `versionName` and point at the built commit. Re-check
   in `publish`.
-- Staging requires `publish == true`; a build-only run must leave the signed artifacts
-  available without creating a release.
+- Staging requires `publish == true` and successful preparation. With
+  `publish=false`, signed artifacts are available only after successful
+  instrumentation, signing and upload. Skipping instrumentation skips both
+  signers.
 - Do not overwrite existing release assets.
 - Keep `persist-credentials: false`, timeouts, and concurrency groups unless a change
   is explicitly justified.
-- Do not run workflows, `act`, `gh workflow run`, or project builds locally. A
-  maintainer may explicitly authorize remote configuration or a workflow dispatch.
+- Do not run workflows locally with `act` or build locally. Only the main
+  agent may dispatch a remote workflow or modify remote configuration,
+  with explicit permission for that operation in this task.
 
 ## Procedure
 
@@ -158,6 +161,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
     artifact contents. A local static parse is not a workflow run.
 
 ## Release procedure
+
+Use this checklist to review the owner’s actions. Before any remote write,
+dispatch, approval or publication, verify explicit authorization for that
+specific operation. Delegated agents remain read-only for Git and CI.
 
 1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
 2. Verify ruleset coverage before creating the exact `v2.4.0` tag at the approved commit.
@@ -195,10 +202,10 @@ grep -nE '^  (push|pull_request|pull_request_target|schedule|release|workflow_ru
 grep -n "authorize\|github.repository_owner\|triggering_actor" .github/workflows/*.yml
 actionlint .github/workflows/*.yml
 yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
-zizmor --format plain .github/workflows
+zizmor --offline --format plain .github/workflows
 python3 scripts/sync-release-test-jobs.py --check
 python3 scripts/validate-agent-knowledge.py --scope worktree
-bash -n .github/scripts/*.sh
+for script in .github/scripts/*.sh; do bash -n "$script" || exit 1; done
 git diff --check
 ```
 
@@ -285,13 +292,7 @@ Shared test jobs are owned by test.yml. After changing them, run the allowed sta
 Never hand-edit the generated release block independently. The generator and static
 checker regression tests run in the JNI job; execute tests only in authorized CI.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Workflow and artifact pitfalls
 
 The manual agent-knowledge workflow runs Python regressions and worktree validation,
 then validates committed changes when its optional `base` input is supplied. Keep
@@ -420,7 +421,7 @@ before changing the allowlist. Archive and ELF checks cannot establish that
 a response reached the decoder or that traffic stayed on the approved route.
 Require separate integration evidence for both.
 
-Run the Linux codec fixture with networking disabled. Include every LWS
+In CI, run the Linux codec fixture with networking disabled. Include every LWS
 input and build.sh in the native manifest and the consumer's independently
 computed inventory. Keep Linux executables out of Android artifacts.
 
@@ -428,3 +429,12 @@ Compare native diagnostics separately for Linux and each Android ABI.
 Check the resolved CMake compiler, target, NDK symbol tool and target
 pkg-config metadata. Include the Bytewords container patch in provenance
 and verify all three dependency hashes before and after application.
+
+## Maintenance & Continuous Learning
+
+Reconcile job dependencies, token permissions, release gates and evidence paths
+with the actual workflows. Preserve a redacted diagnostic in the private
+incident record and keep reusable guidance in the CI guide.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

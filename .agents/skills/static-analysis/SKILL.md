@@ -30,7 +30,7 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 ## Read first
 
 - `AGENTS.md`
-- `.agents/skills/agent-coordination/SKILL.md` when work is delegated or multi-phase
+- `.agents/skills/agent-coordination/SKILL.md` for initial parallel review and the final handoff
 - `docs/features.md`
 - `docs/architecture/dependencies.md`
 - `docs/github-security.md`
@@ -188,6 +188,8 @@ and review AK004 warnings against the actual change. Range mode validates the co
 head snapshot; local instruction edits cannot satisfy a committed-range review.
 The regression module `scripts/tests/test_agent_knowledge.py` runs only in CI.
 
+For prose and navigation, also follow the [documentation skill](../documentation/SKILL.md).
+
 ## Comment-only changes
 
 Start from the index and worktree status so existing edits can be distinguished from
@@ -202,8 +204,8 @@ cover the parsers and sources inspected. Build and device behavior still require
 
 ## Maintenance & Continuous Learning
 
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+Keep example commands read-only and scoped. Check each option against its
+actual tool and report unavailable evidence separately from failed checks.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.
