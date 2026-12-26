@@ -767,7 +767,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
  {
    MDEBUG("Refreshing light wallet");
    
-@@ -11128,198 +11025,381 @@
+@@ -11128,198 +11025,401 @@
    
    ireq.address = get_account().get_public_address_str(m_nettype);
    ireq.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
@@ -909,6 +909,23 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +  std::set<std::pair<uint64_t, uint64_t>> global_indices;
 +  uint64_t total = 0;
 +  size_t slots = 0;
++  // An untrusted server cannot clear a local broadcast reservation by
++  // omitting it. Reserve its inputs without pinning unrelated pool spends.
++  std::unordered_set<crypto::key_image> reserved_images;
++  bool incomplete_reservations = false;
++  for (const auto &local : m_unconfirmed_txs)
++  {
++    if (local.second.m_tx.vin.empty())
++      incomplete_reservations = true;
++    for (const auto &input : local.second.m_tx.vin)
++    {
++      const auto *key_input = boost::get<cryptonote::txin_to_key>(std::addressof(input));
++      if (key_input)
++        reserved_images.insert(key_input->k_image);
++      else
++        incomplete_reservations = true;
++    }
++  }
 +  std::map<uint32_t, uint32_t> restored;
 +  std::unordered_map<crypto::public_key, cryptonote::subaddress_index> candidates;
 +  // Existing transfer indices are referenced by reviewed transactions and imported images.
@@ -1002,7 +1019,8 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +        prior->second != transfers.size(), error::wallet_internal_error, "Changed light wallet output");
 +      td = old;
 +      // Re-evaluate dropped remote pool candidates, preserving local reservations.
-+      if (td.m_spent && !td.m_spent_height && m_unconfirmed_txs.empty() && td.m_key_image_known)
++      if (td.m_spent && !td.m_spent_height && td.m_key_image_known &&
++          !incomplete_reservations && !reserved_images.count(td.m_key_image))
 +        td.m_spent = false;
 +    }
 +    if (!m_watch_only)
@@ -1132,7 +1150,9 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +    {
 +      // A pool row has no independently verified output. Never discover an
 +      // address from it. Confirmed rows must match a locally owned recipient.
-+      THROW_WALLET_EXCEPTION_IF(tx.mempool && tx.recipient.minor >= get_num_subaddresses(tx.recipient.major),
++      const auto recovered = restored.find(tx.recipient.major);
++      THROW_WALLET_EXCEPTION_IF(tx.mempool && tx.recipient.minor >= get_num_subaddresses(tx.recipient.major) &&
++        (recovered == restored.end() || tx.recipient.minor > recovered->second),
 +        error::wallet_internal_error, "Invalid light wallet recipient");
 +      payment_details payment{};
 +      payment.m_tx_hash = hash;
@@ -1331,7 +1351,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
    if (decrypt) {
      // Decrypt the mask
      crypto::key_derivation derivation;
-@@ -11330,49 +11410,6 @@
+@@ -11330,49 +11430,6 @@
      sc_sub(decrypted_mask.bytes,encrypted_mask.bytes,rct::hash_to_scalar(rct::sk2rct(scalar)).bytes);
    }
    return true;
@@ -1381,7 +1401,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
  }
  
  // Another implementation of transaction creation that is hopefully better
-@@ -11399,10 +11436,9 @@
+@@ -11399,10 +11456,9 @@
  
    auto original_dsts = dsts;
  
@@ -1395,7 +1415,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
    std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_transfers_indices_per_subaddr;
    std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_dust_indices_per_subaddr;
    uint64_t needed_money, total_needed_money; // 'needed_money' is the sum of the destination amounts, while 'total_needed_money' includes 'needed_money' plus the fee if not 'subtract_fee_from_outputs'
-@@ -16324,6 +16360,9 @@
+@@ -16324,6 +16380,9 @@
  //----------------------------------------------------------------------------------------------------
  bool wallet2::is_synced()
  {

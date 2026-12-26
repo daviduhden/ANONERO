@@ -189,3 +189,8 @@ remove response snippets from the upstream JSON error path, and review the exact
 wire source list in patch 0011. The Linux contract executable is a CI input
 only. Authenticate the adapter, build script and patches in every native
 manifest. Check 0011 and 0012 against a fresh tree and reject stale applications.
+
+For LWS refresh, retain local pending key images even if the server omits
+a transaction. Unknown input types or missing inputs must keep reservations.
+A pool entry can use a restored address only within the range established
+by confirmed outputs whose ownership wallet2 verified locally.

@@ -94,3 +94,10 @@ The [codec fixture](../../external-libs/lws/lws_contract.cpp) uses synthetic
 replies without connecting to a server. It exercises parsing and the request
 boundary only. Require live interoperability, cancellation and device evidence
 as described in the [build guide](../build-and-release.md).
+
+A locally submitted transaction can remain pending when an operator omits it.
+Its inputs stay reserved until reconciliation. An incomplete local input list
+keeps all existing reservations. Reconcile unresolved submissions through a
+separately approved full node before retrying. During recovery a pool payment
+cannot expand address coverage. Confirmed outputs verified by wallet2 can
+restore address indices within the scan window but cannot recover user labels.
