@@ -222,13 +222,7 @@ access denial is not evidence that the clipboard is empty. Wipe must not keep a
 reset session/profile state after confirmed profile removal. Do not return success when
 residual wipe cleanup fails; surface the failure while keeping the session fail-closed.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Lock and disclosure pitfalls
 
 Publish the lock overlay and discard clipboard/route/cache drafts before waiting
 on network or transport locks, and for an open wallet even before native
@@ -275,3 +269,12 @@ for expiry, one fresh marker per copy and no clipboard payload in the timer.
 Never infer ownership from identical text. Recheck replacement, denied access
 and successful copy feedback on API 29 and 33+. Preserve explicit clearing
 at security boundaries even when the process lost its expiry job.
+
+## Maintenance & Continuous Learning
+
+For each new exposure surface, identify what lock, profile change and wipe can
+revoke. Document what may already have reached another app or an external
+provider.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.
