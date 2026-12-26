@@ -194,3 +194,6 @@ For LWS refresh, retain local pending key images even if the server omits
 a transaction. Unknown input types or missing inputs must keep reservations.
 A pool entry can use a restored address only within the range established
 by confirmed outputs whose ownership wallet2 verified locally.
+Before removing a local pending transaction compare the exact input key image
+set with locally verified spends. A matching server hash and amount alone
+cannot release a reservation. Reject a confirmed spend that returns to the pool.

@@ -1295,6 +1295,21 @@ for sheet_file in (
     if "ModalBottomSheet(" in content and "securePolicy = SecureFlagPolicy.SecureOn" not in content:
         failures.append(f"Sensitive bottom sheet must set SecureOn: {sheet_file}")
 
+# The LWS index cannot prove that a reservation has been confirmed by hash alone.
+lws_patch = (ROOT / "external-libs/patches/0012-lws-outputs.patch").read_text(encoding="utf-8")
+lws_reader = (ROOT / "external-libs/lws/lws_client.h").read_text(encoding="utf-8")
+confirmation = lws_patch.partition("+      if (local != pending.end())")[2].partition(
+    "+        pending.erase(local);"
+)
+if (
+    not confirmation[1]
+    or "inputs.size() != verified_inputs.size()" not in confirmation[0]
+    or "verified_inputs.erase(key_input->k_image) != 1" not in confirmation[0]
+    or "td.m_spent_height && td.m_spent_height != tx.height" not in lws_patch
+    or "t.mempool ? !t.height" not in lws_reader
+):
+    failures.append("Bind LWS confirmations to the pending inputs and preserve confirmed spends")
+
 if failures:
     raise SystemExit("\n".join(failures))
 print("Selected anonymity source boundaries passed (not dynamic or security proof)")

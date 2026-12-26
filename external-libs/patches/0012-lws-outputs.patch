@@ -767,7 +767,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
  {
    MDEBUG("Refreshing light wallet");
    
-@@ -11128,198 +11025,401 @@
+@@ -11128,198 +11025,415 @@
    
    ireq.address = get_account().get_public_address_str(m_nettype);
    ireq.view_key = string_tools::pod_to_hex(unwrap(unwrap(get_account().get_keys().m_view_secret_key)));
@@ -1078,6 +1078,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +    uint64_t sent = 0, possible = 0, change = 0;
 +    uint32_t account = 0;
 +    std::set<uint32_t> minors;
++    std::unordered_set<crypto::key_image> verified_inputs;
 +    for (const auto &spend : tx.spent_outputs)
 +    {
 +      crypto::key_image image{};
@@ -1099,6 +1100,9 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +      minors.insert(td.m_subaddr_index.minor);
 +      accumulate_amount(sent, spend.amount);
 +      td.m_spent = true;
++      THROW_WALLET_EXCEPTION_IF(td.m_spent_height && td.m_spent_height != tx.height,
++        error::wallet_internal_error, "Changed light wallet spend height");
++      verified_inputs.emplace(image);
 +      td.m_spent_height = tx.height;
 +    }
 +    THROW_WALLET_EXCEPTION_IF(possible != tx.total_sent, error::wallet_internal_error, "Incomplete light wallet spends");
@@ -1122,6 +1126,16 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
 +      auto local = pending.find(hash);
 +      if (local != pending.end())
 +      {
++        // A server-provided hash and matching amount do not identify our inputs.
++        const auto &inputs = local->second.m_tx.vin;
++        THROW_WALLET_EXCEPTION_IF(inputs.size() != verified_inputs.size(),
++          error::wallet_internal_error, "Incomplete light wallet confirmation");
++        for (const auto &input : inputs)
++        {
++          const auto *key_input = boost::get<cryptonote::txin_to_key>(std::addressof(input));
++          THROW_WALLET_EXCEPTION_IF(!key_input || verified_inputs.erase(key_input->k_image) != 1,
++            error::wallet_internal_error, "Mismatched light wallet confirmation");
++        }
 +        ctd = confirmed_transfer_details(local->second, tx.height);
 +        pending.erase(local);
 +      }
@@ -1351,7 +1365,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
    if (decrypt) {
      // Decrypt the mask
      crypto::key_derivation derivation;
-@@ -11330,49 +11430,6 @@
+@@ -11330,49 +11444,6 @@
      sc_sub(decrypted_mask.bytes,encrypted_mask.bytes,rct::hash_to_scalar(rct::sk2rct(scalar)).bytes);
    }
    return true;
@@ -1401,7 +1415,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
  }
  
  // Another implementation of transaction creation that is hopefully better
-@@ -11399,10 +11456,9 @@
+@@ -11399,10 +11470,9 @@
  
    auto original_dsts = dsts;
  
@@ -1415,7 +1429,7 @@ diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
    std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_transfers_indices_per_subaddr;
    std::vector<std::pair<uint32_t, std::vector<size_t>>> unused_dust_indices_per_subaddr;
    uint64_t needed_money, total_needed_money; // 'needed_money' is the sum of the destination amounts, while 'total_needed_money' includes 'needed_money' plus the fee if not 'subtract_fee_from_outputs'
-@@ -16324,6 +16380,9 @@
+@@ -16324,6 +16394,9 @@
  //----------------------------------------------------------------------------------------------------
  bool wallet2::is_synced()
  {
