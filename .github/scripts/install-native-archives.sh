@@ -40,7 +40,7 @@ inventory=$(mktemp)
 trap 'rm -f -- "$inventory"' EXIT
 [[ -z "$(find "$root" -type l -print -quit)" ]]
 {
-    sha256sum external-libs/patches/*.patch
+    sha256sum external-libs/patches/*.patch external-libs/lws/* external-libs/build.sh
     (
         cd "$root"
         find . -type f ! -path ./NATIVE-MANIFEST.txt -print0 |
@@ -48,7 +48,7 @@ trap 'rm -f -- "$inventory"' EXIT
     )
 } | sort >"$inventory"
 tail -n +4 "$manifest" | sort | diff -u "$inventory" -
-for file in arm64-v8a/monero/libwallet_api.a armeabi-v7a/monero/libwallet_api.a include/wallet2_api.h VERSION; do
+for file in {arm64-v8a,armeabi-v7a}/monero/{libwallet,libwallet_api}.a include/wallet2_api.h VERSION; do
     [[ -s "$root/$file" ]] || {
         echo "::error::Missing native artifact $file"
         exit 1

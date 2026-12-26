@@ -49,8 +49,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         targetSdk = 37
         // Keep versionName/versionCode in sync with the release tag and the version
         // checks in .github/workflows/release.yml and docs/build-and-release.md.
-        versionCode = 11
-        versionName = "2.3.0"
+        versionCode = 12
+        versionName = "2.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true

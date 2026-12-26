@@ -65,6 +65,13 @@ class NativePatchGuardTest(unittest.TestCase):
 
 
 class NativeInventoryTest(unittest.TestCase):
+    lws_inputs = (
+        "external-libs/lws/lws_client.h",
+        "external-libs/lws/lws_contract.cpp",
+        "external-libs/lws/redact.patch",
+        "external-libs/build.sh",
+    )
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -78,8 +85,11 @@ class NativeInventoryTest(unittest.TestCase):
         rows = [f"source_sha={self.sha}", f"monero_sha={monero}", "monero_describe=fixture"]
         for name in (
             "external-libs/patches/sample.patch",
+            *self.lws_inputs,
             "native-out/arm64-v8a/monero/libwallet_api.a",
             "native-out/armeabi-v7a/monero/libwallet_api.a",
+            "native-out/arm64-v8a/monero/libwallet.a",
+            "native-out/armeabi-v7a/monero/libwallet.a",
             "native-out/include/wallet2_api.h",
             "native-out/VERSION",
         ):
@@ -132,3 +142,31 @@ class NativeInventoryTest(unittest.TestCase):
     def test_changed_patch(self):
         (self.root / "external-libs/patches/sample.patch").write_bytes(b"changed")
         self.check_install("external-libs/patches/sample.patch")
+
+    def test_missing_wallet_even_when_removed_from_manifest(self):
+        for abi in ("arm64-v8a", "armeabi-v7a"):
+            with self.subTest(abi=abi):
+                name = f"{abi}/monero/libwallet.a"
+                path = self.artifact / name
+                original = self.manifest.read_text()
+                data = path.read_bytes()
+                try:
+                    path.unlink()
+                    self.manifest.write_text(
+                        "".join(line for line in original.splitlines(True) if name not in line)
+                    )
+                    self.check_install(f"Missing native artifact {name}")
+                finally:
+                    self.manifest.write_text(original)
+                    path.write_bytes(data)
+
+    def test_changed_lws_input(self):
+        for name in self.lws_inputs:
+            with self.subTest(name=name):
+                path = self.root / name
+                original = path.read_bytes()
+                try:
+                    path.write_bytes(b"changed")
+                    self.check_install(name)
+                finally:
+                    path.write_bytes(original)

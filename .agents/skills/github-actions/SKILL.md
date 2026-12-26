@@ -97,7 +97,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- The owner dispatches from `main` for 2.3.0. The tag must resolve to the dispatched SHA.
+- The owner dispatches from `main` for 2.4.0. The tag must resolve to the dispatched SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.
 - Sign ANON in `android-anon-release` and NERO in `android-nero-release`. Each job
@@ -159,10 +159,10 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 ## Release procedure
 
 1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
-2. Verify ruleset coverage before creating the exact `v2.3.0` tag at the approved commit.
+2. Verify ruleset coverage before creating the exact `v2.4.0` tag at the approved commit.
 3. Authorize the tag push separately; the tag is an input to the manual release workflow,
    not an automatic trigger.
-4. Dispatch from `main` at the exact `2.3.0` commit. Leave `publish=false`
+4. Dispatch from `main` at the exact `2.4.0` commit. Leave `publish=false`
    for verification and set `publish=true` only when authorizing a private draft.
 5. Confirm each signing environment has its own secrets and public pin. Verify the
    source before approving each deployment. A publish run also requires approval
@@ -394,7 +394,7 @@ against the catalog and BOM before proposing pin updates.
 
 Develop and release exclusively from `main`. Use protected annotated
 `v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.3.0` and version code 11 and rejects prerelease publication until the
+`v2.4.0` and version code 12 and rejects prerelease publication until the
 version gate is updated. Never create a version branch. Fail the owner job for
 an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,
@@ -405,3 +405,20 @@ and successful distribution checks, even when authorized in advance.
 For each version bump, update the owner gate, version and code checks,
 draft metadata and release regressions together. Keep each release note
 paragraph or list item on a single source line for GitHub rendering.
+
+### Monero and LWS native checks
+
+When updating the pins in the native build, update the exact commit and
+checksum checks in Tests, then regenerate the Release suite. On each ARM ABI
+use defined symbols from libwallet.a to confirm that the upstream wire reader
+was compiled. An undefined reference alone cannot establish inclusion.
+Run scripts/check-wallet-elf.py in the Android build jobs with the pinned
+NDK to compare every packaged wallet JNI export and inspect DT_NEEDED.
+Review any additional system library or change to static libc++ linkage
+before changing the allowlist. Archive and ELF checks cannot establish that
+a response reached the decoder or that traffic stayed on the approved route.
+Require separate integration evidence for both.
+
+Run the Linux codec fixture with networking disabled. Include every LWS
+input and build.sh in the native manifest and the consumer's independently
+computed inventory. Keep Linux executables out of Android artifacts.

@@ -240,7 +240,7 @@ On inventory failure compare the producer attempt with the download name,
 the patch list in the checkout, and the archive entries against the manifest.
 Inspect omitted hidden files or symlinks before changing staging. Preserve
 digest verification. A successful producer does not validate extracted files.
-The draft summary binds all uploaded files to one run. For `v2.3.0` confirm
+The draft summary binds all uploaded files to one run. For `v2.4.0` confirm
 that the protected annotated tag resolves to the dispatched `main` SHA and all
 eleven remote files match the run inventory. The Python sync check also validates
 the shared job allowlist, authorization dependencies, permissions, cache policy
@@ -296,3 +296,27 @@ upstream code, a stale UR body and a missing, duplicated or truncated method.
 When Git reports missing intermediate blobs during three-way application,
 inspect direct indexed application against the exact pinned source. A failed
 hunk must stop the build.
+
+### Native LWS diagnostics
+
+Distinguish dependency warnings in epee HTTP authentication, OpenSSL APIs
+and upstream blockchain sources from project JNI warnings. Compare the
+resolved NDK, C++ dialect, API level and both ABI logs at the dispatched SHA.
+Track SDK manager and Node action deprecations separately. A cancelled job
+with no log supplies no compiler verdict. For an absent wire reader definition,
+inspect the archive digest, extracted wire paths, diagnostic patch and wallet
+object target before debugging JNI linkage. For a rejected scan, check server
+registration, import approval, scan origin, provisioned range, matching heights
+and the four fees supported by the pinned daemon. Never attach raw requests,
+responses or addresses to diagnostics.
+
+When investigating native provenance failures, compare the fixture in
+`scripts/tests/test_native_inventory.py` with both the producer and installer.
+Include the adapter, codec fixture, diagnostic patch and build script even
+when synthetic archives contain only the minimum required files. Mutating
+each source must break verification before installation.
+
+For emulator mapping messages, locate the first APK install and process start
+in the captured guest log. A host emulator startup warning before installation
+is separate from a sanitizer report in the wallet process. Inspect both
+flavors and retain the original output before deciding whether a retry applies.

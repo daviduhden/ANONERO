@@ -23,7 +23,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
     tests are skipped.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
-  - `tag`: existing `v2.3.0` tag to build; required.
+  - `tag`: existing `v2.4.0` tag to build; required.
   - `publish`: stage a private draft for owner review; default `false`.
   - `run_instrumented`: enable the embedded API 35 emulator tests in this release
     run; default `true`.
@@ -90,7 +90,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
   Reject pre-task Maven Central throttles in the shared Gradle wrapper, but
   never retry once a task or test has started.
-- Dispatch from `main` with the exact tag `v2.3.0`. Verify explicit
+- Dispatch from `main` with the exact tag `v2.4.0`. Verify explicit
   protection for that tag and keep the three main-only environment policies.
   Stage a draft with pre-release disabled. Require separate explicit publication
   authorization, which may be granted in advance only for the verified draft.
@@ -147,7 +147,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, 2.3.0, code 11, and the
+- Require the complete version, 2.4.0, code 12, and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
   before authorized publication. Never reuse an existing release.
@@ -156,7 +156,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   artifact digest verification even during partial reruns.
 - Expected artifacts: three APKs per flavor (`arm64-v8a`, `armeabi-v7a`, universal)
   for `anon` and `nero`. The release alias (`anon-release.apk`/`nero-release.apk`)
-  and version alias (`ANON-2.3.0.apk`/`NERO-2.3.0.apk`) bring the signed file count to ten.
+  and version alias (`ANON-2.4.0.apk`/`NERO-2.4.0.apk`) bring the signed file count to ten.
 - Expected application IDs: `dev.uhden.anon` and `dev.uhden.nero`.
 - `minSdk` must be 29. Release APKs must not be debuggable.
 - Only `arm64-v8a` and `armeabi-v7a` native libraries are accepted.
@@ -319,10 +319,25 @@ guide and previous releases. Never update them solely from a failing run.
 
 Develop and release exclusively from `main`. Use protected annotated
 `v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.3.0` and version code 11 and rejects prerelease publication until the
+`v2.4.0` and version code 12 and rejects prerelease publication until the
 version gate is updated. Never create a version branch. Fail the owner job for
 an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
 in both checkouts. Require target SDK 37 and the expected ARM ELF class,
 machine and JNI library set before and after signing. The workflow stops
 at a verified draft. Publication via gh requires explicit authorization
 and successful distribution checks, even when authorized in advance.
+
+### Wallet native inputs and exports
+
+Check the Monero gitlink and checkout against the same reviewed commit. Match
+the monero-lws commit and archive SHA-256 in the native build script before
+building. Require the upstream JSON reader definition in both ARM wallet
+archives. Keep the existing three-line native manifest header and bind all
+scripts to the dispatched source SHA. Before uploading debug APKs or staging
+unsigned release APKs, compare the wallet JNI exports with the adapter and
+reject new dynamic dependencies pending review. Keep signing jobs isolated
+from source and SDK scripts.
+
+Keep the Linux LWS contract isolated with networking disabled. Match the
+version catalog, archive SHA-256, adapter and fixture to the checked-out
+source and mirror every inventory change in install-native-archives.sh.

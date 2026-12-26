@@ -378,11 +378,23 @@ jobs:
             exit 1
           }
           shopt -s nullglob
+          grep -Fx 'monero = "0.18.5.5"' gradle/libs.versions.toml
+          grep -Fx 'moneroLws = "1.0.6"' gradle/libs.versions.toml
+          monero=618450bc6b3c9fc87f82156c9b6153f6af00b814
+          [[ "$(git rev-parse HEAD:external-libs/monero)" == "$monero" ]]
+          [[ "$(git -C external-libs/monero rev-parse HEAD)" == "$monero" ]]
+          grep -Fx 'LWS_COMMIT=59bd4984b768eb349953bae7269c8b216f301c11' external-libs/build.sh
+          grep -Fx 'LWS_SHA256=6f0881c4b4bf49a1e6ebf6a5576418678aad4485bd214003983b75da94c51430' external-libs/build.sh
           patches=(external-libs/patches/*.patch)
           (( ${#patches[@]} > 0 )) || {
             echo "::error::Pinned ANONERO Monero patch series is missing from external-libs/patches/."
             exit 1
           }
+
+      - name: Exercise the native LWS codec without a live wallet or server
+        run: |
+          make -C external-libs linux-x86_64 NPROC=4
+          docker run --rm --network none anonero-linux /src/build/release/bin/anonero_lws_contract
 
       - name: Build native archives
         shell: bash
@@ -394,6 +406,12 @@ jobs:
             external-libs/armeabi-v7a/monero/libwallet_api.a \
             external-libs/include/wallet2_api.h; do
             [[ -s "$f" ]] || { echo "::error::missing native artifact: $f"; exit 1; }
+          done
+
+          # Read the full stream under pipefail. A declaration alone cannot satisfy this check.
+          for abi in arm64-v8a armeabi-v7a; do
+            nm -C --defined-only "external-libs/$abi/monero/libwallet.a" |
+              grep -F 'wire::json_reader::check_complete()'
           done
 
       - name: Stage native archives and build manifest
@@ -414,7 +432,7 @@ jobs:
             echo "source_sha=$(git rev-parse HEAD)"
             echo "monero_sha=$(git -C external-libs/monero rev-parse HEAD)"
             echo "monero_describe=$(git -C external-libs/monero describe --tags --always)"
-            sha256sum external-libs/patches/*.patch
+            sha256sum external-libs/patches/*.patch external-libs/lws/* external-libs/build.sh
             find native-out -type f -print0 | sort -z | xargs -0 sha256sum
           } > "$manifest"
           tail -n +4 "$manifest" | sha256sum --strict --check --quiet -
@@ -504,6 +522,7 @@ jobs:
             :app:assembleAnonDebug \
             :app:assembleNeroDebug
           bash .github/scripts/verify-debug-apks.sh
+          python3 scripts/check-wallet-elf.py app/build/outputs/apk/*/debug/*.apk
           printf -- "- Artifact: \`debug-apks-anon-nero-%s-%s\`\n" \
             "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
 

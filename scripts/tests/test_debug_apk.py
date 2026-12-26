@@ -68,18 +68,18 @@ case "$mode" in
     dump:badging)
         case "$target" in
             *app-anon-debug.apk)
-                printf "package: name='dev.uhden.anon.debug' versionCode='11' versionName='2.3.0'\n"
+                printf "package: name='dev.uhden.anon.debug' versionCode='12' versionName='2.4.0'\n"
                 printf "sdkVersion:'29'\ntargetSdkVersion:'37'\n"
                 ;;
             *app-nero-debug.apk)
-                printf "package: name='dev.uhden.nero.debug' versionCode='11' versionName='2.3.0'\n"
+                printf "package: name='dev.uhden.nero.debug' versionCode='12' versionName='2.4.0'\n"
                 printf "sdkVersion:'29'\ntargetSdkVersion:'37'\n"
                 ;;
             *app-anon-debug-androidTest.apk)
-                printf "package: name='dev.uhden.anon.debug.test' versionCode='11' versionName='2.3.0'\n"
+                printf "package: name='dev.uhden.anon.debug.test' versionCode='12' versionName='2.4.0'\n"
                 ;;
             *app-nero-debug-androidTest.apk)
-                printf "package: name='dev.uhden.nero.debug.test' versionCode='11' versionName='2.3.0'\n"
+                printf "package: name='dev.uhden.nero.debug.test' versionCode='12' versionName='2.4.0'\n"
                 ;;
             *) exit 1 ;;
         esac
