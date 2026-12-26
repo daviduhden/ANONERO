@@ -133,7 +133,9 @@ State these limits explicitly in reviews and user-facing text.
   notification sanitation. Never route a fault back through normal `exitBackgroundSync`.
 - On NERO, a fresh view-only wallet has unknown key images and a zero view-only balance.
   Send and Pay to Many must offer the key-image preflight before rejecting the amount,
-  then resubmit after import from refreshed state rather than a stale scanner callback.
+  then resubmit only after the imported images reach the current wallet state.
+  LWS cannot authorize this import. Show the trusted full-node requirement
+  before opening a scanner when the current route cannot complete it.
 - Clearing the host in onboarding selects offline-signer mode and must remove all
   profile-scoped node keys; failed preference commits restore presence and previous values.
   Saving a transport with no compatible node may persist configuration but must revoke the

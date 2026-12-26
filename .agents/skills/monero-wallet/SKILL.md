@@ -220,9 +220,10 @@ submit the unchanged form without relaxing the single-use draft guard.
 
 View-only multi-destination payments use the same wallet2 transaction set and
 `confirmationMessage` review as ANON, but signed-file broadcast stays disabled.
-Key-image preflight checks `hasUnknownKeyImages()` rather than only the known
-view-only balance, so a fresh NERO wallet can enter the output/key-image
-exchange. After a successful key-image import, refresh history, outputs and
+Check `hasUnknownKeyImages()` before using NERO's view-only balance.
+When images are missing, require a trusted full node for import. In LWS mode
+explain that requirement and keep the scanner closed. After a successful
+key-image import, refresh history, outputs and
 `WalletState` before resubmitting the unchanged form; wallet2 still decides fees
 and selection. A nonzero native handle with non-OK status or a nonempty error
 string must be disposed and invalidated before any pending wrapper is published.
