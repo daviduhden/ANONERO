@@ -109,8 +109,12 @@ be treated as an account-wide sweep. Recheck wallet identity after asynchronous 
   debugging, or “sharing”.
 - Keep `android:allowBackup="false"` and both backup-exclusion XML files intact.
 - Keep the foreground service `exported="false"` and `stopWithTask="true"`.
-- Never add a clearnet path to Tor/I2P/custom modes. The official I2P Java provider uses a user-created I2PTunnel SOCKS tunnel; package detection alone is not router availability. The system-VPN mode is the only
-  clearnet mode and must check `TRANSPORT_VPN`; Android cannot prove per-app VPN routing.
+- Never bypass Tor, I2P or a custom proxy. A custom proxy can reach
+  clearnet only when selected for that network. Check TLS requirements
+  for both RPC and LWS. Only system VPN permits a connection without
+  SOCKS. Require `TRANSPORT_VPN` and monitor loss. Android cannot prove
+  per-app routing. I2P Java needs a user-created I2PTunnel SOCKS tunnel.
+  Check the listener independently of package detection.
 - Apply the transport to both `WalletManager` and the live `Wallet`; a transport change
   must pause refresh, clear incompatible state, and fail closed.
 - Do not add exported components, deep links, implicit intents carrying wallet data,

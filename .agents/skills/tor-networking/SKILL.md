@@ -12,10 +12,9 @@ proxies are not equivalent:
 
 - Tor modes target `.onion` services and are the preferred path.
 - I2P modes target `.i2p` services with I2P's separate threat model.
-- System VPN is a clearnet mode that shifts trust to the VPN operator; it is not network
-  anonymity.
-- A custom SOCKS5 proxy provides only what its operator provides and is not anonymity by
-  itself.
+- System VPN reaches clearnet and shifts trust to the VPN operator.
+- A custom SOCKS5 proxy can reach the explicitly selected network, including
+  clearnet. Its privacy properties depend on the provider and route.
 
 Do not add a path that silently bypasses the selected transport. Do not describe VPN or
 clearnet custom-proxy use as anonymous or equivalent to onion/I2P.
@@ -54,8 +53,10 @@ Use `monero-lws` in addition when the change is LWS-specific.
   or keep the wallet offline until reopened. Embedded Tor waits up to 60 seconds; a
   timeout/failure releases the provider and stops embedded Tor. An endpoint or
   compatibility splash timeout must not authorize a direct connection.
-- System VPN is the only clearnet mode. Require `TRANSPORT_VPN`; on loss set the wallet
-  offline and pause refresh. Never fall back to the default network.
+- Only system VPN may clear SOCKS for an online connection. Require an active
+  `TRANSPORT_VPN` and working monitoring. On loss, set the wallet offline
+  and pause refresh. Never fall back to the default network. An explicitly
+  selected custom clearnet route still requires its configured SOCKS5 proxy.
 - LWS uses the same selected transport as RPC. Reject an LWS destination whose network
   does not match the transport (`.onion` on Tor, `.i2p` on I2P, clearnet on system VPN or
   an explicit custom-clearnet proxy), and reject an invalid `TransportConfig` at the same
@@ -223,7 +224,7 @@ Reject VPN authorization if default-network callback registration fails.
 Retry registration only on a later authorization attempt, check both registration
 and capability lookup failure, then replace a connected VPN without a gap. The old
 handle must stay invalid. A SOCKS destination on loopback belongs to the proxy, so
-require TLS for every custom-clearnet LWS destination. Normalize localhost aliases to
+require TLS for every custom-clearnet LWS destination. Normalize `localhost` to
 `127.0.0.1` and use locale-independent host canonicalization.
 
 ## Restored transport settings and literal parsing

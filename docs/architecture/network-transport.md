@@ -18,14 +18,27 @@ RPC node or a light wallet server (LWS) handles requests at the destination.
 | `SYSTEM_VPN` | Android's active VPN, with the wallet proxy cleared | Clearnet |
 | `CUSTOM_PROXY` | User-specified SOCKS5 proxy, possibly remote | Explicitly selected network |
 
-Tor and I2P can conceal the device's network address from a remote service.
-The service can still correlate request patterns, synchronization, repeated
-connections and broadcast timing. External providers also control their own
-logs and lifecycle. A VPN shifts trust to its operator. A custom proxy can
-observe the client and the requested destination, and a remote custom proxy
-sees the unencrypted device-to-proxy hop (SOCKS5 does not encrypt payloads),
-so LWS and RPC require TLS through a non-loopback custom proxy. A SOCKS
-handshake alone gives no assurance about the onward route.
+The same destination rules apply to full node RPC and LWS. The custom
+proxy network must match the service. Clearnet requires TLS except for
+direct loopback in system VPN mode. A remote custom SOCKS5 proxy always
+requires TLS, even for an onion or I2P destination. A loopback address
+reached through SOCKS can refer to the proxy machine.
+
+### What each participant can observe
+
+| Participant | Information available or potentially linkable |
+| --- | --- |
+| Local network or internet provider | Connection to a relay, proxy or VPN, traffic size and timing. A remote SOCKS5 handshake can expose the requested host. |
+| Embedded Tor (kmp-tor) or external Tor provider | The local client handles destinations. A guard sees the connecting IP. An onion service can correlate requests by timing. |
+| i2pd, InviZible Pro or I2P for Android | The local router handles tunnel destinations. The service can link repeated sessions. External providers manage their own logs and tunnels. |
+| VPN operator | Client IP, destinations, timing and potentially DNS. Android's VPN indicator cannot prove that the wallet is included. |
+| Custom SOCKS5 operator | Client address and requested destination. SOCKS5 provides no payload encryption. TLS still leaves connection metadata visible. |
+| Full node (RPC) | Sync requests, broadcast transactions and timing. The wallet scans locally without giving the node its private view key. |
+| Light wallet server | Public address, private view key, incoming payments, scan requests, decoy queries and submitted transactions. This exposure persists across route changes. |
+
+These observations can overlap if one operator runs several services.
+See the [threat model](../security-model.md#network-anonymity-and-remote-services)
+for consent, TLS and recovery boundaries.
 
 ### Configure an external provider
 
@@ -83,9 +96,9 @@ coordinates the wallet and the selected provider.
    unqualified clearnet input defaults to HTTPS and `localhost` is normalized to
    `127.0.0.1`. Numeric lookalikes such as `0x7f.0.0.1` are rejected. Host
    canonicalization uses locale-independent lowercase. Automatic selection and
-   the trusted-node preference default to off, and new nodes (including restored
-   backup nodes) are not implicitly trusted. An LWS uses its own validation rules
-   below.
+   the trusted-node preference default to off. New and restored nodes start
+   without the catalog trust label. See [full nodes and light wallet servers](#full-nodes-and-light-wallet-servers)
+   for wallet2 daemon trust and LWS validation.
 3. **Authorize the route.** `TransportController.authorize` acquires an
    endpoint for the current configuration generation. Embedded Tor waits up
    to 60 seconds for a SOCKS listener. External providers use a bounded
@@ -156,7 +169,7 @@ without brackets. IPv6 is stored normalized without brackets and bracketed in
 rejects outer/inner whitespace, malformed brackets, zones and numeric
 lookalikes. An all-numeric host that is not a valid IPv4 literal is rejected
 before any resolver sees it. `validateTransport` rejects an invalid
-`TransportConfig`, enforces the destination network in the table above, and
+`TransportConfig`, enforces the [destination network](#choose-a-route), and
 requires TLS for clearnet (except system VPN loopback) and for any non-loopback
 `CUSTOM_PROXY`. Through SOCKS even a loopback address refers to the proxy
 side. A DNS name beginning with `127.` does not qualify for the loopback
@@ -271,12 +284,7 @@ and profile changes without recording wallet identifiers.
 ## Native LWS route checks
 
 The [wire adapter](light-wallet-server.md) uses wallet2's existing HTTP
-client. Embedded kmp-tor, Orbot and InviZible Tor use onion destinations.
-Configure Tor bridges in the external provider. Embedded Tor has no bridge
-editor or bundled pluggable transport. i2pd, InviZible I2P and an official
-I2P Java SOCKS tunnel use I2P destinations. Custom SOCKS5 must match the
-selected network. A remote proxy requires TLS. Only system VPN permits an
-empty proxy for clearnet, with cleartext limited to loopback.
+client and the [selected route](#choose-a-route).
 
 Before and after login, compare the wallet and manager proxy strings with
 the authorized endpoint, the saved profile and exact URL. Monero's SOCKS
