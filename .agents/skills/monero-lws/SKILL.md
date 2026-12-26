@@ -153,8 +153,8 @@ Keep these separate in design and review:
 8. **Update UI text.** The privacy warning, network compatibility status, TLS switch, and
    consent dialog are user-facing security disclosures; keep them accurate and
    translated.
-9. **Test pure validation in JVM.** Extend `LwsConfigTest` and the transport tests only in
-   CI.
+9. **Prepare regression coverage.** Extend `LwsConfigTest`, transport tests and
+   the native codec fixture where relevant. Reserve execution for authorized CI.
 
 ## Static checks
 
@@ -169,11 +169,16 @@ python3 scripts/check-i18n.py
 
 ## Completion criteria
 
+- [ ] A mempool row has zero height and cannot undo a confirmed spend.
+- [ ] A local pending record remains reserved when the server omits it.
+      Confirmation checks all locally verified input images before removal.
+- [ ] The server cannot expand the subaddress window through mempool claims.
+      Only locally verified outputs can extend labels inside the fixed bounds.
 - [ ] View key/spend key handling is unchanged and documented.
 - [ ] Trust is false before and after login, including failures.
 - [ ] LWS uses the selected transport and rejects a destination from another network.
-- [ ] Clearnet LWS except system VPN loopback requires TLS, and remote custom-proxy
-      destinations require TLS.
+- [ ] Clearnet LWS except system VPN loopback requires TLS, and a remote custom SOCKS5
+      proxy requires TLS for every destination.
 - [ ] No LWS path calls `TorService` directly or starts embedded Tor for external modes.
 - [ ] Host/port/scheme validation remains strict.
 - [ ] No full-node or different-operator fallback on LWS failure.
@@ -193,13 +198,7 @@ when the same operator is explicitly chosen for both profiles.
 
 After suspending for proxy acquisition, compare the active wallet/profile, LWS settings, and transport against the validated snapshot before configuring the native client. This guard is not a lifecycle lease for native I/O.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Session changes and recovery
 
 A transport edit belongs to the wallet and profile that initiated it. Capture
 both before dispatch. After waiting for settings persistence and for the
@@ -246,3 +245,12 @@ Verify that all profile keys exist before treating saved LWS settings as
 enabled. Never fill a missing TLS flag or port with editor defaults for login.
 Derive progress from the scan height, clear it on completion or disconnection
 and keep NERO's trusted-node requirement for importing unknown key images.
+
+## Maintenance & Continuous Learning
+
+Review the pinned client and server together whenever a wire field changes.
+Document what the operator learns and distinguish parser checks from evidence
+of live synchronization.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

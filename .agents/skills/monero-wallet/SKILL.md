@@ -166,13 +166,7 @@ network lock and refresh native coins after explicit imports even on an offline 
 Failed unsigned imports validate before disposing the existing draft; review state checks
 the active account owner and only marks reviewed validity after all session checks pass.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Payment and recovery pitfalls
 
 Keep signed-file relay disabled in both ANON and NERO until wallet2 validates the same
 object that will be submitted against reviewed recipients, amounts, fees, payment ID and
@@ -236,3 +230,16 @@ For light wallet refresh, compare both scan heights, verify owned outputs,
 retain transfer indices and freeze state, and distinguish imported key images
 from possible server spends. Reconcile cross-account receipts separately from
 change. Invalidate fees on init and reject spending from an incomplete scan.
+For local broadcasts, compare the exact input images before dropping the
+reservation. Check an omitted transaction, a substitute input of equal value
+and a stale pool entry after confirmation. Follow the
+[LWS procedure](../monero-lws/SKILL.md) for wire and session checks.
+
+## Maintenance & Continuous Learning
+
+Track account changes, reservation ownership and pending-wrapper disposal
+through the affected operation. Require disposable-wallet evidence before
+claiming balance or spend correctness.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.

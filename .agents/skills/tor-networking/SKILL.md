@@ -196,13 +196,7 @@ provider. These guards do not prove old native sockets have closed or per-app VP
 
 Probe external SOCKS5 endpoints with a bounded no-auth greeting and no destination request. A matching reply proves protocol readiness at that instant only, not provider identity or DNS safety.
 
-## Maintenance & Continuous Learning
-
-When this subsystem changes, reconcile this procedure with the implementation and
-record reusable constraints, root causes and remaining verification limits. Check the
-closest AGENTS.md and the skills index for stale guidance. Run the read-only
-`python3 scripts/validate-agent-knowledge.py --scope worktree` before review; inspect
-AK004 warnings for relevance and run regression tests only in authorized CI.
+## Connection and cancellation pitfalls
 
 Require the current wallet's applied transport authorization immediately before
 networked transaction construction or broadcast. Settings validity alone does
@@ -253,3 +247,15 @@ Use TransportConfig.matchesAppliedProxy and LwsConfig.matchesSession around
 native login. Match the exact acquired listener, saved profile and HTTP scheme.
 Review the wallet2 connector and WalletImpl locality checks for DNS leakage.
 Exercise bridge routing through the configured external Tor provider.
+Embedded Tor has no bridge settings. For LWS, use the
+[session checks](../monero-lws/SKILL.md) before disclosing the view key.
+Provider availability alone cannot authorize a different server.
+
+## Maintenance & Continuous Learning
+
+When a provider changes, update the route matrix and trace authorization from
+acquisition through loss and reconnect. Keep DNS and packet observations
+separate from policy checks.
+
+Follow the [validation guide](../../validation.md) and review the
+[skills index](../../SKILLS.md) when the procedure changes.
