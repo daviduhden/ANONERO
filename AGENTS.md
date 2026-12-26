@@ -43,8 +43,9 @@ has two product flavors:
 - **Security.** Protect funds, keys, backups, software integrity, and communications.
   Security is a prerequisite for a usable wallet, not a substitute for anonymity.
 
-The application is Kotlin + Jetpack Compose. The only project-owned native layer is a
-C++ JNI adapter in `app/src/main/cpp/`. Monero itself is consumed as prebuilt static
+The application is Kotlin + Jetpack Compose. Project-owned native code consists of the
+C++ JNI adapter in `app/src/main/cpp/`, the LWS adapter and CI fixture in
+`external-libs/lws/`, and reviewed patches. Monero itself is consumed as prebuilt static
 archives produced by `external-libs/`. There is no project-owned Java.
 
 ### Source layout
@@ -53,11 +54,14 @@ archives produced by `external-libs/`. There is no project-owned Java.
 - The native boundary is the C++ JNI adapter in `app/src/main/cpp/`; there is no
   alternate project-owned native runtime or FFI layer.
 - `external-libs/monero` is a git submodule pinned to
-  `85f036ba7019cd36f08e8a38a27c37ea7b522618` (README: Monero `v0.18.5.4`).
+  `618450bc6b3c9fc87f82156c9b6153f6af00b814` (README: Monero `v0.18.5.5`).
 - `external-libs/patches/` contains the eight wallet-API patches (seven from `monero_c`
-  plus one project-original TLS-enforcement patch), two container-only dependency fixes, `apply.sh`, and `README.md`. The
+  plus one project-original TLS-enforcement patch), two native LWS patches, two container-only dependency fixes, `apply.sh`, and `README.md`. The
   series is adapted from the `monero_c` Monero patches and applies to
   the pinned commit; see `external-libs/patches/README.md` for provenance and license.
+- monero-lws v1.0.6 is pinned to `59bd4984b768eb349953bae7269c8b216f301c11`
+  and a source archive digest. Compile the wire reader into wallet2. Never add a
+  second Monero runtime, server database, independent HTTP path or LWS key handle.
 - The CI workflow `test.yml` has a `native-language-policy` job that enforces the
   Kotlin/C++ source layout; the release workflow repeats the same check.
 
@@ -133,8 +137,8 @@ Key process facts:
 ## 3. Language and dependency policy
 
 - Kotlin is the primary implementation language. Jetpack Compose is the UI toolkit.
-- C++ is the only project-owned native language; it is retained for the JNI adapter and
-  native build glue. JNI is the only Kotlin/native boundary.
+- C++ is the only project-owned native language. Use it for the JNI adapter,
+  the wallet2 LWS adapter, its CI fixture and native build glue. JNI is the only Kotlin/native boundary.
 - New project-owned source files and scripts use the full Apache-2.0 license
   header with `Copyright (c) 2026, David Uhden Collado`. Copy the header from
   `app/src/main/java/dev/uhden/model/ManagedWalletSlot.kt` and adapt the comment
@@ -884,6 +888,9 @@ Identify each version by an immutable annotated `v<SemVer>` tag on main,
 including prerelease forms when a version gate permits them. Create tags with the
 configured identity; the release workflow checks annotation and target commit but not
 a tag signature, so verify any required tag signature separately before publication.
+For 2.4.0 require version code 12 for each app, above 2.3.0 (11).
+Keep the eleven-file draft inventory independent of the version code.
+Verify the previous signer and an in-place upgrade for each package.
 The Android version omits the leading v. Tag pushes never dispatch workflows.
 Review the exact draft and asset digests before an authorized publication.
 Never reuse beta APKs or infer authorization from a workflow result.
@@ -904,3 +911,14 @@ address to account zero. Ensure one wrapper per native history or output
 collection and serialize refresh through conversion. Review pending handle
 lifetime independently of account checks. Clipboard expiry may inspect its
 one-copy marker, never a later clipboard payload.
+
+### Native light wallet contract
+
+Keep the scan origin and provisioning window independent of local activity.
+Never accept a pending import as a completed scan. Recheck the authorized
+profile, proxy and exact URL around login. A snapshot requires matching heights,
+owned outputs, consistent totals and current authorization. Hold the snapshot
+lock before transfer locks and release both before callbacks. Keep the
+[client contract](docs/architecture/light-wallet-server.md), native fixtures,
+localized disclosure and pins synchronized. Require live ARM interoperability
+and routing evidence separately from the isolated codec job.

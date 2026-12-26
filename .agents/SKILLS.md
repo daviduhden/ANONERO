@@ -107,3 +107,8 @@ Use github-actions for releases from main with protected annotated `v<SemVer>` t
 For account-scoped forms, combine jetpack-compose and monero-wallet.
 Use native-jni when changing message byte arrays or borrowed snapshot rows,
 and wallet-privacy when changing copy, expiration or lock behavior.
+
+For the paired native upgrade, use compatibility-migrations for both source
+pins, monero-lws for wire fields and approval, monero-wallet for output
+reconciliation, native-jni for the single shared library, tor-networking for
+route revocation and github-actions for the isolated codec and APK gates.

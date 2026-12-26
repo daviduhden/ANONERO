@@ -1,6 +1,8 @@
 # Release evidence
 
-## 2.3.0 candidate
+## 2.3.0
+
+[Version 2.3.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.3.0) shipped from `6421684c689c8099069a24c422b46891e0cb1043` after [Release run 51233020945](https://github.com/daviduhden/ANONERO/actions/runs/51233020945).
 
 The 2.3.0 candidate includes NERO unsigned pay-to-many support, single-send
 owner binding, fail-closed corrupt-preference reads, serialized Tor recovery

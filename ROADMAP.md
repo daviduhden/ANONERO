@@ -1,4 +1,4 @@
-# Validation path for 2.3.0 and later changes
+# Validation path for 2.4.0 and later changes
 
 Use disposable wallets and controlled endpoints. Never use real funds or
 production credentials for automated tests. Run builds and tests only in

@@ -10,7 +10,7 @@ View-only access still exposes sensitive payment information.
 On the [release page](https://github.com/daviduhden/ANONERO/releases), choose
 one APK for your app. Use `arm64-v8a` for 64-bit ARM, `armeabi-v7a` for
 32-bit ARM, or `universal` if you are unsure which ARM version you need.
-`ANON-2.3.0.apk` and `NERO-2.3.0.apk` are universal copies with both ARM
+`ANON-2.4.0.apk` and `NERO-2.4.0.apk` are universal copies with both ARM
 architectures.
 Both apps require Android 10 or later.
 

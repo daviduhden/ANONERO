@@ -31,7 +31,7 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
   language alone does not establish that the Android build was analyzed.
 - Review each active ruleset's conditions, bypass list, and protections
   against deletion and forced updates for `main` and release tags matching
-  `v*`. Verify that the effective rules include `refs/tags/v2.3.0`.
+  `v*`. Verify that the effective rules include `refs/tags/v2.4.0`.
   Keep the action allowlist aligned with full-length reviewed commit
   pins. Review token permissions per job, including jobs that use caches.
 

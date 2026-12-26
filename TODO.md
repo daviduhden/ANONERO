@@ -1,6 +1,6 @@
-# Validation for 2.3.0 and later changes
+# Validation for 2.4.0 and later changes
 
-This checklist covers the `v2.3.0` candidate and later changes; historical
+This checklist covers the `v2.4.0` candidate and later changes; historical
 evidence is recorded in [PROGRESS.md](PROGRESS.md). Keep runtime, device and
 legal claims tied to recorded evidence while any gate remains open. Record
 results against the exact commit, flavor, device, ABI and attempt. Retain

@@ -1,5 +1,14 @@
 # Changes
 
+## 2.4.0
+
+- Update Monero to v0.18.5.5 and use the monero-lws v1.0.6 JSON reader in the native wallet.
+- Check server approval, subaddress coverage, scan heights, fees and output ownership before using a light wallet snapshot. Reject mismatched profiles and transport settings around login.
+- Verify native source pins, run a network-isolated codec fixture and check wallet JNI exports and ELF dependencies in manual CI.
+- Require complete saved LWS settings and recheck the selected route throughout login.
+- Clear stale LWS scan progress, require a trusted full node for NERO key image import and restore owned subaddress indices within the fixed scan window.
+- Keep the existing ANON and NERO package IDs and signing identities. Android version code 12 replaces code 11.
+
 ## 2.3.0
 
 - Harden lock, backup, LWS/node preference rollback, route failure, receive address,

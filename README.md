@@ -16,6 +16,15 @@ Check [outstanding validation](TODO.md) before relying on a build.
 NERO can export unsigned payments. Neither build relays a returned signed
 transaction file; use external broadcast.
 
+## Optional light wallet mode
+
+The source uses Monero v0.18.5.5 with the monero-lws v1.0.6 wire reader
+inside `libanonero.so`. The server receives your address and private view key.
+It can link incoming payments even over Tor. Use a server you control.
+The experimental client requires approval for full scanning and support for
+4,096 subaddresses. See the [native LWS guide](docs/architecture/light-wallet-server.md)
+for compatibility and recovery limits.
+
 ## Install
 
 You need Android 10 (API 29) or later on an ARM device. The universal APK
@@ -59,7 +68,7 @@ See the [Apache License 2.0](LICENSE), [third-party notices](NOTICE), and
 [native patch origins and licenses](external-libs/patches/README.md).
 
 Development and releases use a single branch, `main`. Immutable annotated release tags add a
-`v` prefix to the semantic version, such as `v2.3.0`. The [release checklist](TODO.md)
+`v` prefix to the semantic version, such as `v2.4.0`. The [release checklist](TODO.md)
 tracks the required device and CI evidence. The workflow stages a private
 draft. An operator with explicit advance authorization can publish that
 same draft through GitHub CLI after the [release checks](docs/build-and-release.md)

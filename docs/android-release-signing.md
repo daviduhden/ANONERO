@@ -17,7 +17,7 @@ directory, run these commands with Android SDK Build Tools on your path.
 Replace the example filename with the exact file you selected.
 
 ```sh
-apk=ANON-2.3.0.apk
+apk=ANON-2.4.0.apk
 sha256sum "$apk"
 apksigner verify --verbose --print-certs "$apk"
 aapt2 dump badging "$apk"
@@ -47,7 +47,7 @@ before removing an old installation.
 
 A contributor, compromised dependency, runner, or administrator could replace
 release inputs. Review the entire change on `main`. Require the protected
-tag `v2.3.0`, checkout, workflow run and approved commit to resolve to
+tag `v2.4.0`, checkout, workflow run and approved commit to resolve to
 the same SHA.
 Follow the [environment review procedure](github-security.md) for branch access.
 
@@ -151,9 +151,9 @@ the checkout.
    to the console. Keep both the challenge and proof out of source control
    and Releases. Distribution APKs must never include the challenge file.
 
-## Update checks for 2.3.0
+## Update checks for 2.4.0
 
-Verify code 11 for 2.3.0. Test updates from 2.2.0 (code 10), 2.1.0 (code 9), 2.0.0 (code 8),
+Verify code 12 for 2.4.0. Test updates from 2.3.0 (code 11), 2.2.0 (code 10), 2.1.0 (code 9), 2.0.0 (code 8),
 beta.2 (code 6) and any matching signed candidate (code 7). Compare the signer for each app with its own published pin.
 Test the universal APK and the matching ARM split on separate disposable
 installations. Confirm wallet access and profile settings after restart.

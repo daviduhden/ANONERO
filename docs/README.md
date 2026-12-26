@@ -30,3 +30,5 @@ Start with the [contribution guide](../CONTRIBUTING.md) and [development guide](
 
 Read the [candidate changes](../CHANGELOG.md), [baseline evidence](../PROGRESS.md),
 [validation matrix](../ROADMAP.md) and [open gates](../TODO.md) together.
+
+Read the [native LWS client guide](architecture/light-wallet-server.md) for wire compatibility, server requirements and the division between Android and wallet2.
