@@ -1,5 +1,14 @@
 # Build and release
 
+**Contributors** can [build from source](#6-build-from-source-as-a-contributor),
+[run local tests](development.md#run-tests-locally) and
+[debug a session](development.md#debug-a-wallet-session) without any production keys.
+
+**Maintainers** can [review CI](#4-github-actions-test-pipeline),
+[prepare a signed release](#5-github-actions-release-pipeline) and
+[verify a draft before publication](#verify-and-publish-the-same-draft).
+For a downloaded APK, use the [installation checks](android-release-signing.md#check-the-signer-before-installing).
+
 ## 1. Find the build inputs
 
 Read the files at the revision you intend to build. Use the
@@ -33,23 +42,35 @@ Read the files at the revision you intend to build. Use the
 
 ```mermaid
 flowchart LR
-    A["Monero submodule\nofficial commit"] --> P["apply.sh +\npatch series"]
-    P --> B["external-libs container"]
-    D["Pinned dependency\nsources + hashes"] --> B
-    B --> C["external-libs/<abi>/\nlibwallet_api.a and deps"]
-    C --> E["app CMake / JNI adapter"]
-    E --> F["libanonero.so"]
-    F --> G["APK splits"]
+    M["Monero gitlink"] --> P["Wallet API and LWS patches"]
+    P --> B["Native build container"]
+    L["Pinned monero-lws archive"] --> W["Wire reader and redacted errors"]
+    W --> B
+    D["Pinned libraries and toolchain"] --> B
+    B --> F["Linux codec fixture"]
+    B --> C["Static archives for each ARM ABI"]
+    C --> E["App CMake and JNI adapter"]
+    E --> J["libanonero.so per ABI"]
+    K["Kotlin and Android resources"] --> G["Gradle APK packaging"]
+    J --> G
 ```
 
-Intended CI flow (see `external-libs/AGENTS.md`):
+The [native job](../.github/workflows/test.yml) checks the source pins before
+building. The `patches` prerequisite applies the Monero patch series and
+initializes nested submodules. The container checks the monero-lws archive
+digest before extracting the wire subtree and applying the diagnostic patch.
 
-1. `make -C external-libs patches` applies the pinned patch series and initializes nested
-   submodules.
-2. `make -C external-libs android NPROC=4` builds arm64-v8a and armeabi-v7a in the pinned
-   container.
-3. The `native` job stages `external-libs/<abi>/`, `include/`, and `VERSION` as an artifact.
-4. The Android jobs copy that artifact into `external-libs/` and build the APKs.
+1. `make -C external-libs linux-x86_64 NPROC=4` builds the Linux image with
+   the codec fixture. CI runs the fixture in a container without networking.
+2. `make -C external-libs android NPROC=4` builds both Android targets. CI
+   checks that each `monero/libwallet.a` contains the wire reader.
+3. CI stages the ABI directories, `include/`, `VERSION` and an inventory.
+   The [installer](../.github/scripts/install-native-archives.sh) verifies
+   these inputs before the Android jobs use them.
+4. App CMake links the JNI adapter, `libwallet_api.a`, `libwallet.a` and
+   their dependencies. Gradle packages the result. The
+   [ELF checker](../scripts/check-wallet-elf.py) inspects JNI exports and
+   dynamic dependencies in debug and unsigned release APKs.
 
 The build is designed to be reproducible: pinned base image digest, Debian snapshot,
 dependency versions and hashes, CMake/NDK archives, `SOURCE_DATE_EPOCH`, `ZERO_AR_DATE`,
@@ -93,13 +114,14 @@ configuration and administrative procedures.
 | `native` | Verifies the Monero submodule/patch series, then builds the pinned archives |
 | `instrumented` | API 35 emulator tests after `native` and `assemble` |
 
-The instrumented job builds both flavors before starting the emulator.
+The instrumented job builds both flavors before starting an API 35 x86_64
+emulator with ARM translation. Physical ARM devices still need separate checks.
 It disables ABI splits for installation, checks the API floor and native
 library, and uses software emulation when KVM is unavailable. Require
 healthy guest services, successful exit codes, and nonempty test reports
 for both flavors. See [CI troubleshooting](ci/README.md) for retry criteria.
 
-Manual test run, from the GitHub Actions UI or CLI:
+The repository owner can request Tests from the Actions UI or GitHub CLI.
 
 ```sh
 gh workflow run test.yml --ref main \
@@ -111,7 +133,8 @@ that branch and record the actual commit. The workflow accepts no separate
 checkout ref input. Every job that invokes Gradle verifies that
 `gradle/wrapper/gradle-wrapper.jar` is present before invoking Gradle.
 
-Manual dependency review for proposed changes:
+For Dependency Review, substitute the actual pull request number and confirm
+the base and head refer to the changes under review.
 
 ```sh
 gh workflow run dependency-review.yml --ref main \
@@ -120,6 +143,25 @@ gh workflow run dependency-review.yml --ref main \
 ```
 
 ## 5. GitHub Actions: release pipeline
+
+The following steps require the release owner. Debug builds and local tests
+do not need these permissions.
+
+```mermaid
+flowchart TD
+    T["Annotated tag on reviewed main commit"] --> R["Release checks and unsigned build"]
+    R --> I{"Instrumentation passed?"}
+    I -->|No| X["No signing"]
+    I -->|Yes| A["Sign ANON"]
+    I -->|Yes| N["Sign NERO"]
+    A --> P["Verify both identities and prepare inventory"]
+    N --> P
+    P --> D{"publish input"}
+    D -->|false| S["Signed workflow artifacts"]
+    D -->|true| V["Private draft"]
+    V --> Q["Review digests, signatures and device evidence"]
+    Q --> O["Owner-authorized publication outside Actions"]
+```
 
 Dispatch [Release](../.github/workflows/release.yml) manually from `main`,
 the only development and release branch. Use an immutable, protected, annotated
@@ -134,9 +176,9 @@ policies](github-security.md) before dispatch.
 | `authorize` | Owner gate; every other job needs it |
 | `test` | Aggregates the embedded Tests jobs for the dispatched SHA |
 | `build` | Verifies version/tag, enforces Kotlin/C++ policy, installs native archives, builds unsigned release APKs, verifies package ID, version, minSdk, ABI splits, non-debuggability, and six artifacts |
-| `sign-anon`, `sign-nero` | Use separate protected environments, validate alignment, sign with v2/v3 and verify the package and pinned certificate |
+| `sign-anon`, `sign-nero` | Require successful instrumentation, use separate protected environments, validate alignment, sign with v2/v3 and verify the package and pinned certificate |
 | `prepare` | Checks both identities, verifies the artifact inventory and consolidates the APKs and `SHA256SUMS` |
-| `publish` | Runs only when `publish == true`; re-checks the tag/commit, verifies checksums, and stages a new draft for review |
+| `publish` | Requires `publish=true`, successful instrumentation and an eligible release build. Rechecks the tag, commit and checksums before staging a private draft |
 
 After authorization, request a signing run without creating a draft.
 
@@ -194,8 +236,7 @@ for final verification.
    a manual twelfth asset added after the workflow verifies the staged inventory.
 3. Require explicit owner authorization for public distribution. Advance
    authorization may cover promotion of this exact release once every
-   check succeeds. An operator acting under that authorization can proceed
-   autonomously. Permission to run the workflow or stage a draft alone
+   check succeeds. Permission to run the workflow or stage a draft alone
    does not authorize distribution.
 4. Immediately before publication, recheck the remote tag, draft ID,
    private status, notes and inventory. Use a separate GitHub CLI operation
@@ -209,18 +250,70 @@ for final verification.
 
 ## 6. Build from source as a contributor
 
-In a fresh checkout with recursive submodules, use a container engine
-configured for your account. From the repository root, for example with Podman, run
+### Prepare the host
+
+These commands follow the Linux x86_64 build used by CI. Install Git,
+Bash, GNU Make, Docker or Podman, JDK 17, Python 3 and the Android SDK
+command-line tools. Use a container engine configured for your account.
+Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK, with `sdkmanager`
+and `adb` on your path. Android Studio users can install the same packages
+through SDK Manager and select JDK 17 for Gradle.
+
+```sh
+git clone --recurse-submodules https://github.com/daviduhden/ANONERO.git
+cd ANONERO
+sdkmanager --install 'platform-tools' 'platforms;android-37.2' \
+  'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;4.1.2'
+```
+
+Review the SDK licenses when prompted. These package IDs correspond to the
+[current app configuration](../app/build.gradle.kts). When building another
+revision use the versions in that checkout. The native container downloads
+its own compiler tools. Leave its standalone CMake selection intact.
+
+### Build the native inputs
+
+Run the following from the repository root in a fresh checkout. The patch step
+updates the Monero submodule's files and index while preserving the pinned
+commit. Keep unrelated work out of that submodule. The build downloads source
+archives and replaces generated ABI directories. Run one native build at a
+time because the containers use fixed names.
 
 ```sh
 make -C external-libs patches
-make -C external-libs android CONTAINER=podman
+make -C external-libs android CONTAINER=podman NPROC=4
 ```
 
-Open the root project in Android Studio and choose the `anonDebug` or
-`neroDebug` variant. Use disposable wallet data. The `linux` target builds
-a desktop library and is separate from Android packaging. Automated agents
-must leave builds to authorized CI runs.
+For Docker, use `CONTAINER=docker`. Lower `NPROC` if compiler processes exhaust
+memory. Check for `external-libs/include/wallet2_api.h` and the wallet
+archives under both `external-libs/arm64-v8a/monero/` and
+`external-libs/armeabi-v7a/monero/`. Rebuild these after changing native
+sources, dependencies or patches. Kotlin edits can reuse the matching archives.
+
+### Assemble and install a debug build
+
+Use the checked-in wrapper. The property below selects one installable APK
+per flavor, each containing both supported ARM ABIs.
+
+```sh
+./gradlew -PanonDisableSplits=true :app:assembleAnonDebug :app:assembleNeroDebug
+```
+
+Choose one debug APK on a dedicated test device with USB debugging enabled.
+Confirm the serial in `adb devices` before installing. For example, with only
+one device connected and no existing debug installation, use
+
+```sh
+adb devices
+adb install app/build/outputs/apk/anon/debug/app-anon-debug.apk
+```
+
+For NERO, select `app/build/outputs/apk/nero/debug/app-nero-debug.apk`.
+Alternatively, open the repository root in Android Studio and run the
+`anonDebug` or `neroDebug` variant. Debug builds use a separate `.debug`
+package **on mainnet**. Never restore a real wallet in a debug build. For
+stagenet use `anonStageNet` or `neroStageNet`. See [testing](development.md#run-tests-locally)
+and [debugging](development.md#debug-a-wallet-session) for the next steps.
 
 ## 7. Reproducibility and supply chain
 
@@ -230,7 +323,7 @@ must leave builds to authorized CI runs.
 - Keep the release environment isolated and the publishing cache disabled.
 - Do not commit keystores, APKs, native archives, logs, or generated caches.
 - A Gradle dependency lockfile or verification metadata is not checked in; adding one
-  requires a Gradle resolution step in CI, not a local build.
+  requires dependency resolution and an independent review of the generated inventory.
 - A checksum failure is fatal; do not replace a hash to make a build pass.
 
 ## 8. Troubleshooting matrix
@@ -244,26 +337,27 @@ must leave builds to authorized CI runs.
 | minSdk verification fails | Manifest/AGP change | `app/build.gradle.kts` and `aapt2 dump badging` |
 | Signing fails | Missing/invalid release environment secrets | app-specific signing environment |
 | Localization check fails | Missing locale key/plural, placeholder/format mismatch, untranslated copy, unresolved resource or hardcoded UI text | `python3 scripts/check-i18n.py` |
-| Workflow YAML invalid | Syntax/permissions/action pin error | Parse the YAML statically; do not run `act` |
+| Workflow YAML invalid | Syntax/permissions/action pin error | Parse the YAML and run actionlint against the affected workflow |
 
 ## 9. Maintain the embedded release suite
 
 After editing shared Tests jobs, regenerate only the marked block with
 `python3 scripts/sync-release-test-jobs.py --write` and verify with `--check` plus actionlint.
 Release test checkouts use the immutable dispatched SHA and caches are disabled.
-Its aggregate requires all mandatory checks and the native artifact from that run; the
-existing publication condition still requires instrumentation. No workflow run is
-implicitly authorized by preparing these files.
+The aggregate job requires all mandatory checks and the native artifact from
+the same run. Signing and draft staging also require instrumentation.
 
-The native job generates NATIVE-MANIFEST.txt outside the artifact tree. The first three lines identify the application and Monero inputs; consumers verify `source_sha` and `monero_sha` against the checkout and verify the checkable patch/file inventory. `monero_describe` is informational metadata. This checks consistency within the run, not publisher identity.
+The native job writes `NATIVE-MANIFEST.txt` outside the artifact tree while
+hashing the outputs, then moves it into the upload. Consumers compare
+`source_sha` and `monero_sha` with the checkout and check the file inventory,
+including the native build script, LWS adapter, fixture and patches.
+`monero_describe` is informational. The manifest checks consistency within
+the run. Verify publisher identity through the APK signing certificate.
 
 ## Candidate verification
 
-The release gate requires tag `v2.4.0` on the dispatched `main` commit
-with version code 12. A matching tag requires owner approval. Examples include
-`ANON-2.4.0.apk`, `NERO-2.4.0.apk`, `ANON-2.4.0-universal.apk` and
-`NERO-2.4.0-universal.apk`.
-
+Compare the [tag and package checks](#release-invariants) with the
+[signing identities](android-release-signing.md) and the approved checkout.
 Each download uses the producing job's attempt within the same run and
 rejects digest mismatches. Inspect both signing summaries and compare
 SHA-256 inventories. Check shared library ELF type before and after signing.
@@ -272,13 +366,16 @@ See [partial reruns](ci/README.md#missing-apks-after-a-partial-rerun).
 ## Native LWS verification
 
 Use the [paired upgrade procedure](architecture/dependencies.md#paired-monero-and-lws-update).
-The container checks the codeload digest before extracting the wire subtree
-and applies the diagnostic patch separately. The Linux native image builds
-the isolated codec contract. The manual Tests and Release workflows run it
-without networking, then inspect libwallet.a for both Android targets. The
-manifest includes the native build script, adapter, fixture and patches.
-The NDK inspects the dynamic dependencies and exported JNI symbols of debug
-and unsigned release APKs. Keep the existing signing, ABI and 16 KiB checks.
+To repeat the [native job](#3-native-build) codec check locally on Linux x86_64
+with Docker, use a fresh checkout with initialized submodules.
+
+```sh
+make -C external-libs linux-x86_64 CONTAINER=docker NPROC=4
+docker run --rm --network none anonero-linux /src/build/release/bin/anonero_lws_contract
+```
+
+The fixture exercises the reader with synthetic inputs. It cannot verify
+server compatibility, route selection or behavior on Android.
 
 Before distributing either product, require both ARM builds and an actual
 v1.0.6 server with disposable accounts. Exercise pending creation, rescan

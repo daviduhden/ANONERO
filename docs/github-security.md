@@ -3,7 +3,9 @@
 For a suspected vulnerability, follow the [private reporting policy](../.github/SECURITY.md).
 This guide is for maintainers reviewing repository settings. Check the live
 configuration and record the time and commit in a private review record.
-Keep raw alerts and logs out of public issues.
+Keep raw alerts and logs out of public issues. For build failures, start
+with [CI troubleshooting](ci/README.md). For an APK you plan to install,
+[verify the signature](android-release-signing.md#check-the-signer-before-installing).
 
 ## Inspect controls without changing them
 
@@ -45,7 +47,12 @@ the language remains enabled. Avoid duplicate scanning workflows.
 Review the [Dependabot configuration](../.github/dependabot.yml) alongside
 the [dependency inventory](architecture/dependencies.md). Check the dependency
 graph, automatic submission, alerts, and security updates separately. Compare
-the intended base and head in the manual Dependency Review workflow.
+the intended base and head in the manual
+[Dependency Review workflow](../.github/workflows/dependency-review.yml).
+Its severity threshold is high for runtime and development dependencies.
+Review licenses and native inputs separately. GitHub-managed dependency
+submission and CodeQL can produce their own runs independently of the
+manual workflows in this repository.
 
 ### Dependabot scope decisions
 

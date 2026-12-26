@@ -6,6 +6,13 @@ and network path your change affects. A shared screen can run in ANON and
 NERO, but only ANON can spend. Keep that distinction in both the UI and the
 underlying wallet operation.
 
+For your first checkout, [build a debug APK](build-and-release.md#6-build-from-source-as-a-contributor),
+[run the tests](#run-tests-locally), and [debug a disposable wallet](#debug-a-wallet-session).
+To trace an operation, start with the [architecture diagram](architecture/overview.md),
+then follow the [JNI calls](architecture/jni-boundary.md),
+[network route](architecture/network-transport.md) or
+[light wallet client](architecture/light-wallet-server.md).
+
 ## Repository layout
 
 | Path | Contents |
@@ -17,7 +24,7 @@ underlying wallet operation.
 | [`app/src/androidTest/`](../app/src/androidTest/) | Instrumented tests |
 | [`external-libs/`](../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
 | [`scripts/`](../scripts/) | Static checks, report validation, and workflow maintenance |
-| [`.github/workflows/`](../.github/workflows/) | Manual test, release, dependency review, and instruction-knowledge validation workflows |
+| [`.github/workflows/`](../.github/workflows/) | Manual workflows for tests, release packaging and repository checks |
 | [`docs/`](../docs/) | Architecture, security, features, and distribution guides |
 
 ## Build requirements
@@ -28,13 +35,11 @@ Gradle wrapper. The wrapper properties pin the distribution checksum.
 The app compiles the JNI adapter against static archives produced from
 the pinned Monero submodule and patch series in `external-libs/`.
 
-Follow [build and release](build-and-release.md) for the build sequence and
-[dependencies](architecture/dependencies.md) for version sources. CI provides
-the authoritative build and test results. Automated contributors must follow
-[repository instructions](../AGENTS.md), including the restriction to static
-checks locally and the requirement for explicit authorization of workflows
-and Git operations, and must follow [agent coordination](../.agents/skills/agent-coordination/SKILL.md)
-for prompt sequencing, subagent delegation, ownership, and synchronization.
+Use the [build instructions](build-and-release.md#6-build-from-source-as-a-contributor)
+for the commands and the [dependency guide](architecture/dependencies.md)
+to find the pins. Start with a clean checkout when changing Monero revisions.
+The native preparation step applies patches inside the submodule and initializes
+additional dependencies.
 
 ## Code conventions
 
@@ -68,7 +73,7 @@ for prompt sequencing, subagent delegation, ownership, and synchronization.
 
 ### C++/JNI
 
-- Follow `app/src/main/cpp/AGENTS.md`.
+- Review the [JNI ownership rules](architecture/jni-boundary.md#track-native-ownership).
 - Use the existing scoped helpers; check and release every JNI resource.
 - Never let a C++ exception cross the boundary.
 - Keep Kotlin `external` declarations, JNI exports, and constructor signatures in sync.
@@ -134,7 +139,7 @@ for prompt sequencing, subagent delegation, ownership, and synchronization.
 
 ### Add a native method
 
-1. Follow `app/src/main/cpp/AGENTS.md` and the `native-jni` skill.
+1. Trace a similar [JNI call](architecture/jni-boundary.md#trace-a-call) and identify the owner of each argument and result.
 2. Add the Kotlin `external` declaration and a safe wrapper.
 3. Add the `Java_dev_uhden_*` export with the exact signature.
 4. Update constructor signatures if a model is involved.
@@ -168,7 +173,6 @@ python3 scripts/check-anonymity-boundaries.py
 python3 scripts/check-native-diagnostics.py
 python3 scripts/check-kotlin-cancellation.py
 python3 scripts/sync-release-test-jobs.py --check
-python3 scripts/validate-agent-knowledge.py --scope worktree
 bash -n external-libs/build.sh
 bash -n external-libs/patches/apply.sh
 git ls-files -z '*.kt' '*.kts' | xargs -0 ktlint
@@ -203,6 +207,66 @@ both workflows. The `--check` option detects drift without writing files.
   missing transport, or a stale wallet session whenever that case applies.
   Keep real wallet data out of fixtures and reports.
 
+## Run tests locally
+
+Use the repository root and the JDK and SDK from the
+[build guide](build-and-release.md#6-build-from-source-as-a-contributor).
+For a short feedback loop, select one JVM test. Then check both flavors and
+run the Python regression suite when changing the source checks.
+
+```sh
+./gradlew :app:testAnonDebugUnitTest --tests 'dev.uhden.model.SigningSummaryTest'
+./gradlew --continue :app:testAnonDebugUnitTest :app:testNeroDebugUnitTest
+./gradlew --continue :app:lintAnonDebug :app:lintNeroDebug
+python3 -m unittest discover -s scripts/tests
+```
+
+Open the per-task HTML reports in `app/build/reports/tests/` and the lint
+reports in `app/build/reports/`. A failed configuration or compilation step
+can prevent a report from being generated. Check each command's exit status
+and the report from the current invocation.
+
+For connected tests, prepare both native archives first. Use a dedicated test
+device running Android 10 or later with an ARM ABI supported by both apps.
+Connect just that device, authorize debugging and confirm its entry in
+`adb devices`. Installation and cleanup can replace existing debug app data.
+Run each flavor separately with ABI splits disabled so Gradle can select one APK.
+
+```sh
+./gradlew -PanonDisableSplits=true :app:connectedAnonDebugAndroidTest
+./gradlew -PanonDisableSplits=true :app:connectedNeroDebugAndroidTest
+```
+
+Inspect each flavor under `app/build/outputs/androidTest-results/`. For a
+change to a wallet or network boundary, choose additional cases from the
+[regression checklist](ci/README.md#wallet-regression-checklist). Record the
+device API, ABI, variant and outcome. Keep raw device logs private.
+
+## Debug a wallet session
+
+1. Open the root project in Android Studio after building the native archives.
+   Select `anonDebug` or `neroDebug` in Build Variants. **Debug uses mainnet.**
+   Use a new disposable wallet without funds. For stagenet select `anonStageNet`
+   or `neroStageNet` and configure a matching endpoint and transport.
+2. Start the app with Debug on the dedicated device. For an unexpected UI
+   state, break at the ViewModel action, then inspect the transition in
+   `WalletState` and the corresponding `AnonWalletHandler` operation.
+   Compare the active profile and account before and after a suspended call.
+3. For a native failure, select the Dual debugger and set a breakpoint in the
+   matching `Java_dev_uhden_*` export in `app/src/main/cpp/anonero.cpp`.
+   Confirm Android Studio loaded `libanonero.so` for the installed ABI.
+   The prebuilt archives can limit source-level stepping into wallet2.
+   For a startup error, first [check JNI lookups](architecture/jni-boundary.md#keep-kotlin-and-native-declarations-in-sync).
+4. Repeat without breakpoints. Pausing a thread changes timeout and callback
+   behavior. For route loss, check that the wallet remains offline until the
+   selected route is available again. Never bypass proxy or TLS checks to
+   make a failure disappear.
+
+Debugger memory, logs and screenshots can expose secrets even on a locked
+screen. Keep them out of issue reports. Share only redacted steps, exception
+types and relevant source locations. Disconnect the debugger and revoke
+debugging authorization when finished.
+
 ## Reading CI results
 
 Keep development and releases on `main`. Use protected annotated `v<SemVer>` tags
@@ -229,6 +293,4 @@ compatibility with existing wallets. Explain what information a change
 reveals, whether it can link profiles or sessions, and how the design limits
 that exposure without risking funds. Include the checks performed and any
 remaining device or CI requirements. Keep commits focused and update the
-relevant documentation, directory instructions, and contributor procedures
-when a contract changes. See [documentation validation](agent-knowledge-validation.md)
-for how those changes are checked.
+relevant guides and examples whenever a contract changes.

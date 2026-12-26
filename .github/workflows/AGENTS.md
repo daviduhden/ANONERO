@@ -214,7 +214,10 @@ The generated release suite disables Gradle caches, binds every test checkout to
 Run `zizmor --offline` as a static check. A clean scan is a static result only and
 does not establish workflow runtime safety.
 
-Forbidden: `act`, `gh workflow run`, `./gradlew`, emulator, Docker builds.
+Never execute `act`, Gradle, emulators or Docker builds locally.
+Only the main agent may dispatch a remote run with `gh workflow run`
+after explicit authorization for that operation in the current task.
+Inspecting logs or watching a run does not grant permission to retry it.
 
 ## 7. Checklist
 

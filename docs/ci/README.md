@@ -26,10 +26,23 @@ a verdict. A successful job can still contain warnings or a sanitizer report.
 
 Use [Tests](../../.github/workflows/test.yml) for build and device evidence.
 [Release](../../.github/workflows/release.yml) embeds the required checks
-and adds packaging, signing and publication gates. Both workflows require
-manual dispatch. Keep compilation and test execution in authorized CI.
-See the [workflow instructions](../../.github/workflows/AGENTS.md) for
-ownership, synchronization and permission requirements.
+and adds packaging, signing and draft staging. Both workflows require
+manual dispatch. To investigate a run without starting another one, replace
+the example ID with the run under review and use GitHub CLI in the checkout.
+
+```sh
+run=123456789
+gh run view "$run" --json headSha,headBranch,attempt,event,status,conclusion,jobs
+gh run view "$run" --log-failed
+```
+
+For a warning in a successful step, use `gh run view "$run" --job JOB_ID --log`
+with the numeric job ID from the first command. Keep logs in a private
+session. Match the attempt before downloading reports. Reproduce the smallest
+affected [test](../development.md#run-tests-locally) or
+[native build](../build-and-release.md#3-native-build) with disposable data.
+A local reproduction helps explain the problem. Require a new CI result for
+the corrected revision before attributing the fix to a release.
 
 ## Build and dependency resolution
 
@@ -198,6 +211,8 @@ failure means the library header did not identify a little-endian shared
 object. Inspect the packaged library and ABI before investigating ZIP alignment.
 Neither header checks nor 16 KiB alignment demonstrate successful device loading.
 
+## Compiler warnings and diagnostic exports
+
 For Kotlin unused-result diagnostics, identify the operation whose result was
 discarded. Check cleanup failures explicitly, use iteration for side effects,
 and make negative parser tests fail on unexpected successful decoding.
@@ -316,6 +331,8 @@ Include the adapter, codec fixture, diagnostic patch and build script even
 when synthetic archives contain only the minimum required files. Mutating
 each source must break verification before installation.
 
+### Emulator and Kotlin warnings
+
 For emulator mapping messages, locate the first APK install and process start
 in the captured guest log. A host emulator startup warning before installation
 is separate from a sanitizer report in the wallet process. Inspect both
@@ -326,6 +343,8 @@ In the view-only payment preflight, return early for key image exchange and
 reject any other action except explicit continuation before reading a balance.
 An isolated `Unit` expression in a statement branch can trigger a warning.
 Run the key image decision regressions and confirm both compiler logs are clean.
+
+### Native dependency warnings
 
 Review Linux as well as both Android native build logs. For Boost, check
 the Histogram install alternatives even when B2 exits successfully. Check

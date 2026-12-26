@@ -22,7 +22,7 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 - Never install dependencies to run a check.
 - Never exfiltrate source, logs, keys, or wallet data.
 - Allowed: reading, `git`, `grep`/`rg`, `find`, `file`, `python3` static scripts,
-  `python3 -m py_compile scripts/*.py`, XML/TOML/JSON parsing with the standard
+  XML/TOML/JSON parsing with the standard
   library, `bash -n`, `git diff --check`.
 - Optional YAML parsing only if PyYAML is already installed. If not, inspect
   manually and say so.
@@ -116,7 +116,8 @@ for p in ("scripts/check-jni-contract.py", "scripts/check-i18n.py"):
     compile(open(p, encoding="utf-8").read(), p, "exec")
 print("script syntax ok")
 PY
-bash -n external-libs/build.sh external-libs/patches/apply.sh
+bash -n external-libs/build.sh
+bash -n external-libs/patches/apply.sh
 git diff --check
 git status --short
 find app/src -name '*.java'
@@ -134,14 +135,16 @@ actionlint .github/workflows/*.yml
 zizmor --offline --format plain .github/workflows
 grep -rnE '^  (push|pull_request|pull_request_target|schedule|release|workflow_run|repository_dispatch):' .github/workflows/
 grep -rn "uses:" .github/workflows/*.yml
-grep -rnE 'uses:\s*[^@\s]+@(?![0-9a-f]{40})' .github/workflows/*.yml || true
 ```
+
+Inspect each external action reference for a full 40-character commit pin.
+Check local relative actions separately. A text search cannot prove YAML semantics.
 
 Read-only GitHub API inspection (never mutate remote state, upload SARIF, or dismiss
 alerts without explicit authorization) may verify PVR, Dependabot, CodeQL, secret
 scanning, Actions permissions, rulesets, and alerts. Treat remote results as snapshot
 evidence tied to the date and commit; local files do not prove remote enablement.
-Check that SECURITY.md links to the real owner/repository URL, `.github/ISSUE_TEMPLATE/config.yml`
+Check that .github/SECURITY.md links to the real owner/repository URL, `.github/ISSUE_TEMPLATE/config.yml`
 does not invite public vulnerability reports, and Dependabot ecosystems match actual
 manifests rather than artificial files.
 
