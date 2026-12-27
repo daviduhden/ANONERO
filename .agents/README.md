@@ -16,6 +16,19 @@ below extend that contract. Select by responsibility.
   source files and maintenance duties. The [validator](validation.md)
   checks a subset of those duties.
 
+## Trace a change
+
+Start at the affected boundary. Follow only the relevant links in the
+[skill catalog](SKILLS.md) and the nearest directory instructions.
+
+| Question | Entry point | What to preserve |
+| --- | --- | --- |
+| Which app can perform an action? | [Product comparison](../docs/user/features.md) and `app/build.gradle.kts` | Separate package IDs, signers and storage. NERO prepares unsigned payments and cannot sign or relay a returned file. |
+| Where does wallet state live? | [Android lifecycle](../docs/architecture/overview.md) and [JNI contract](../docs/architecture/jni-boundary.md) | Compose observes the managed wallet. Keep native ownership and atomic JNI conversion intact. |
+| Which code comes from upstream? | [Build inputs](../docs/architecture/dependencies.md#build-toolchain) and [patch history](../external-libs/patches/README.md) | Keep the Monero gitlink and local patches separate. Reuse the pinned monero-lws reader inside wallet2. |
+| Who receives data? | [Route matrix](../docs/architecture/network-transport.md#choose-a-route) and [threat model](../docs/security/threat-model.md) | Check profile, consent, exact endpoint, transport and failure paths before a disclosure. |
+| What can be verified here? | [Evidence policy](verification.md) and [release review](skills/releases/SKILL.md) | Local checks are static only. Separate task permissions, CI results, device evidence and publication. |
+
 ## Resume from repository state
 
 Inspect `git status -sb`, `git log -1`, the diff and relevant untracked
@@ -26,8 +39,8 @@ Kotlin application and JNI adapter from the patched wallet2 client.
 Check for an existing upstream operation before adding a second parser,
 client, signing path or source of UI state.
 
-Consult the [change history](../CHANGELOG.md), [open checks](../docs/development/validation.md)
-and [device matrix](../docs/development/validation.md). Match [historical evidence](../docs/reference/release-history.md)
+Consult the [change history](../CHANGELOG.md), [open checks](../docs/development/validation.md#failure-and-recovery-scenarios)
+and [device matrix](../docs/development/validation.md#device-matrix). Match [historical evidence](../docs/reference/release-history.md)
 to its commit and flavor. Inspect the actual release state before calling
 a tag published. Never resume a previous authorization or infer permission
 from credentials available on the host. Record private evidence outside

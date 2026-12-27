@@ -45,6 +45,17 @@ Pair this procedure with the relevant [domain skills](../../SKILLS.md).
 - A subagent is not complete evidence. The main agent MUST collect its result, inspect
   the actual files or artifact, integrate it, and verify it before completion.
 
+## Prompt order and parallel work
+
+One prompt owns the task register until all of its work is closed.
+Within it, run independent investigations together and distribute
+substantial edits by file ownership. Every worker inherits the same
+restrictions and cannot spend the main agent's permissions. Do not
+inspect, plan, delegate or start the next independent request while
+the active one is open. A clarification updates the current register.
+These rules govern scheduling choices available to agents. They cannot
+lock or reorder a host queue.
+
 ## Input triage
 
 Classify every incoming user message before changing the plan:
