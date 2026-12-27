@@ -172,5 +172,5 @@ Review the recovery path alongside the successful operation. Record which files
 and aliases survive interruption without retaining any credential or diagnostic
 payload.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [trust assumptions and remaining risks](../../../docs/security/threat-model.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

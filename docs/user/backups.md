@@ -6,14 +6,22 @@ outdated, corrupted or inaccessible. Only ANON's main profile offers export.
 For NERO, [import the view credentials again](wallet-setup.md). Record the
 decoy wallet's own seed and passphrase separately.
 
+A seed can recover the keys. A backup can also preserve local history
+and notes. For example, a file made on Monday cannot include a label
+you added on Tuesday. After a restore, synchronize to check payments
+received since the copy was made. New exports omit connection settings.
+Keep a separate record of your trusted node and route.
+
 ## Save a new backup
 
 1. Check that you are in ANON's main wallet. Open **Settings → Export Backup**.
 2. Enter the original seed passphrase. Choose and confirm a unique backup
-   password of at least 12 characters. Keep it separate from the file and
-   the seed passphrase.
+   password of at least 12 characters. Leading and trailing spaces do
+   not count toward the minimum. Use a different password from the
+   seed passphrase. Keep both separate from the file.
 3. Tap **Create**. After generation, select **Export to File** and save to
-   storage you control. Wait for the save confirmation and check that the
+   storage you control. The generation message only means the copy is
+   ready to export. Wait for the save confirmation and check that the
    file is available outside the phone.
 4. Preserve an earlier known-good copy until you have checked the new one.
    Test recovery privately on a separate, trusted device before relying on
@@ -37,18 +45,22 @@ change any credential on a previously exported file.
 1. Use a verified ANON installation with no existing wallet. Keep the
    original file intact. Choose **Restore Wallet → Restore from backup**.
 2. Select the file. Enter the backup password for version 4 or the
-   original seed passphrase for an older file. ANON checks the network
+   original seed passphrase for an older file. Tap **Restore**.
+   ANON checks that the backup belongs to the expected Monero network
    before displaying the preview.
 3. In **Backup Preview**, check the restore height and, when available,
-   the shortened primary address and node host. Stop on any mismatch.
+   the shortened primary address and node host. Older files can restore
+   a connection automatically. Check the operator and route before
+   proceeding. Keep an offline signer disconnected. Stop on any mismatch.
 4. Choose **Restore Wallet**. For version 4, supply the original seed
    passphrase even if the wallet copy also needs its original PIN.
 5. If asked for the original PIN, enter the one that protected the copy.
-   That PIN becomes the local PIN after restoration. Otherwise set a new
-   PIN. You can change it later under **Settings → Change PIN**.
-6. Review [the route and node](networking.md#select-a-node-and-check-trust)
-   before syncing. A restored node can be incompatible with your route.
-   Check its operator independently of the catalog label.
+   The original PIN prompt accepts older four-digit PINs. That PIN
+   becomes the local PIN after restoration. Otherwise set a new PIN of
+   at least five digits. Change it later under **Settings → Change PIN**.
+6. If prompted, configure [the route and node](networking.md#select-a-node-and-check-trust)
+   or leave the node blank for an offline signer. An older restored node
+   can be incompatible with your route. Check the active connection.
 7. Verify the full primary address and known history after synchronization.
    Make a fresh backup after a successful legacy restore.
 

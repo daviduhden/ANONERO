@@ -126,9 +126,10 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 - A restored or partially written preference value can have the wrong primitive type.
   `util/Prefs.kt` safe readers treat it as absent for display/launch state. Security
   loaders must still fail closed: `LwsConfig.load` returns disabled with a blank host,
-  `TransportConfig.load` blocks the route, credential hashes cannot match, corrupt
-  stealth values keep redaction and auto-lock enabled, and corrupt PIN throttle values
-  keep the gate locked. Profile removal clears both modern `walletSecret-` and legacy
+  `TransportConfig.load` blocks the route, credential hashes cannot match and
+  corrupt PIN throttle values keep the gate locked. Check each wrong-typed
+  stealth or auto-lock preference independently. It must read as enabled
+  while preserving a valid value for the other setting. Profile removal clears both modern `walletSecret-` and legacy
   `walletKey-`/wallet preference references.
 - `WalletSession.profile` is deliberately not persisted.
 
@@ -167,7 +168,7 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 grep -rn "ANONBAK2\|Salted__\|BACKUP_VERSION\|V2_ITERATIONS" app/src/main/java/dev/uhden
 grep -rn "premigrate\|recoverInterruptedMigration\|setPassword" app/src/main/java/dev/uhden
 grep -rn "PREFS_\|RESTORE_HEIGHT" app/src/main/java/dev/uhden/util/Prefs.kt
-grep -rn "618450bc6b3c9fc87f82156c9b6153f6af00b814\|v0.18.5.5" README.md external-libs
+grep -nE "MONERO|LWS|monero-project/monero" external-libs/build.sh docs/architecture/dependencies.md
 git ls-tree HEAD external-libs/monero
 git -C external-libs/monero status --short
 ls external-libs/patches
@@ -204,5 +205,5 @@ For each reader and writer, record the oldest supported fixture, failure
 behavior and rollback boundary. Recheck both native source pins when updating
 wallet2.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [recovery paths and legacy readers](../../../docs/user/backups.md)
+and apply the [documentation procedure](../documentation/SKILL.md).
