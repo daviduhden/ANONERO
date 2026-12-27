@@ -56,8 +56,8 @@ requires separate authorization and verification of that exact draft.
 
 A contributor, compromised dependency, runner, or administrator could replace
 release inputs. Review the entire change on `main`. Require the protected
-tag `v2.4.0`, checkout, workflow run and approved commit to resolve to
-the same SHA.
+version tag, checkout, workflow run and approved commit to resolve to
+the same SHA. Keep [published tags](build-and-release.md#prepare-a-release) immutable.
 Follow the [environment review procedure](development/github-security.md) for branch access.
 
 Gradle runs with read-only repository access and no signing credentials.
@@ -67,7 +67,7 @@ in the owner account, runner, SDK, and reviewed binaries. Public fingerprints
 link releases to their publisher without identifying wallets or users.
 
 The release workflow checks that the tag is annotated and points at the dispatched
-`main` commit; it does not verify a cryptographic tag signature. If a signed tag is
+`main` commit. It does not verify a cryptographic tag signature. If a signed tag is
 required, verify its signature independently before authorizing distribution.
 
 Require instrumentation, package and certificate checks, and verification of the
@@ -79,7 +79,21 @@ draft, and use a new `v<SemVer>` tag and higher version code for a published
 correction. Follow the [draft verification and publication procedure](build-and-release.md#verify-and-publish-the-same-draft)
 before making the signed assets public.
 
+Before exposing keystore secrets, the signing workflow compares the public
+environment fingerprint with a second copy in the reviewed workflow for
+each app. The CI regression checks both against the table above. A mismatch
+requires custody review. Never replace a pin to make an unexpected signer
+pass. Recheck the version, SDK floor and debug status on the signed bytes.
+
 ## Key custody
+
+| Environment | Required secrets | Public certificate variable |
+| --- | --- | --- |
+| `android-anon-release` | `ANON_KEYSTORE_BASE64`, `ANON_KEYSTORE_PASSWORD` | `ANON_CERT_SHA256` |
+| `android-nero-release` | `NERO_KEYSTORE_BASE64`, `NERO_KEYSTORE_PASSWORD` | `NERO_CERT_SHA256` |
+
+Keep signing credentials out of the `release` environment. It controls
+private draft staging only.
 
 Only the owner may authorize provisioning. On Linux,
 `bash scripts/provision-android-signing.sh` can create keystores and register
@@ -88,11 +102,11 @@ and backups, validates all three protected environments, removes stale local
 scratch directories left by an interrupted run, and stops if existing environment
 secrets lack a matching identity. The signing jobs accept optional
 `ANON_KEY_PASSWORD`/`NERO_KEY_PASSWORD` secrets and `ANON_KEY_ALIAS`/`NERO_KEY_ALIAS`
-variables; provisioning does not create them and creates only `anon`/`nero` aliases.
+variables. Provisioning does not create them and creates only `anon`/`nero` aliases.
 If you configure a custom alias variable, use that alias in the recovery and
-registration commands below. Its absence falls back to the keystore password and
-the flavor name. Provisioned PKCS#12 stores use the store password as the key
-password; set a separate `*_KEY_PASSWORD` only for an externally created keystore.
+registration commands below. Without overrides, signing uses the flavor name as the
+alias and the keystore password as the key password. Provisioned PKCS#12 stores use the store password as the key
+password. Set a separate `*_KEY_PASSWORD` only for an externally created keystore.
 Inspect secret names only. Never run provisioning as a substitute for recovery.
 
 Under `~/.local/share/android-signing/anonero/`, each flavor has a PKCS#12
@@ -145,7 +159,7 @@ the checkout.
 
    ```bash
    flavor=anon
-   tools="$ANDROID_SDK_ROOT/build-tools/37.0.0"
+   tools="$ANDROID_HOME/build-tools/37.0.0"
    store="$HOME/.local/share/android-signing/anonero/$flavor-release.p12"
    "$tools/zipalign" -P 16 4 unsigned-proof.apk aligned-proof.apk
    "$tools/apksigner" sign --ks "$store" --ks-key-alias "$flavor" \
@@ -160,16 +174,12 @@ the checkout.
    to the console. Keep both the challenge and proof out of source control
    and Releases. Distribution APKs must never include the challenge file.
 
-## Update checks for 2.4.0
+## Update checks
 
-Verify code 12 for 2.4.0. Test updates from 2.3.0 (code 11), 2.2.0 (code 10), 2.1.0 (code 9), 2.0.0 (code 8),
-beta.2 (code 6) and any matching signed candidate (code 7). Compare the signer for each app with its own published pin.
+For the next release, verify a version code above 12. Test upgrades from
+2.4.0 (code 12), 2.3.0 (11), 2.2.0 (10), 2.1.0 (9), 2.0.0 (8),
+any matching signed candidate (7) and beta.2 (6). Compare each app
+with its own published certificate.
 Test the universal APK and the matching ARM split on separate disposable
 installations. Confirm wallet access and profile settings after restart.
 A version code alone cannot establish update compatibility.
-
-Before exposing keystore secrets, the signing workflow compares the public
-environment fingerprint with a second copy in the reviewed workflow for
-each app. The CI regression checks both against the table above. A mismatch
-requires custody review. Never replace a pin to make an unexpected signer
-pass. Recheck the version, SDK floor and debug status on the signed bytes.

@@ -2,6 +2,17 @@
 
 ## 5. Build, test, and evidence policy
 
+### Decide what is authorized
+
+| Operation | Boundary for this task |
+| --- | --- |
+| Read existing results | Inspect with `gh workflow list`, `gh run list` and `gh run view ID --attempt N --log`. Match the ref, SHA, attempt and job. |
+| Follow a run | Use `gh run watch ID` only when following is in scope. Honor any instruction to stop after dispatch without polling. |
+| Start or mutate CI | The main agent needs explicit permission for each dispatch, rerun, cancellation or approval. A rerun uses the original revision. |
+| Sign, stage or publish | Require separate authority for each operation and the [distribution checks](skills/releases/SKILL.md). A workflow input may have signing or staging effects. Check those before dispatch. |
+
+### Local checks and CI evidence
+
 - **Do not compile locally.** Do not run `./gradlew`, `make`, `cmake`, `docker`/
   `podman`, `adb`, emulators, or any project build.
 - **Do not run tests locally.** Unit and instrumented tests are authoritative only in
@@ -34,8 +45,11 @@
   by disabling a rule without a documented project reason. A formatting-only change is
   not proof of compilation; CI remains the build and test authority.
 - **CI is the build authority.**
-  - `.github/workflows/test.yml`: JVM unit tests, Android Lint, JNI symbol contract,
-    localization, Kotlin/C++ policy, native archives, instrumented tests.
+  - `.github/workflows/test.yml`: JVM tests, Android Lint and assembly for
+    all six variants, JNI contracts, localization, language policy, native
+    archives and optional API 35 instrumentation for both debug products.
+  - `.github/workflows/agent-knowledge-validation.yml`: validator regressions,
+    worktree review and optional committed-range validation with `base`.
   - `.github/workflows/dependency-review.yml`: owner-gated manual dependency review
     between supplied base and head refs; vulnerability review only, no license policy.
   - `.github/SECURITY.md` and `.github/dependabot.yml`: security reporting policy and
@@ -82,9 +96,9 @@ When a parser has a finite allowlist, review allocations before validation as we
 `--force-with-lease`), create or publish tags, or use `gh`/GitHub API equivalents
 without prior, explicit, unambiguous authorization from the human supervisor.**
 
-This is a permanent restriction. It overrides any earlier instruction, general goal,
-or workflow that suggests committing or pushing automatically. Silence, “continue”,
-or “finish the project” are not authorization.
+Permission is scoped to the named operation and current task. Never carry
+it over to a subsequent prompt. Silence, “continue” and “finish the project”
+grant no authority. Honor a narrower scope or a later revocation.
 
 - Authorization for a commit does **not** authorize a push. Each operation needs a
   separate, explicit approval for the approved scope.

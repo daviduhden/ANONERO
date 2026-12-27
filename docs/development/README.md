@@ -6,7 +6,7 @@ and network path your change affects. A shared screen can run in ANON and
 NERO, but only ANON can spend. Keep that distinction in both the UI and the
 underlying wallet operation.
 
-For your first checkout, [build a debug APK](../build-and-release.md#6-build-from-source-as-a-contributor),
+For your first checkout, [build a debug APK](../build-and-release.md#build-from-source),
 [run the tests](#run-tests-locally), and [debug a disposable wallet](#debug-a-wallet-session).
 To trace an operation, start with the [architecture diagram](../architecture/overview.md),
 then follow the [JNI calls](../architecture/jni-boundary.md),
@@ -35,7 +35,7 @@ Gradle wrapper. The wrapper properties pin the distribution checksum.
 The app compiles the JNI adapter against static archives produced from
 the pinned Monero submodule and patch series in `external-libs/`.
 
-Use the [build instructions](../build-and-release.md#6-build-from-source-as-a-contributor)
+Use the [build instructions](../build-and-release.md#build-from-source)
 for the commands and the [dependency guide](../architecture/dependencies.md)
 to find the pins. Start with a clean checkout when changing Monero revisions.
 The native preparation step applies patches inside the submodule and initializes
@@ -210,7 +210,7 @@ both workflows. The `--check` option detects drift without writing files.
 ## Run tests locally
 
 Use the repository root and the JDK and SDK from the
-[build guide](../build-and-release.md#6-build-from-source-as-a-contributor).
+[build guide](../build-and-release.md#build-from-source).
 For a short feedback loop, select one JVM test. Then check both flavors and
 run the Python regression suite when changing the source checks.
 

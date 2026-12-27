@@ -273,7 +273,7 @@ server dispatch limits, tests and source notices. Compare the LWS Monero
 gitlink with the app pin. Verify the archive digest independently. Change
 the gitlink, native pins, version catalog, CI checks and patch bases together.
 Reapply from clean sources, verify all three dependency file hashes, update the
-[wire contract](light-wallet-server.md) and [regenerate the embedded Release jobs](../build-and-release.md#9-maintain-the-embedded-release-suite).
+[wire contract](light-wallet-server.md) and [regenerate the embedded Release jobs](../build-and-release.md#maintain-the-embedded-release-suite).
 Review the [isolated fixture and device scenarios](../build-and-release.md#native-lws-verification)
 before approving the pair.
 

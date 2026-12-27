@@ -171,5 +171,5 @@ incoming transfers to the wallet even over Tor.
 For each ARM ABI, [app CMake](../../app/CMakeLists.txt) links the JNI adapter,
 `libwallet_api.a`, `libwallet.a` and their dependencies into `libanonero.so`.
 The reader is part of `libwallet.a`. Both products use this same library
-layout. See the [native build diagram](../build-and-release.md#3-native-build)
+layout. See the [native build diagram](../build-and-release.md#native-build)
 for the source and artifact boundaries.

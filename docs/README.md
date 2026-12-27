@@ -31,7 +31,7 @@ For an older build, check [changes by version](../CHANGELOG.md).
 
 Read [Contributing](../CONTRIBUTING.md) and the [development guide](development/README.md)
 for layout, coding conventions and common changes. Then
-[build from source](build-and-release.md#6-build-from-source-as-a-contributor),
+[build from source](build-and-release.md#build-from-source),
 [choose tests](development/README.md#choosing-tests) and
 [debug a session](development/README.md#debug-a-wallet-session).
 
