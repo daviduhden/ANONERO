@@ -20,7 +20,6 @@ package dev.uhden.ui.home
 
 import android.content.SharedPreferences
 import android.os.SystemClock
-import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity

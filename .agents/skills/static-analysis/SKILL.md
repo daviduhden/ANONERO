@@ -63,6 +63,10 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
    not close the audit. For Kotlin type/import failures, inspect every call site of the
    affected helper, every `by inject(...)` import, preference reads that return nullable
    values, and locals removed by a refactor; these usually have sibling occurrences.
+   Check imports across Kotlin sources and root build scripts separately.
+   Before removing an apparently unused import, account for aliases, implicit
+   operators, delegates and extension resolution. Inspect the diff for changes
+   outside the import block and leave variant compilation to CI.
 5. **Establish the baseline.** Run only allowed static checks:
    - `python3 scripts/check-jni-contract.py`
    - `python3 scripts/check-i18n.py`

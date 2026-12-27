@@ -39,7 +39,6 @@ buildscript {
     }
 }
 
-
 // AGP also creates project configurations (lint, model and tooling classpaths) that
 // resolve its transitive Bouncy Castle 1.80.2 outside the buildscript classpath. Keep
 // every project configuration on the reviewed 1.87 set so the submitted dependency

@@ -18,7 +18,6 @@
 
 package dev.uhden.ui.home.spend.qr
 
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult

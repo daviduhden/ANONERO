@@ -25,7 +25,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.PersistableBundle
-import androidx.core.content.edit
 import dev.uhden.network.NodeNetwork
 import dev.uhden.network.ProxyEndpoint
 import dev.uhden.network.TransportConfig

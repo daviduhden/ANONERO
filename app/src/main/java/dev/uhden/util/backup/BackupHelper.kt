@@ -22,7 +22,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.net.toUri
 import dev.uhden.AnonConfig
-import dev.uhden.R
 import dev.uhden.di.provideWalletSharedPrefs
 import dev.uhden.model.Backup
 import dev.uhden.model.BackupMeta

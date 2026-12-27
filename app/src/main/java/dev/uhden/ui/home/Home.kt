@@ -40,7 +40,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,7 +71,6 @@ import dev.uhden.ui.home.addresses.SubAddressesScreen
 import dev.uhden.ui.home.graph.routes.AccountsRoute
 import dev.uhden.ui.home.graph.routes.CoinsScreenRoute
 import dev.uhden.ui.home.graph.routes.DecoySettingsRoute
-import dev.uhden.ui.home.graph.routes.HomeScreenRoute
 import dev.uhden.ui.home.graph.routes.LwsSettingsRoute
 import dev.uhden.ui.home.graph.routes.NetworkSettingsRoute
 import dev.uhden.ui.home.graph.routes.PayToManyRoute

@@ -29,7 +29,6 @@ import dev.uhden.network.TransportController
 import dev.uhden.services.TorService
 import dev.uhden.store.LOG_STORE
 import dev.uhden.store.LogRepository
-import dev.uhden.store.NodesRepository
 import dev.uhden.ui.util.AnonLogTree
 import dev.uhden.util.LocaleController
 import dev.uhden.util.SecureClipboard
