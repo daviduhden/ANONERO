@@ -224,7 +224,7 @@ for final verification.
 
 ### Verify and publish the same draft
 
-1. Confirm the [release checklist](../TODO.md), including physical device
+1. Confirm the [release checklist](development/validation.md), including physical device
    tests and updates from previous versions. Require successful CI for
    both apps and review all warnings. Confirm the version code exceeds
    every distributed build.

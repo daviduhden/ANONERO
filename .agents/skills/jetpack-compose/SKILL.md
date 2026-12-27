@@ -278,5 +278,5 @@ For each changed route, record what survives recreation, what lock must discard
 and how accessibility users receive the result. Check localized controls with
 the [localization skill](../localization/SKILL.md).
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [interface and device checks](../../../docs/development/validation.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

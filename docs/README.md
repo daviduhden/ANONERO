@@ -52,7 +52,7 @@ Use the [build and release procedure](build-and-release.md),
 [signing guide](android-release-signing.md#release-maintainers),
 [CI troubleshooting guide](development/ci.md) and
 [repository security settings](development/github-security.md).
-Compare [recorded evidence](../PROGRESS.md) with the
-[device matrix](../ROADMAP.md) and [outstanding checks](../TODO.md).
+Compare [recorded evidence](reference/release-history.md) with the
+[device matrix](development/validation.md) and [outstanding checks](development/validation.md).
 Only [published releases](https://github.com/daviduhden/ANONERO/releases)
 provide installation files for users.

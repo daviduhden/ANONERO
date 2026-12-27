@@ -26,8 +26,8 @@ Kotlin application and JNI adapter from the patched wallet2 client.
 Check for an existing upstream operation before adding a second parser,
 client, signing path or source of UI state.
 
-Consult the [change history](../CHANGELOG.md), [open checks](../TODO.md)
-and [device matrix](../ROADMAP.md). Match [historical evidence](../PROGRESS.md)
+Consult the [change history](../CHANGELOG.md), [open checks](../docs/development/validation.md)
+and [device matrix](../docs/development/validation.md). Match [historical evidence](../docs/reference/release-history.md)
 to its commit and flavor. Inspect the actual release state before calling
 a tag published. Never resume a previous authorization or infer permission
 from credentials available on the host. Record private evidence outside

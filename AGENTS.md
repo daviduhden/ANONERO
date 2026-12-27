@@ -74,8 +74,8 @@ for each such action. Bind evidence to the exact commit and attempt.
 ## 7. Documentation map
 
 Use the [human index](docs/README.md) for product facts and
-[skill catalog](.agents/SKILLS.md) for procedures. Check [open validation](TODO.md)
-and [device coverage](ROADMAP.md) before assuming work is complete.
+[skill catalog](.agents/SKILLS.md) for procedures. Check [open validation](docs/development/validation.md)
+and [device coverage](docs/development/validation.md) before assuming work is complete.
 
 ## 8. Git and distribution
 

@@ -23,7 +23,7 @@ Preserve upstream text, legal notices, attribution and historical evidence.
 | Versions, formats or dependencies | Gradle catalog and wrapper, gitlink, native build and patch scripts | [docs/architecture/dependencies.md](../../../docs/architecture/dependencies.md), compatibility guidance, notices, migration skill |
 | Build, CI or distribution | Workflows, release checks, signing contract | [docs/build-and-release.md](../../../docs/build-and-release.md), [docs/development/ci.md](../../../docs/development/ci.md), [docs/development/github-security.md](../../../docs/development/github-security.md), workflow instructions |
 | Operating rules and delegation | Root and scoped instructions, host capabilities, validator | [AGENTS.md](../../../AGENTS.md), [.agents/SKILLS.md](../../SKILLS.md), [.agents/skills/agent-coordination/SKILL.md](../agent-coordination/SKILL.md) |
-| Release history or gaps | Manifest, tag, public assets, evidence tied to revision | [CHANGELOG.md](../../../CHANGELOG.md), [PROGRESS.md](../../../PROGRESS.md), [ROADMAP.md](../../../ROADMAP.md), [TODO.md](../../../TODO.md) |
+| Release history or gaps | Manifest, tag, public assets, evidence tied to revision | [CHANGELOG.md](../../../CHANGELOG.md), [docs/reference/release-history.md](../../../docs/reference/release-history.md), [validation plan and device matrix](../../../docs/development/validation.md) |
 
 ## Procedure
 
@@ -45,6 +45,22 @@ Preserve upstream text, legal notices, attribution and historical evidence.
    name, supply a precise description and retain the maintenance heading.
    Document scope, files, prerequisites, steps, pitfalls, checks and exit
    criteria. Keep common constraints in the root contract.
+
+## Check a move before deleting the original
+
+Search hidden paths, source comments, release templates, notices and
+test fixtures for each old path. The signing regression reads
+`docs/android-release-signing.md` and parses the certificate table.
+Build comments and packaged credits reference `docs/build-and-release.md`.
+The root NOTICE refers to `docs/architecture/dependencies.md`. Keep these
+contracts intact. Move inbound references and rebase outgoing paths
+together. Inspect fragment targets and paths inside backticks separately
+from AK003. Never edit legal notices to simplify a move.
+
+For relevant changes, review the guides, root and scoped AGENTS files,
+SKILLS.md and matching skills, architecture, build instructions, pins,
+compatibility, threat model, validation plan and changelog. Update only
+facts that changed. Stale affected guidance blocks completion.
 
 ## Common failures and acceptance
 
@@ -82,7 +98,7 @@ appears. Record only reusable lessons.
   issue template contact link against that policy. The release workflow
   consumes `.github/release-notes.md`. Keep that file for the named version.
 - Preserve published changes and relevant historical evidence. Keep
-  future validation scenarios in ROADMAP and outstanding gates in TODO.
+  future scenarios and outstanding gates in the validation plan.
   Merge obsolete copies into the owning page after tracing inbound links.
 - Operational instructions belong in root and directory AGENTS files
   and this tree. Preserve license texts, NOTICE, packaged credits and
