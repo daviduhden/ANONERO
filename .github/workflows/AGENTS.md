@@ -90,9 +90,9 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-  Reject pre-task Maven Central throttles in the shared Gradle wrapper, but
-  never retry once a task or test has started.
-- Dispatch from `main` with the exact tag `v2.4.0`. Verify explicit
+  Allow only the bounded Maven Central HTTP 429 retry during pre-task
+  configuration. Reject mixed failures and failures after a task starts.
+- Before a release dispatch, match the tag to the exact main SHA. Verify explicit
   protection for that tag and keep the three main-only environment policies.
   Stage a draft with pre-release disabled. Require separate explicit publication
   authorization, which may be granted in advance only for the verified draft.
@@ -150,7 +150,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
 ## 4. Release invariants
 
 - `versionName` and `versionCode` are read from `app/build.gradle.kts`.
-- Require the complete version, 2.4.0, code 12, and the
+- Require the complete version and code from the release gate and the
   same SHA for the tag, dispatch, native manifest and publishing checkout.
   Check signed ELF architectures and compare the uploaded draft digests
   before authorized publication. Never reuse an existing release.
@@ -159,7 +159,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   artifact digest verification even during partial reruns.
 - Expected artifacts: three APKs per flavor (`arm64-v8a`, `armeabi-v7a`, universal)
   for `anon` and `nero`. The release alias (`anon-release.apk`/`nero-release.apk`)
-  and version alias (`ANON-2.4.0.apk`/`NERO-2.4.0.apk`) bring the signed file count to ten.
+  and version alias (`ANON-<version>.apk`/`NERO-<version>.apk`) bring the signed file count to ten.
 - Expected application IDs: `dev.uhden.anon` and `dev.uhden.nero`.
 - `minSdk` must be 29. Release APKs must not be debuggable.
 - Only `arm64-v8a` and `armeabi-v7a` native libraries are accepted.
@@ -323,15 +323,12 @@ guide and previous releases. Never update them solely from a failing run.
 
 ## Version selection
 
-Develop and release exclusively from `main`. Use protected annotated
-`v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.4.0` and version code 12 and rejects prerelease publication until the
-version gate is updated. Never create a version branch. Fail the owner job for
-an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
-in both checkouts. Require target SDK 37 and the expected ARM ELF class,
-machine and JNI library set before and after signing. The workflow stops
-at a verified draft. Publication via gh requires explicit authorization
-and successful distribution checks, even when authorized in advance.
+Use the [release review](../../.agents/skills/releases/SKILL.md) with
+the version gates in `release.yml`. The current stable gate checks
+version code 12. Its annotated tag already identifies a published
+commit. A later main SHA requires a new version, code, matching gates
+and separately authorized tag. Reject the wrong ref or tag in the
+owner job. Keep target SDK and ARM ELF checks before and after signing.
 
 ### Wallet native inputs and exports
 

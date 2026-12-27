@@ -96,6 +96,24 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
    confidence, recommended fix, and the CI check that would confirm it.
 12. **State limitations.** No runtime, device, network, or side-channel proof.
 
+## Trace regressions past the first failure
+
+Compare a successful run with the first affected attempt and inspect
+the intervening commits. For example, a failed AndroidTest assembly
+leaves no device verdict. Check DEX-compatible method names, paired
+manifest targets, emulator readiness and per-flavor XML and exit files
+before proposing another run. A retry can uncover a different error
+on the same commit.
+
+Check the dependency graph in [Tests](../../../.github/workflows/test.yml)
+and [Release](../../../.github/workflows/release.yml). Track each later
+stage as executed, failed, skipped or unverified. Inspect equivalent
+paths for both products. Trace native collection through CMake, JNI
+exports, APK layouts and signer inputs. Keep observed failures separate
+from predictions. Add a regression for each confirmed pattern when
+code changes are in scope. Recheck all affected stages statically and
+use [CI diagnostics](../../../docs/development/ci.md) for evidence requirements.
+
 ## Findings template
 
 ```
@@ -116,9 +134,11 @@ python3 scripts/check-i18n.py
 python3 scripts/sync-release-test-jobs.py --check
 python3 scripts/validate-agent-knowledge.py --scope worktree
 python3 - <<'PY'
-for p in ("scripts/check-jni-contract.py", "scripts/check-i18n.py"):
-    compile(open(p, encoding="utf-8").read(), p, "exec")
-print("script syntax ok")
+import ast
+from pathlib import Path
+for directory in ("scripts", ".github/scripts"):
+    for path in Path(directory).rglob("*.py"):
+        ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 PY
 bash -n external-libs/build.sh
 bash -n external-libs/patches/apply.sh
@@ -211,5 +231,5 @@ cover the parsers and sources inspected. Build and device behavior still require
 Keep example commands read-only and scoped. Check each option against its
 actual tool and report unavailable evidence separately from failed checks.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [regression scenarios](../../../docs/development/validation.md)
+and apply the [documentation procedure](../documentation/SKILL.md).
