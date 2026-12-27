@@ -257,5 +257,5 @@ When a provider changes, update the route matrix and trace authorization from
 acquisition through loss and reconnect. Keep DNS and packet observations
 separate from policy checks.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [route matrix and observer limits](../../../docs/architecture/network-transport.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

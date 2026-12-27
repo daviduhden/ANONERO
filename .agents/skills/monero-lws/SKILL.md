@@ -252,5 +252,5 @@ Review the pinned client and server together whenever a wire field changes.
 Document what the operator learns and distinguish parser checks from evidence
 of live synchronization.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [native request flow](../../../docs/architecture/light-wallet-server.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

@@ -4,10 +4,40 @@ For setup and consent, see [Use a Light Wallet Server](../user/light-wallet-serv
 For the client source revisions and upgrade procedure, see the
 [paired dependency record](dependencies.md#paired-monero-and-lws-update).
 
-The server references Monero v0.18.5.4 internally. The client uses one copy of
-Monero and reuses the server project's generic JSON reader. Compatibility
-requires the specific REST fields below. A server advertised as MyMonero-compatible
-may omit them. The integration is experimental until verified on both ARM ABIs.
+ANONERO builds a wallet2 client for a specific REST contract. The
+upstream monero-lws server references Monero v0.18.5.4 internally.
+The app uses its own pinned Monero revision and imports only the
+generic wire reader and error handling from monero-lws. A service
+advertised as MyMonero-compatible may omit required fields. Treat
+interoperability as experimental pending live evidence on both ARM ABIs.
+
+```mermaid
+sequenceDiagram
+    participant A as Android handler
+    participant W as wallet2 client
+    participant S as Approved server
+    A->>W: Initialize approved route and require untrusted daemon
+    W->>S: Login with address and private view key
+    opt Newly registered account
+        W->>S: Confirm login without another creation request
+    end
+    W->>S: Check subaddress coverage
+    opt Incomplete coverage
+        W->>S: Provision the fixed window
+    end
+    W->>S: Request full scan and check approval
+    alt Approved and still authorized
+        W->>S: Request account information, history and outputs
+        W->>W: Check heights, ownership, prior outputs and fees
+        W-->>A: Publish a complete snapshot on success
+    else Approval pending or session invalid
+        W-->>A: Refuse refresh
+    end
+```
+
+A successful login discloses the view key before any scan results can
+be checked. A rejected or interrupted request may also have reached the
+server. A later error cannot recall data already sent.
 
 ## Ownership and Android inventory
 
@@ -34,8 +64,8 @@ may omit them. The integration is experimental until verified on both ARM ABIs.
 - **monero-lws** supplies `wire/read.cpp`, `wire/error.cpp`, `wire/json/read.cpp`,
   `wire/json/error.cpp` and headers. Its [RPC implementation](https://github.com/vtnerd/monero-lws/blob/59bd4984b768eb349953bae7269c8b216f301c11/src/rpc/light_wallet.cpp)
   reads client requests and writes server responses using database objects.
-  The scanner client and daemon RPC code serve different roles. Neither enters
-  the APK. The [adapter](../../external-libs/lws/lws_client.h) maps the reverse
+  The monero-lws scanner and its daemon RPC client stay out of the APK.
+  The wallet retains Monero’s own daemon RPC path. The [adapter](../../external-libs/lws/lws_client.h) maps the reverse
   direction directly into wallet2 response types using the upstream reader,
   including unsigned decimal strings. The server's RapidJSON and Monero
   dependencies are satisfied by the wallet build.
@@ -43,7 +73,7 @@ may omit them. The integration is experimental until verified on both ARM ABIs.
 ## Wire contract
 
 The [server dispatch table](https://github.com/vtnerd/monero-lws/blob/59bd4984b768eb349953bae7269c8b216f301c11/src/rest_server.cpp#L1801-L1812)
-registers all ten routes. Requests use POST over the wallet's authorized HTTP
+registers the ten routes below. The app calls nine of them directly. Requests use POST over the wallet's authorized HTTP
 client. Android receives the existing wallet status and connection state, never
 the raw reply. A failed operation does not authorize an alternate server.
 
@@ -61,7 +91,7 @@ the raw reply. A failed operation does not authorize an alternate server.
 | `/submit_raw_tx` | Submit only the signed transaction hex through the existing wallet2 commit path. Require OK. There is no automatic broadcast retry. Signed-file relay remains disabled. |
 
 The full scan and fixed provisioning window avoid disclosing restore dates
-and actual account counters. The operator must allow at least 4,096 subaddresses
+and actual account counters. For provisioning, the operator must allow at least 4,096 subaddresses
 and approve registration and import. The default upstream subaddress limit is
 zero. A larger local wallet, a missing prior output or changed transfer identity
 can block sync. A wallet restored without all previously used address labels may

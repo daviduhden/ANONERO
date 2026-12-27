@@ -1,9 +1,9 @@
 # Network transport and service selection
 
-Use **Network & Nodes** to choose how the wallet reaches a service. The
-onboarding screen `ProxySettings` presents the transport controls from the
-same `NetworkSettings` editor. A transport chooses the route. A full Monero
-RPC node or a light wallet server (LWS) handles requests at the destination.
+A transport chooses the route. A full Monero RPC node or a light
+wallet server (LWS) handles requests at the destination. Both backends
+use the same transport policy. The **Network & Nodes** editor and
+onboarding's `ProxySettings` share the `NetworkSettings` controls.
 
 ## Choose a route
 
@@ -64,84 +64,100 @@ or switch to a different route on failure.
 
 ## Follow a connection
 
-The policy lives in [the network package](../../app/src/main/java/dev/uhden/network/).
-[AnonWalletHandler](../../app/src/main/java/dev/uhden/services/AnonWalletHandler.kt)
-coordinates the wallet and the selected provider.
+The handler authorizes one configuration for one wallet session. A
+reachable proxy alone cannot authorize transmission of a view key.
 
-1. **Load the policy.** `TransportConfig` reads `anonPref` for the active
-   profile. MAIN retains the legacy transport keys; DECOY uses separate
-   `decoyNetwork*` keys (embedded Tor by default and never inheriting MAIN's
-   proxy or node selection). Active RPC node keys are also profile-scoped
-   (`nodePreferenceKey`); the saved node catalog remains shared. For legacy
-   MAIN settings, Tor disabled with a nonempty proxy host and a valid port
-   selects custom proxy mode. Otherwise migration selects embedded Tor. The
-   migrated endpoint must still pass validation. Only migrate when all modern
-   transport keys are absent. Malformed enums, wrong types or a missing custom
-   endpoint block acquisition. Reapply a complete route in the network
-   editor. The loader never repairs a partial record from legacy keys.
-   Numeric proxy literals are limited to 47 characters including brackets
-   and are checked without a DNS lookup. A wrong-typed modern preference fails
-   closed as an incomplete route; a wrong-typed LWS record loads disabled with
-   an empty host until the user saves a valid configuration. Transport and LWS
-   preference writes share the wallet network lock; LWS writes recheck the
-   captured transport snapshot and require a typed `LwsConsentApproval` bound to
-   the saved baseline and approved server before commit. Disabling LWS preserves
-   the previous endpoint fields. Saving a changed LWS configuration pauses the
-   old session and requires a wallet restart.
-2. **Check the destination.** `NodeSelectionPolicy` checks the complete RPC
-   host and port, the allowed destination network and the required wallet
-   Monero network. Clearnet RPC requires TLS except direct loopback in
-   system-VPN mode; a remote custom SOCKS5 proxy also requires TLS. A host field
-   cannot carry a path, user information, trailing dot or URL scheme;
-   unqualified clearnet input defaults to HTTPS and `localhost` is normalized to
-   `127.0.0.1`. Numeric lookalikes such as `0x7f.0.0.1` are rejected. Host
-   canonicalization uses locale-independent lowercase. Automatic selection and
-   the trusted-node preference default to off. New and restored nodes start
-   without the catalog trust label. See [full nodes and light wallet servers](#full-nodes-and-light-wallet-servers)
-   for wallet2 daemon trust and LWS validation.
-3. **Authorize the route.** `TransportController.authorize` acquires an
-   endpoint for the current configuration generation. Embedded Tor waits up
-   to 60 seconds for a SOCKS listener. External providers use a bounded
-   connection to the configured endpoint. The probe offers SOCKS5 without
-   authentication and closes without sending a destination. Proxy literals
-   are parsed without DNS. The parser normalizes localhost and rejects
-   malformed or scoped IPv6 addresses. Embedded Tor must publish a loopback
-   listener with a valid port; an invalid listener is rejected. Acquisition
-   timeout or failure releases the provider and stops embedded Tor rather
-   than leaving it active without an applied route. Cancellation while acquiring
-   a route also increments the generation, releases the provider, clears the
-   endpoint and publishes a non-READY state; cancellation during revalidation
-   invalidates the route. I2P Java package presence is checked again on
-   reconnect.
-4. **Apply the endpoint.** The handler checks that the wallet, profile and
-   authorization remain current. It applies the explicit `socks5://host:port`
-   URI to both `WalletManager` and the live `Wallet`. IPv6 addresses use
-   brackets. The explicit `socks5://` URI is intended to make the proxy resolve
-   the destination name, but wallet2's actual DNS/SOCKS behavior remains
-   unverified without native/device evidence. The VPN route clears both proxies.
-   If application fails partway through, the
-   handler attempts to restore both the manager and live wallet proxy and
-   otherwise keeps the wallet offline until reopened. Applied and embedded
-   recovery state are mutated only under the transport lock; preference-only
-   changes compare route identity rather than the full policy snapshot.
-5. **Start refresh.** The handler configures the daemon, initializes the
-   selected backend and applies its trust policy. It checks the wallet and
-   configuration again before activating the binding. If a change or failure
-   invalidates the route, clear applied/recovery state, pause refresh, mark
-   the wallet offline, clear daemon trust and discard transient sync state.
-   A failed startup also stops embedded Tor. The offline signer keeps daemon
-   trust disabled and stays offline.
+```mermaid
+flowchart TD
+    Start[Authenticated wallet and profile] --> Check{Valid policy and destination?}
+    Check -->|No| Offline[Keep wallet offline]
+    Check -->|Yes| Mode{Selected route}
+    Mode -->|System VPN| VPN[Require VPN and loss callback]
+    Mode -->|Tor, I2P or custom| SOCKS[Acquire SOCKS5 endpoint]
+    VPN --> Current{Route and session still current?}
+    SOCKS --> Current
+    Current -->|No| Offline
+    Current -->|Yes| Bind[Apply route to manager and live wallet]
+    Bind --> Backend{Backend}
+    Backend -->|Full node| RPC[Initialize RPC and apply daemon trust]
+    Backend -->|LWS| LWS[Check consent and untrusted login]
+    RPC --> Ready{Binding valid after initialization?}
+    LWS --> Ready
+    Ready -->|Yes| Sync[Start refresh]
+    Ready -->|No| Offline
+    Sync -->|Authorization lost| Offline
+```
 
-A configured proxy can become unavailable between steps. A successful native
-proxy setter confirms that wallet2 accepted the connector. Device tests are
-needed to trace actual DNS, IPv4, IPv6 and TLS behavior.
+| Decision | Source |
+| --- | --- |
+| Stored configuration, proxy syntax and route identity | [app/src/main/java/dev/uhden/network/TransportModels.kt](../../app/src/main/java/dev/uhden/network/TransportModels.kt) |
+| Full node validation and ranking | [app/src/main/java/dev/uhden/network/NodeSelectionPolicy.kt](../../app/src/main/java/dev/uhden/network/NodeSelectionPolicy.kt) |
+| Light wallet settings, host validation and consent | [app/src/main/java/dev/uhden/util/PrivacySettings.kt](../../app/src/main/java/dev/uhden/util/PrivacySettings.kt) |
+| Provider acquisition and VPN monitoring | [app/src/main/java/dev/uhden/network/TransportController.kt](../../app/src/main/java/dev/uhden/network/TransportController.kt) |
+| Embedded Tor lifecycle | [app/src/main/java/dev/uhden/services/TorService.kt](../../app/src/main/java/dev/uhden/services/TorService.kt) |
+| Wallet authorization and reconnects | [app/src/main/java/dev/uhden/services/AnonWalletHandler.kt](../../app/src/main/java/dev/uhden/services/AnonWalletHandler.kt) |
+
+### Load the profile and destination
+
+`TransportConfig` reads `anonPref` for the active profile. MAIN keeps
+legacy preference names. DECOY uses separate `decoyNetwork*` keys and
+starts with embedded Tor. Each profile has its own active RPC endpoint.
+The saved catalog is shared.
+
+Only a MAIN profile with all modern transport keys absent can migrate
+the old proxy settings. Tor disabled with a nonempty host and a valid
+port selects custom proxy mode. Otherwise migration selects embedded
+Tor. The migrated endpoint must pass validation. Corrupt types,
+unknown modes and incomplete custom routes block acquisition. Reapply
+the complete settings in the editor.
+
+`NodeSelectionPolicy` checks the full RPC host, port, destination network
+and Monero chain. The editor accepts an optional scheme. The stored host
+cannot include a scheme, path, user information or trailing dot. Unqualified
+clearnet input defaults to HTTPS. Host normalization lowercases names
+independently of locale and maps `localhost` to `127.0.0.1`. Numeric
+lookalikes such as `0x7f.0.0.1` fail validation.
+
+### Authorize and apply the endpoint
+
+`TransportController.authorize` acquires an endpoint for the current
+configuration generation. Embedded Tor waits up to 60 seconds for a
+loopback listener with a valid port. External proxies receive a bounded
+SOCKS5 probe offering no authentication. It closes without sending a
+destination. The parser checks numeric literals without DNS, limits
+input to 47 characters including brackets and rejects scoped IPv6.
+I2P Java package presence is checked again on reconnect.
+
+System VPN requires an active default VPN and a registered loss
+callback. Failed registration or capability lookup denies the direct
+route. Registration can retry on a subsequent authorization attempt.
+A new process must register again.
+
+Cancellation during acquisition invalidates the authorization generation,
+releases the provider and clears the endpoint. Timeout or failure stops
+embedded Tor. Canceled revalidation also invalidates the route.
+
+The handler rechecks the wallet, profile and authorization. It sets
+`socks5://host:port` on both `WalletManager` and the live `Wallet`,
+using brackets around IPv6 addresses. System VPN clears both proxies.
+On partial failure, the handler attempts to restore both settings. A
+failed rollback keeps the wallet offline until reopened. The transport
+lock protects the applied route and embedded recovery state.
+
+The handler initializes the selected backend and applies its trust
+policy. Before starting refresh it checks the binding again. If the
+route fails, it clears applied and recovery state, pauses refresh,
+marks the wallet offline, clears daemon trust and discards transient
+sync state. Startup failure also stops embedded Tor. An offline signer
+stays offline with daemon trust disabled.
 
 ## Full nodes and light wallet servers
 
 ### Full RPC node
 
-Automatic selection is off by default; when enabled it uses the saved catalog. It keeps a compatible current
-node when available. Otherwise it applies the optional trusted-node preference,
+Automatic selection and preference for trusted nodes default to off.
+New and restored nodes start without the catalog trust label. When
+automatic selection is enabled, it keeps a compatible current node. Otherwise it applies the optional trusted-node preference,
 then sorts by name, host and port. Add nodes manually. The wallet learns
 availability through its RPC connection without contacting every candidate
 or querying a public directory.
@@ -165,7 +181,7 @@ separation.
 `LwsConfig.validate` checks the host and port. The host can be a DNS name,
 an onion or I2P name, a strict IPv4 literal, or a strict IPv6 literal with or
 without brackets. IPv6 is stored normalized without brackets and bracketed in
-`LwsConfig.address`; `localhost` normalizes to `127.0.0.1`. `validateHost`
+`LwsConfig.address`. `localhost` normalizes to `127.0.0.1`. `validateHost`
 rejects outer/inner whitespace, malformed brackets, zones and numeric
 lookalikes. An all-numeric host that is not a valid IPv4 literal is rejected
 before any resolver sees it. `validateTransport` rejects an invalid
@@ -180,37 +196,33 @@ The handler uses the same wallet2 proxy for LWS and RPC. The
 requires TLS for an HTTPS daemon address to prevent a cleartext retry.
 `loginToUntrustedLws` maintains the untrusted daemon policy across login.
 A rejected login leaves the wallet offline without switching operators or
-backends. The patch covers `WalletImpl::doInit`; upstream
+backends. The patch covers `WalletImpl::doInit`. Upstream
 `WalletManagerImpl::setDaemonAddress` uses its own autodetect HTTP client, so
-manager-level RPC methods must not be used over HTTPS/LWS without extending
-the native patch and verifying it on both ABIs.
+keep manager-level RPC off these paths until the native patch covers this
+client and device checks pass on both ABIs.
 
 `AnonWalletHandler.saveLwsSettings` serializes consent with initialization
 and reconnects, compares the saved profile, verifies the typed baseline and
 approved server, and pauses an active backend before switching. Disabling
-preserves the prior endpoint fields; re-enabling compares against that endpoint.
+preserves the prior endpoint fields. Re-enabling requires approval.
 The editor rejects invalid ports without selecting a default. A failed
 preference commit triggers a disable attempt and reports failure. If both
 writes fail, disk state is uncertain. Verify settings before reopening. An
-enabled record that is semantically invalid loads disabled instead of being
-used or crashing.
+enabled record missing its explicit host, port or TLS flag loads disabled.
+A wrong-typed value also clears the loaded host. Editor defaults cannot
+authorize an endpoint.
 
 The two backends share the wallet file. Restart the wallet after enabling
 or disabling LWS or changing the server. A transport change can reapply
 an active LWS configuration. If the wallet is still in light mode after
 LWS was disabled, restart before using full RPC.
 
-System VPN authorization requires an active default VPN and a registered
-loss callback. Registration failure denies the direct route and is retried
-only on a later authorization attempt; capability lookup failure also denies
-the route. A new process must register again.
-
 ## Changes, failures and recovery
 
 - **Saved settings.** The editor serializes configuration changes for the
   active profile. A preference-only change can retain an available provider
   and route identity ignores those preferences. A failed preferences commit
-  can still change in-memory values: restore the captured profile's network
+  can still change in-memory values. Restore the captured profile's network
   settings, preserve unrelated keys and invalidate the authorization.
 - **Provider replacement.** Release the previous provider on a route change.
   Discard obsolete results from suspended acquisitions. A generation check
@@ -220,25 +232,25 @@ the route. A new process must register again.
   serialized through the handler's wallet network lock with bounded exponential
   backoff (5 seconds up to 60 seconds), reset only after consecutive healthy
   refreshes. Before reusing an external SOCKS route, the controller probes the
-  provider again; a failed probe invalidates the authorization, clears the
+  provider again. A failed probe invalidates the authorization, clears the
   route and requires fresh authorization. Embedded Tor and system-VPN routes
   recheck their live generation/VPN state. Failed authorization or reconnect
   leaves the wallet offline with daemon trust cleared.
 - **Embedded Tor.** `TorService` starts only after PIN/profile authentication and
   serializes start/stop actions through one ordered consumer. Each run has a
-  token; stop, dispose and unexpected daemon-off transitions rotate it and clear
+  token. Stop, dispose and unexpected daemon-off transitions rotate it and clear
   the cached SOCKS endpoint, so a late listener callback cannot republish an old
   port. Stop waits for the runtime to confirm the daemon is off and fails closed
-  on timeout or action failure; wipe relies on that confirmation before removing
+  on timeout or action failure. Wipe relies on that confirmation before removing
   Tor directories. A synchronous start failure abandons the run, keeps the
   daemon-may-be-running guard set and queues a confirmed stop so a partial start
-  is not assumed off; an unexpected stop retries while the runtime is still
+  is not assumed off. An unexpected stop retries while the runtime is still
   wanted. The in-memory Tor event log is a bounded list state cleared on start,
   stop, dispose, profile change and wipe (and when locking UI), so earlier
   sessions cannot repopulate a log sheet.
   External modes do not invoke the embedded runtime when it was never started.
   When a new endpoint appears, the handler reauthorizes and reapplies it only for
-  the captured current wallet, profile, transport and LWS snapshot; any change
+  the captured current wallet, profile, transport and LWS snapshot. Any change
   or failure leaves the wallet paused and offline. There is no pre-unlock Tor
   bootstrap or blocking splash wait.
 - **VPN loss.** The controller checks `TRANSPORT_VPN` on the active network.
@@ -257,9 +269,9 @@ endpoints and synthetic wallet data. Include both startup and reconnection
 when inspecting traffic.
 
 Transport settings, active RPC endpoint credentials and LWS settings belong
-to each profile. The saved node catalog, logs, cache and the persistent Tor
-directories remain device-shared, and switching profiles releases the route
-and stops embedded Tor before the next profile starts. External providers
+to each profile. Both profiles share the saved node catalog, logs, cache and persistent
+Tor directories. A profile switch releases the route and stops embedded
+Tor before the next profile starts. External providers
 control their own state and cannot be restarted by the app. Separate accounts
 or subaddresses share a wallet and synchronization context. The app provides
 no per-wallet Tor circuit isolation guarantee. See the

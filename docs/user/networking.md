@@ -5,6 +5,11 @@ data. An optional [Light Wallet Server](light-wallet-server.md) scans for
 incoming payments in exchange for your private view key. Choose the route
 and the operator separately.
 
+With a full node, your wallet checks blockchain data locally. The node
+can see requests and submission timing. A light wallet server learns
+much more. Read [what each participant can observe](../architecture/network-transport.md#what-each-participant-can-observe)
+before choosing a provider.
+
 ## Start with embedded Tor
 
 1. Leave embedded Tor selected. It starts after wallet authentication.
@@ -15,15 +20,21 @@ and the operator separately.
    `http` only for a service and route that permit it. Leave out paths.
    Enter any credentials separately. Use the proxy port only in the
    transport form.
-3. After setup, open **Settings → Network & Nodes**. Check the profile,
-   choose the route and tap **Apply**. Use **Manage nodes** to add a
-   compatible node if needed, then select it in the list.
-4. Check that the wallet connects and the scan progresses. A ready proxy
-   alone does not mean the node is reachable or the balance is current.
+3. After setup, open **Settings → Network & Nodes**. Check that the
+   intended wallet is open, select **Embedded Tor** and tap **Apply**.
+   If a node is missing, [add or select one](#select-a-node-and-check-trust).
+4. Check **Connection status**. **Ready** means the route is available.
+   Look for **RPC: Connected** and check that the wallet scan progresses.
+   A ready route alone cannot tell you whether the balance is current.
 
 The welcome screen's **Proxy** option lets you set the route before setup.
 After setup, use **Network & Nodes** to inspect the active connection.
 If the transport has no compatible node, add or select one before syncing.
+
+For example, an onion service might offer an RPC port while Orbot lists
+a separate SOCKS5 port. The RPC port belongs in the **Node** address.
+Enter the SOCKS5 port only in **Proxy port** when using Orbot. Embedded
+Tor manages its own proxy port.
 
 ## Change route
 
@@ -38,6 +49,8 @@ your device, the service and your activity.
   Android app. For the Java app, create and start a SOCKS client tunnel in
   I2PTunnel bound to `127.0.0.1`. Copy the tunnel port and use an `.i2p`
   destination. An installed router can have a stopped tunnel.
+  **Open official I2P downloads** uses an external browser outside
+  the wallet route. The site may see your IP address.
 - **System VPN.** Start the VPN and check its per-app rules for the exact
   ANON or NERO installation. Choose a clearnet destination. The app checks
   for a VPN network. Android reporting an active VPN cannot prove coverage
@@ -58,12 +71,24 @@ validation fails, verify the host and certificate with the operator.
 
 ## Select a node and check trust
 
-Automatic selection and preference for trusted nodes start off. Automatic
-selection considers your saved catalog and compatible network. A preferred
-node label affects ordering. The wallet engine grants full RPC connections
-daemon trust independently of that label. Choose an operator you trust,
-especially for spent-status queries. A node can record request timing or
+**Choose an operator you trust before connecting.** The app treats a
+connected full node as trusted for wallet operations such as checking
+which outputs were spent. The operator can record request timing or
 misreport chain state.
+
+1. Open **Settings → Network & Nodes**. **Node Settings** can be hidden
+   when offline. Use **Manage nodes** from **Network & Nodes** instead.
+2. Select a compatible saved node or choose **Add Node**. For a new
+   node, enter the complete RPC address, add credentials if required
+   and tap **Connect**. Check the active node and connection status.
+3. To remove an old entry, tap an inactive node in **Manage nodes** and
+   select **Remove**. Connect to another compatible node first if
+   the one you want to remove is still active.
+
+**Select a compatible node automatically** and **Prefer trusted nodes**
+start off. Automatic selection considers saved nodes on the compatible
+network. The trusted label affects ordering only. It cannot verify
+the operator or change the wallet's trust in an active full node.
 
 The main and decoy profiles have separate routes and active nodes. The
 catalog is shared. Using different settings cannot establish separate Tor
