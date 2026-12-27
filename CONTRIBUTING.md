@@ -1,6 +1,6 @@
 # Contributing
 
-Start with the [development guide](docs/development.md). Keep each pull
+Start with the [development guide](docs/development/README.md). Keep each pull
 request focused on one problem and include the steps to reproduce it with
 synthetic data. Describe the expected behavior, the change, and the checks
 you ran. Identify any device or network behavior that still needs validation.
@@ -41,10 +41,10 @@ privacy and security are required supporting pillars. When proposing a change:
 - add or update tests and documentation when behavior or guarantees change.
 
 Before changing sensitive behavior, identify the affected assets and trust
-boundaries in the [threat model](docs/security-model.md). Describe failure
+boundaries in the [threat model](docs/security/threat-model.md). Describe failure
 cases, upgrade behavior, tests and a rollback plan. Use the
 [build guide](docs/build-and-release.md) for a local development build and
-the [test guide](docs/development.md#choosing-tests) to choose coverage.
+the [test guide](docs/development/README.md#choosing-tests) to choose coverage.
 Keep private diagnostics out of the pull request.
 
 A static review or a passing test suite is not proof of anonymity or security.

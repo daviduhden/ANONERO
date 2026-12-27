@@ -31,12 +31,12 @@ Do not use to claim runtime success, fund safety, or cryptographic proof.
 
 - `AGENTS.md`
 - `.agents/skills/agent-coordination/SKILL.md` for initial parallel review and the final handoff
-- `docs/features.md`
+- `docs/user/features.md`
 - `docs/architecture/dependencies.md`
-- `docs/github-security.md`
+- `docs/development/github-security.md`
 - `.github/SECURITY.md`
 - `.github/dependabot.yml`
-- `docs/ci/README.md`
+- `docs/development/ci.md`
 - `scripts/check-jni-contract.py`
 - `scripts/check-native-diagnostics.py`
 - `scripts/check-i18n.py`

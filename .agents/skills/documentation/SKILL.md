@@ -17,11 +17,11 @@ Preserve upstream text, legal notices, attribution and historical evidence.
 
 | Change | Sources to inspect | Review and update where affected |
 | --- | --- | --- |
-| First use, UI or workflow | Product source sets, navigation, resources, guards | [README.md](../../../README.md), [docs/getting-started.md](../../../docs/getting-started.md), [docs/features.md](../../../docs/features.md), task guides under `docs/user/` |
+| First use, UI or workflow | Product source sets, navigation, resources, guards | [README.md](../../../README.md), [docs/user/getting-started.md](../../../docs/user/getting-started.md), [docs/user/features.md](../../../docs/user/features.md), task guides under `docs/user/` |
 | Architecture or JNI | Kotlin declarations, C++ exports, CMake, adapters | [docs/architecture/overview.md](../../../docs/architecture/overview.md), interface reference, scoped instructions |
-| Network, LWS or secrets | Transport policy, handler, wallet2 patches, persistence | [docs/architecture/network-transport.md](../../../docs/architecture/network-transport.md), [docs/architecture/light-wallet-server.md](../../../docs/architecture/light-wallet-server.md), [docs/security-model.md](../../../docs/security-model.md), user warnings |
+| Network, LWS or secrets | Transport policy, handler, wallet2 patches, persistence | [docs/architecture/network-transport.md](../../../docs/architecture/network-transport.md), [docs/architecture/light-wallet-server.md](../../../docs/architecture/light-wallet-server.md), [docs/security/threat-model.md](../../../docs/security/threat-model.md), user warnings |
 | Versions, formats or dependencies | Gradle catalog and wrapper, gitlink, native build and patch scripts | [docs/architecture/dependencies.md](../../../docs/architecture/dependencies.md), compatibility guidance, notices, migration skill |
-| Build, CI or distribution | Workflows, release checks, signing contract | [docs/build-and-release.md](../../../docs/build-and-release.md), [docs/ci/README.md](../../../docs/ci/README.md), [docs/github-security.md](../../../docs/github-security.md), workflow instructions |
+| Build, CI or distribution | Workflows, release checks, signing contract | [docs/build-and-release.md](../../../docs/build-and-release.md), [docs/development/ci.md](../../../docs/development/ci.md), [docs/development/github-security.md](../../../docs/development/github-security.md), workflow instructions |
 | Operating rules and delegation | Root and scoped instructions, host capabilities, validator | [AGENTS.md](../../../AGENTS.md), [.agents/SKILLS.md](../../SKILLS.md), [.agents/skills/agent-coordination/SKILL.md](../agent-coordination/SKILL.md) |
 | Release history or gaps | Manifest, tag, public assets, evidence tied to revision | [CHANGELOG.md](../../../CHANGELOG.md), [PROGRESS.md](../../../PROGRESS.md), [ROADMAP.md](../../../ROADMAP.md), [TODO.md](../../../TODO.md) |
 

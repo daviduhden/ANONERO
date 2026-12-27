@@ -45,7 +45,7 @@ The historical [ANON](https://appteka.store/app/74cr307271) and
 v2 signatures with the shared certificate
 `234063d78bcb125b864c7e7a61374c8e0731a5aebd9265e84b73b65fdaa1c044`.
 These references are for identification only. The new package names use
-separate storage and Android Keystore entries. [Verify wallet recovery](getting-started.md)
+separate storage and Android Keystore entries. [Verify wallet recovery](user/getting-started.md)
 before removing an old installation.
 
 ## Release maintainers
@@ -58,7 +58,7 @@ A contributor, compromised dependency, runner, or administrator could replace
 release inputs. Review the entire change on `main`. Require the protected
 tag `v2.4.0`, checkout, workflow run and approved commit to resolve to
 the same SHA.
-Follow the [environment review procedure](github-security.md) for branch access.
+Follow the [environment review procedure](development/github-security.md) for branch access.
 
 Gradle runs with read-only repository access and no signing credentials.
 Each protected signing job receives only its own key and validates the unsigned

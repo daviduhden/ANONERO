@@ -2,7 +2,7 @@
 
 Choose controls for the risk you face. Hiding an amount from someone
 nearby has no effect on what a node or [light wallet server](light-wallet-server.md)
-can learn. See the [security model](../security-model.md) for limits.
+can learn. See the [security model](../security/threat-model.md) for limits.
 
 ## Lock the wallet and limit previews
 

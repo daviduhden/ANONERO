@@ -1,31 +1,31 @@
 # Development guide
 
-Start with the [contribution guide](../CONTRIBUTING.md) and the
-[security model](security-model.md). Identify which wallet flavor, profile,
+Start with the [contribution guide](../../CONTRIBUTING.md) and the
+[security model](../security/threat-model.md). Identify which wallet flavor, profile,
 and network path your change affects. A shared screen can run in ANON and
 NERO, but only ANON can spend. Keep that distinction in both the UI and the
 underlying wallet operation.
 
-For your first checkout, [build a debug APK](build-and-release.md#6-build-from-source-as-a-contributor),
+For your first checkout, [build a debug APK](../build-and-release.md#6-build-from-source-as-a-contributor),
 [run the tests](#run-tests-locally), and [debug a disposable wallet](#debug-a-wallet-session).
-To trace an operation, start with the [architecture diagram](architecture/overview.md),
-then follow the [JNI calls](architecture/jni-boundary.md),
-[network route](architecture/network-transport.md) or
-[light wallet client](architecture/light-wallet-server.md).
+To trace an operation, start with the [architecture diagram](../architecture/overview.md),
+then follow the [JNI calls](../architecture/jni-boundary.md),
+[network route](../architecture/network-transport.md) or
+[light wallet client](../architecture/light-wallet-server.md).
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| [`app/src/main/java/dev/uhden/`](../app/src/main/java/dev/uhden/) | Kotlin application, services, models, UI, and utilities |
-| [`app/src/main/cpp/`](../app/src/main/cpp/) | C++ JNI adapter |
-| [`app/src/main/res/`](../app/src/main/res/) | Strings, themes, drawables, and XML rules |
-| [`app/src/test/`](../app/src/test/) | JVM tests |
-| [`app/src/androidTest/`](../app/src/androidTest/) | Instrumented tests |
-| [`external-libs/`](../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
-| [`scripts/`](../scripts/) | Static checks, report validation, and workflow maintenance |
-| [`.github/workflows/`](../.github/workflows/) | Manual workflows for tests, release packaging and repository checks |
-| [`docs/`](../docs/) | Architecture, security, features, and distribution guides |
+| [`app/src/main/java/dev/uhden/`](../../app/src/main/java/dev/uhden) | Kotlin application, services, models, UI, and utilities |
+| [`app/src/main/cpp/`](../../app/src/main/cpp) | C++ JNI adapter |
+| [`app/src/main/res/`](../../app/src/main/res) | Strings, themes, drawables, and XML rules |
+| [`app/src/test/`](../../app/src/test) | JVM tests |
+| [`app/src/androidTest/`](../../app/src/androidTest) | Instrumented tests |
+| [`external-libs/`](../../external-libs) | Pinned Monero submodule, patches, and native dependency build |
+| [`scripts/`](../../scripts) | Static checks, report validation, and workflow maintenance |
+| [`.github/workflows/`](../../.github/workflows) | Manual workflows for tests, release packaging and repository checks |
+| [`docs/`](..) | Architecture, security, features, and distribution guides |
 
 ## Build requirements
 
@@ -35,8 +35,8 @@ Gradle wrapper. The wrapper properties pin the distribution checksum.
 The app compiles the JNI adapter against static archives produced from
 the pinned Monero submodule and patch series in `external-libs/`.
 
-Use the [build instructions](build-and-release.md#6-build-from-source-as-a-contributor)
-for the commands and the [dependency guide](architecture/dependencies.md)
+Use the [build instructions](../build-and-release.md#6-build-from-source-as-a-contributor)
+for the commands and the [dependency guide](../architecture/dependencies.md)
 to find the pins. Start with a clean checkout when changing Monero revisions.
 The native preparation step applies patches inside the submodule and initializes
 additional dependencies.
@@ -73,7 +73,7 @@ additional dependencies.
 
 ### C++/JNI
 
-- Review the [JNI ownership rules](architecture/jni-boundary.md#track-native-ownership).
+- Review the [JNI ownership rules](../architecture/jni-boundary.md#track-native-ownership).
 - Use the existing scoped helpers; check and release every JNI resource.
 - Never let a C++ exception cross the boundary.
 - Keep Kotlin `external` declarations, JNI exports, and constructor signatures in sync.
@@ -139,7 +139,7 @@ additional dependencies.
 
 ### Add a native method
 
-1. Trace a similar [JNI call](architecture/jni-boundary.md#trace-a-call) and identify the owner of each argument and result.
+1. Trace a similar [JNI call](../architecture/jni-boundary.md#trace-a-call) and identify the owner of each argument and result.
 2. Add the Kotlin `external` declaration and a safe wrapper.
 3. Add the `Java_dev_uhden_*` export with the exact signature.
 4. Update constructor signatures if a model is involved.
@@ -210,7 +210,7 @@ both workflows. The `--check` option detects drift without writing files.
 ## Run tests locally
 
 Use the repository root and the JDK and SDK from the
-[build guide](build-and-release.md#6-build-from-source-as-a-contributor).
+[build guide](../build-and-release.md#6-build-from-source-as-a-contributor).
 For a short feedback loop, select one JVM test. Then check both flavors and
 run the Python regression suite when changing the source checks.
 
@@ -239,7 +239,7 @@ Run each flavor separately with ABI splits disabled so Gradle can select one APK
 
 Inspect each flavor under `app/build/outputs/androidTest-results/`. For a
 change to a wallet or network boundary, choose additional cases from the
-[regression checklist](ci/README.md#wallet-regression-checklist). Record the
+[regression checklist](ci.md#wallet-regression-checklist). Record the
 device API, ABI, variant and outcome. Keep raw device logs private.
 
 ## Debug a wallet session
@@ -256,7 +256,7 @@ device API, ABI, variant and outcome. Keep raw device logs private.
    matching `Java_dev_uhden_*` export in `app/src/main/cpp/anonero.cpp`.
    Confirm Android Studio loaded `libanonero.so` for the installed ABI.
    The prebuilt archives can limit source-level stepping into wallet2.
-   For a startup error, first [check JNI lookups](architecture/jni-boundary.md#keep-kotlin-and-native-declarations-in-sync).
+   For a startup error, first [check JNI lookups](../architecture/jni-boundary.md#keep-kotlin-and-native-declarations-in-sync).
 4. Repeat without breakpoints. Pausing a thread changes timeout and callback
    behavior. For route loss, check that the wallet remains offline until the
    selected route is available again. Never bypass proxy or TLS checks to
@@ -271,7 +271,7 @@ debugging authorization when finished.
 
 Keep development and releases on `main`. Use protected annotated `v<SemVer>` tags
 for releases, including `v2.4.0` for Android version 2.4.0. Repository
-workflows require manual dispatch and an owner authorization check. The [Tests workflow](../.github/workflows/test.yml) runs JVM tests
+workflows require manual dispatch and an owner authorization check. The [Tests workflow](../../.github/workflows/test.yml) runs JVM tests
 and Android Lint for both flavors. Separate jobs check the JNI contract,
 localization, and the Kotlin/C++ source layout. The native job builds the
 archives. Assembly links the JNI library and checks the API 29 floor.
@@ -280,11 +280,11 @@ skipped job provides no device coverage.
 
 Check the revision, exit status, and reports for both flavors. A passing
 build alone cannot establish that the wallet behaves correctly on a device.
-The [release workflow](../.github/workflows/release.yml) requires successful
+The [release workflow](../../.github/workflows/release.yml) requires successful
 instrumentation before signing. Its `publish` input requests a private draft.
 Public distribution uses GitHub CLI outside Actions after verification and
 explicit owner authorization, which can be granted in advance. See
-[build and release](build-and-release.md) for the signing and publishing controls.
+[build and release](../build-and-release.md) for the signing and publishing controls.
 
 ## Before submitting
 

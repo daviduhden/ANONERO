@@ -10,7 +10,7 @@ Select a commit on `main`. Use a protected annotated `v<SemVer>` tag for distrib
 Compare both flavors on the same SHA. Preserve initial reports and review
 compiler warnings even after a successful retry. Require Kotlin tests,
 static checker regressions, localization, Android Lint, native archives,
-JNI linkage and API 35 instrumentation. Follow the [CI guide](docs/ci/README.md).
+JNI linkage and API 35 instrumentation. Follow the [CI guide](docs/development/ci.md).
 
 ## 2. Device matrix
 

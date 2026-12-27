@@ -28,7 +28,7 @@ Use `tor-networking` for the shared transport, proxy, VPN, and fail-closed mecha
 - `AGENTS.md`
 - [Native LWS architecture](../../../docs/architecture/light-wallet-server.md)
 - [Transport policy](../../../docs/architecture/network-transport.md)
-- [Security model](../../../docs/security-model.md)
+- [Security model](../../../docs/security/threat-model.md)
 - `external-libs/AGENTS.md`, `external-libs/lws/lws_client.h` and
   `external-libs/lws/lws_contract.cpp`
 - `external-libs/patches/0011-lws-client.patch` and

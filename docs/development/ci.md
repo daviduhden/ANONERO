@@ -39,7 +39,7 @@ gh run view "$run" --log-failed
 For a warning in a successful step, use `gh run view "$run" --job JOB_ID --log`
 with the numeric job ID from the first command. Keep logs in a private
 session. Match the attempt before downloading reports. Reproduce the smallest
-affected [test](../development.md#run-tests-locally) or
+affected [test](README.md#run-tests-locally) or
 [native build](../build-and-release.md#3-native-build) with disposable data.
 A local reproduction helps explain the problem. Require a new CI result for
 the corrected revision before attributing the fix to a release.

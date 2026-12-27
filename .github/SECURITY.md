@@ -100,5 +100,5 @@ Dependabot version updates are configured in `.github/dependabot.yml`.
 Report a vulnerability in an ANONERO dependency privately if the issue affects this
 project's usage, build, or release artifacts. Dependency updates must preserve the
 [version and compatibility requirements](../docs/architecture/dependencies.md)
-and [patch provenance](../external-libs/patches/README.md). See [docs/github-security.md](../docs/github-security.md) for
+and [patch provenance](../external-libs/patches/README.md). See [docs/development/github-security.md](../docs/development/github-security.md) for
 the repository's GitHub security configuration and administrative procedures.

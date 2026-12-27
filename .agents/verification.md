@@ -18,12 +18,12 @@
 - **GitHub security configuration.** Keep the security policy, issue-template contact
   link, Dependabot configuration, and manual dependency-review workflow aligned with
   `.github/SECURITY.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/dependabot.yml`,
-  `.github/workflows/dependency-review.yml`, and `docs/github-security.md`. Do not
+  `.github/workflows/dependency-review.yml`, and `docs/development/github-security.md`. Do not
   replace the active CodeQL default setup with an incompatible advanced workflow, and do
   not add workflow triggers outside `workflow_dispatch`. Remote repository settings
   (Private Vulnerability Reporting, Dependabot features, CodeQL languages, secret
   scanning options, Actions permissions, rulesets, branch protection) change only with
-  explicit owner authorization and must be documented in `docs/github-security.md`.
+  explicit owner authorization and must be documented in `docs/development/github-security.md`.
   Do not dismiss dependency, code-scanning, or secret-scanning alerts to make checks
   pass; fix or record the technical blocker.
 - **Static linting and formatting are allowed.** Run the checked-in linters without
@@ -56,7 +56,7 @@
   2. a repository-wide search for the same pattern and related variants;
   3. a fail-closed fix;
   4. a regression test or static check;
-  5. a private incident record and reusable troubleshooting guidance in `docs/ci/README.md`.
+  5. a private incident record and reusable troubleshooting guidance in `docs/development/ci.md`.
   Compare the resolved toolchain and reports against the exact tested SHA. Record
   cancellation and unavailable or missing artifacts separately from test failures.
   A successful job does not clear a compiler warning or sanitizer finding.

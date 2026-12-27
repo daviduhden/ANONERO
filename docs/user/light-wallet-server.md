@@ -15,7 +15,7 @@ Using one operator for both profiles can link them.
 Prefer a server you control. The view key alone cannot sign a payment.
 Signing stays on the spending wallet. Never give the operator a seed, PIN,
 passphrase or private spend key. Disabling LWS cannot revoke an already
-disclosed view key. Read the [security model](../security-model.md).
+disclosed view key. Read the [security model](../security/threat-model.md).
 
 ## Check server compatibility
 

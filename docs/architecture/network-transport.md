@@ -37,7 +37,7 @@ reached through SOCKS can refer to the proxy machine.
 | Light wallet server | Public address, private view key, incoming payments, scan requests, decoy queries and submitted transactions. This exposure persists across route changes. |
 
 These observations can overlap if one operator runs several services.
-See the [threat model](../security-model.md#network-anonymity-and-remote-services)
+See the [threat model](../security/threat-model.md#network-anonymity-and-remote-services)
 for consent, TLS and recovery boundaries.
 
 ### Configure an external provider
@@ -263,7 +263,7 @@ and stops embedded Tor before the next profile starts. External providers
 control their own state and cannot be restarted by the app. Separate accounts
 or subaddresses share a wallet and synchronization context. The app provides
 no per-wallet Tor circuit isolation guarantee. See the
-[security model](../security-model.md) and [JNI contract](jni-boundary.md)
+[security model](../security/threat-model.md) and [JNI contract](jni-boundary.md)
 for related limits.
 
 ## Bridges and circuit separation

@@ -21,7 +21,7 @@
 
 These goals can pull in different directions. Backing up a wallet helps
 recovery and creates another sensitive copy. Read the
-[threat model](../security-model.md) before deciding whom to trust.
+[threat model](../security/threat-model.md) before deciding whom to trust.
 
 ## What you hold or share
 

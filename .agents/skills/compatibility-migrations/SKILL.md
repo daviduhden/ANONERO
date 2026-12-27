@@ -23,7 +23,7 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 ## Read first
 
 - `AGENTS.md`
-- `docs/features.md`
+- `docs/user/features.md`
 - `docs/architecture/dependencies.md`
 - `app/src/main/java/dev/uhden/util/backup/EncryptUtil.kt`
 - `app/src/main/java/dev/uhden/util/backup/BackupHelper.kt`

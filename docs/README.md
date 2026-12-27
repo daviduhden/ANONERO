@@ -2,9 +2,9 @@
 
 ## Use the wallet
 
-Start with [installation and first use](getting-started.md). Check the
+Start with [installation and first use](user/getting-started.md). Check the
 [APK and signing certificate](android-release-signing.md#check-the-signer-before-installing)
-before installing. The [feature guide](features.md) compares ANON and NERO.
+before installing. The [feature guide](user/features.md) compares ANON and NERO.
 For an older build, check [changes by version](../CHANGELOG.md).
 
 1. [Create, restore or watch a wallet](user/wallet-setup.md).
@@ -24,16 +24,16 @@ For an older build, check [changes by version](../CHANGELOG.md).
 - [Route compatibility](architecture/network-transport.md#choose-a-route)
   and [provider visibility](architecture/network-transport.md#what-each-participant-can-observe)
   explain where data travels.
-- The [threat model](security-model.md) describes trust, failure modes
+- The [threat model](security/threat-model.md) describes trust, failure modes
   and remaining limitations. [Report vulnerabilities privately](../.github/SECURITY.md).
 
 ## Develop and review changes
 
-Read [Contributing](../CONTRIBUTING.md) and the [development guide](development.md)
+Read [Contributing](../CONTRIBUTING.md) and the [development guide](development/README.md)
 for layout, coding conventions and common changes. Then
 [build from source](build-and-release.md#6-build-from-source-as-a-contributor),
-[choose tests](development.md#choosing-tests) and
-[debug a session](development.md#debug-a-wallet-session).
+[choose tests](development/README.md#choosing-tests) and
+[debug a session](development/README.md#debug-a-wallet-session).
 
 - [Android architecture](architecture/overview.md) follows the wallet
   from startup through refresh, storage, lock and close.
@@ -50,8 +50,8 @@ for layout, coding conventions and common changes. Then
 
 Use the [build and release procedure](build-and-release.md),
 [signing guide](android-release-signing.md#release-maintainers),
-[CI troubleshooting guide](ci/README.md) and
-[repository security settings](github-security.md).
+[CI troubleshooting guide](development/ci.md) and
+[repository security settings](development/github-security.md).
 Compare [recorded evidence](../PROGRESS.md) with the
 [device matrix](../ROADMAP.md) and [outstanding checks](../TODO.md).
 Only [published releases](https://github.com/daviduhden/ANONERO/releases)

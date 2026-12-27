@@ -91,7 +91,7 @@ Request guards erase the principal view-key strings and serialized bodies.
 Temporary serializer, socket and allocator copies may remain.
 
 Review [transport assumptions](network-transport.md) and the
-[threat model](../security-model.md) before changing any boundary.
+[threat model](../security/threat-model.md) before changing any boundary.
 The [codec fixture](../../external-libs/lws/lws_contract.cpp) uses synthetic
 replies without connecting to a server. It exercises parsing and the request
 boundary only. Require live interoperability, cancellation and device evidence

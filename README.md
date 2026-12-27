@@ -30,7 +30,7 @@ before moving funds.
    Update over the existing installation. If Android refuses an update,
    keep the working app installed. Historical `io.anonero.*` packages
    install separately.
-3. Follow [Getting started](docs/getting-started.md). Keep your recovery
+3. Follow [Getting started](docs/user/getting-started.md). Keep your recovery
    words and any seed passphrase offline. Anyone with both can spend your
    funds. The maintainers cannot recover them for you.
 
@@ -44,7 +44,7 @@ timing even when it cannot see your home IP address.
 Optional [Light Wallet Server](docs/user/light-wallet-server.md) mode
 shares your address and **private view key** with the server. It can
 identify incoming payments even after you disconnect. Review the
-[network choices](docs/user/networking.md) and [threat model](docs/security-model.md).
+[network choices](docs/user/networking.md) and [threat model](docs/security/threat-model.md).
 No configuration guarantees anonymity or protects a compromised device.
 
 ## Learn more

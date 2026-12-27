@@ -67,5 +67,5 @@ Update this index whenever a procedure changes scope.
 Follow the [validation guide](validation.md) before review. Resolve broken
 paths and inspect AK004 warnings against the actual change. A structural
 pass cannot establish that an instruction is safe or current. Cross-check
-the [security model](../docs/security-model.md) and
+the [security model](../docs/security/threat-model.md) and
 [architecture guide](../docs/architecture/overview.md) for user-facing claims.

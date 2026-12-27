@@ -139,7 +139,7 @@ physical erasure or recall copies the user has shared.
 
 Profiles and accounts can still be linked through the device, a shared
 operator, traffic timing or the use of outputs together. See the
-[security model](../security-model.md) for the limits of these controls and
+[security model](../security/threat-model.md) for the limits of these controls and
 the [dependency guide](dependencies.md) for the native and Android build
 inputs.
 

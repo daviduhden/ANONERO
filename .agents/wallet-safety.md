@@ -1,6 +1,6 @@
 # Wallet safety checks
 
-Apply these requirements before changing any wallet, network, UI or secret boundary. Pair them with the [engineering review](engineering.md) and the [threat model](../docs/security-model.md).
+Apply these requirements before changing any wallet, network, UI or secret boundary. Pair them with the [engineering review](engineering.md) and the [threat model](../docs/security/threat-model.md).
 
 ## Anonymity, privacy, and security invariants
 
@@ -73,7 +73,7 @@ selection and active RPC endpoint keys are per profile: MAIN keeps legacy keys; 
 uses separate `decoyLws*` and `decoyNetwork*` keys, disabled/default embedded Tor, and
 never inherits MAIN's proxy or node selection. Shared node catalog, cache, logs, Tor
 directories and external providers do not provide per-profile circuit isolation. See
-`docs/security-model.md` for implemented controls, threat models, regression
+`docs/security/threat-model.md` for implemented controls, threat models, regression
 requirements and remaining boundaries.
 
 ## Compatibility guards

@@ -1,8 +1,8 @@
 # Build and release
 
 **Contributors** can [build from source](#6-build-from-source-as-a-contributor),
-[run local tests](development.md#run-tests-locally) and
-[debug a session](development.md#debug-a-wallet-session) without any production keys.
+[run local tests](development/README.md#run-tests-locally) and
+[debug a session](development/README.md#debug-a-wallet-session) without any production keys.
 
 **Maintainers** can [review CI](#4-github-actions-test-pipeline),
 [prepare a signed release](#5-github-actions-release-pipeline) and
@@ -99,7 +99,7 @@ Mixed-flavor artifacts include `anon-nero` in their upload names. The separate
 Dependency Review workflow is also owner-gated and manual-only; it compares
 dependency snapshots between owner-supplied base and head refs with vulnerability
 checks enabled, no license policy, and no pull-request write permission.
-See [`docs/github-security.md`](github-security.md) for the GitHub security
+See [`docs/development/github-security.md`](development/github-security.md) for the GitHub security
 configuration and administrative procedures.
 
 | Job | Purpose |
@@ -124,7 +124,7 @@ emulator with ARM translation. Physical ARM devices still need separate checks.
 It disables ABI splits for installation, checks the API floor and native
 library, and uses software emulation when KVM is unavailable. Require
 healthy guest services, successful exit codes, and nonempty test reports
-for both flavors. See [CI troubleshooting](ci/README.md) for retry criteria.
+for both flavors. See [CI troubleshooting](development/ci.md) for retry criteria.
 
 The repository owner can request Tests from the Actions UI or GitHub CLI.
 
@@ -174,7 +174,7 @@ tag in the form `v<SemVer>`. For version 2.4.0 the existing tag must be `v2.4.0`
 Android `versionName` set to `2.4.0` and `versionCode` set to 12. Tag creation
 and publication require explicit owner authorization. The reviewed commit,
 dispatched SHA, checkout and tag must agree. Check the [environment
-policies](github-security.md) before dispatch.
+policies](development/github-security.md) before dispatch.
 
 | Stage | What it does |
 | --- | --- |
@@ -317,8 +317,8 @@ For NERO, select `app/build/outputs/apk/nero/debug/app-nero-debug.apk`.
 Alternatively, open the repository root in Android Studio and run the
 `anonDebug` or `neroDebug` variant. Debug builds use a separate `.debug`
 package **on mainnet**. Never restore a real wallet in a debug build. For
-stagenet use `anonStageNet` or `neroStageNet`. See [testing](development.md#run-tests-locally)
-and [debugging](development.md#debug-a-wallet-session) for the next steps.
+stagenet use `anonStageNet` or `neroStageNet`. See [testing](development/README.md#run-tests-locally)
+and [debugging](development/README.md#debug-a-wallet-session) for the next steps.
 
 ## 7. Reproducibility and supply chain
 
@@ -366,7 +366,7 @@ Compare the [tag and package checks](#release-invariants) with the
 Each download uses the producing job's attempt within the same run and
 rejects digest mismatches. Inspect both signing summaries and compare
 SHA-256 inventories. Check shared library ELF type before and after signing.
-See [partial reruns](ci/README.md#missing-apks-after-a-partial-rerun).
+See [partial reruns](development/ci.md#missing-apks-after-a-partial-rerun).
 
 ## Native LWS verification
 

@@ -1,6 +1,6 @@
 # Set up ANON or NERO
 
-Start with a [verified installation](../getting-started.md). Use a private space.
+Start with a [verified installation](getting-started.md). Use a private space.
 Anyone who sees the seed and its passphrase may be able to spend your funds.
 Keep cameras, screen sharing, cloud notes and keyboard history in mind.
 

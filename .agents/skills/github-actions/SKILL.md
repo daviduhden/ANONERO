@@ -11,7 +11,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   `agent-knowledge-validation.yml`.
 - Adding/removing a job, cache, artifact, permission, trigger, secret, or action.
 - Editing `.github/SECURITY.md`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/`, or
-  `docs/github-security.md`.
+  `docs/development/github-security.md`.
 - Reviewing or recommending GitHub security settings (Private Vulnerability Reporting,
   Dependabot, dependency graph, CodeQL, secret scanning, Actions permissions, rulesets,
   branch protection, SBOM, attestations).
@@ -23,7 +23,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 - `AGENTS.md`
 - `.github/workflows/AGENTS.md`
 - `docs/architecture/dependencies.md`
-- `docs/github-security.md`
+- `docs/development/github-security.md`
 - `.github/SECURITY.md`
 - `.github/dependabot.yml`
 - `.github/ISSUE_TEMPLATE/config.yml`
@@ -65,7 +65,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   actions cache-poisoning alerts. Cache writes remain limited to the default branch
   testing its dispatched commit via `cache-read-only`.
 - Verify CodeQL default setup and its active languages using
-  `docs/github-security.md`. Before retrying Java/Kotlin, compare the
+  `docs/development/github-security.md`. Before retrying Java/Kotlin, compare the
   hosted extractor's supported range with the Kotlin compiler pin.
   Do not add `.github/workflows/codeql.yml` while default setup is configured
   or claim Java/Kotlin coverage without a successful analysis and readback.
@@ -80,7 +80,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   add fake secret examples or commit real credentials.
 - Remote repository settings (PVR, Dependabot, CodeQL languages, secret-scanning options,
   Actions permissions, rulesets, branch protection) are changed only with explicit owner
-  authorization and documented in `docs/github-security.md`. Do not dismiss alerts to make
+  authorization and documented in `docs/development/github-security.md`. Do not dismiss alerts to make
   checks pass.
 - Dependabot version updates cover Gradle (`/`) and GitHub Actions (`/`); the Monero
   submodule, hash-pinned native downloads, and ARG-based Containerfile digest are manual
@@ -156,7 +156,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
    (`ANON-<version>.apk`/`NERO-<version>.apk`) must match that flavor's
    universal APK byte for byte. Do not add an ABI without a native target.
 9. **Update documentation.** If the contract changes, update
-   `.github/workflows/AGENTS.md`, `docs/github-security.md`, and this skill.
+   `.github/workflows/AGENTS.md`, `docs/development/github-security.md`, and this skill.
 10. **State evidence.** Only a real CI run can validate YAML, action behavior, and
     artifact contents. A local static parse is not a workflow run.
 
@@ -273,7 +273,7 @@ OpenSSL use its generated config and keep both API 29 Android targets.
       vulnerability-only and read-only.
 - [ ] No cache in publishing.
 - [ ] Security policy, issue config, Dependabot configuration, and
-      `docs/github-security.md` are consistent; no active alert is dismissed.
+      `docs/development/github-security.md` are consistent; no active alert is dismissed.
 - [ ] All required gates intact.
 - [ ] All ten APK files and invariants verified before publish.
 - [ ] No debug signing, no asset overwrite.
@@ -363,7 +363,7 @@ language process-oriented rather than promising unverified service levels or rew
 The shared test-suite synchronizer requires every shared checkout to use
 `${{ github.sha }}`; release differs only by disabled Gradle caches and the aggregate
 job, not by checkout refs.
-Verify remote settings using `docs/github-security.md` before reporting coverage.
+Verify remote settings using `docs/development/github-security.md` before reporting coverage.
 Preserve the initial lint failure evidence before a permitted failed-job
 rerun; do not retry through `run-gradle-ci.sh` after Gradle tasks start or relax lint.
 Do not claim remote activation of future files or administrative changes before

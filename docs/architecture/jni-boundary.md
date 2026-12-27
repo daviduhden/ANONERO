@@ -272,7 +272,7 @@ Two additional transaction checks apply.
    alone cannot establish callback quiescence or exception containment.
 
 See the [dependency guide](dependencies.md) for the patched wallet API
-and the [security model](../security-model.md) for transaction and
+and the [security model](../security/threat-model.md) for transaction and
 credential handling.
 
 ### LWS session lifetime
@@ -288,5 +288,5 @@ call. On failure it tries to take the wallet offline and reports failure even
 if that transition fails. The Kotlin handler must withhold refresh and clear
 trust. A reconnect requires a new successful login after initialization.
 See the [wire contract](light-wallet-server.md) for request ownership and
-limits, and the [debugging guide](../development.md#debug-a-wallet-session)
+limits, and the [debugging guide](../development/README.md#debug-a-wallet-session)
 for tracing the Kotlin and native calls without printing credentials.

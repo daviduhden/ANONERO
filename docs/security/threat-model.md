@@ -16,8 +16,8 @@ request, or a particular time. A compromised device can expose keys even when
 the network path is private. No configuration guarantees anonymity or fund
 safety, and static review is not a runtime or cryptographic proof.
 
-For definitions, see [wallet and privacy terms](reference/terminology.md).
-Use the [route matrix](architecture/network-transport.md#choose-a-route)
+For definitions, see [wallet and privacy terms](../reference/terminology.md).
+Use the [route matrix](../architecture/network-transport.md#choose-a-route)
 to check which providers can reach each destination.
 
 ## Assets
@@ -49,7 +49,7 @@ to check which providers can reach each destination.
 | Backup file | Portability | Confidentiality with a weak password, or integrity of unauthenticated v1 files |
 | CI/release chain | Artifact provenance | A compromised dependency, action, runner, or signing secret |
 
-The [repository security guide](github-security.md) covers private reporting,
+The [repository security guide](../development/github-security.md) covers private reporting,
 dependency monitoring, code scanning, and protections for changes and releases.
 Repository workflows require manual dispatch and owner authorization.
 
@@ -324,7 +324,7 @@ wallet closed.
   can link sessions even over Tor or I2P.
 - External Tor and I2P require loopback proxies. Custom SOCKS5 allows a
   numeric remote address, but a remote proxy requires TLS for LWS/RPC by policy. See
-  [network transport](architecture/network-transport.md) for provider requirements and
+  [network transport](../architecture/network-transport.md) for provider requirements and
   DNS limitations. Clearnet full-node RPC requires TLS except direct loopback in
   system VPN mode. Automatic node selection and preference for trusted
   nodes default to off. New entries start without the catalog trust label.
@@ -333,7 +333,7 @@ wallet closed.
   and TLS handling remain unverified without native/device evidence.
 - `AndroidManifest.xml` denies framework cleartext traffic. Wallet2 and LWS HTTP
   connections are native and remain restricted by the selected transport, including
-  the [destination and TLS rules](architecture/network-transport.md#choose-a-route).
+  the [destination and TLS rules](../architecture/network-transport.md#choose-a-route).
   Native traffic needs independent checks for DNS and connection leaks.
 
 ## Local anonymity, stealth, decoy, and duress
@@ -407,7 +407,7 @@ cannot guarantee erasure from flash storage, other devices, or exported backups.
 
 ## Software integrity and verification limits
 
-The [native patch series](../external-libs/patches/README.md) contains seven
+The [native patch series](../../external-libs/patches/README.md) contains seven
 LGPL-3.0 patches adapted from `monero_c`, an Apache-2.0 patch for HTTPS
 enforcement, two wallet2 LWS patches and three container-only patches.
 Verify the upstream MIT header notices and the Blockchain Commons Bytewords
@@ -418,15 +418,15 @@ and protected signing jobs constrain the build inputs and signing identities. Th
 Gradle dependency lockfile or dependency verification metadata. A compromised
 dependency, runner, or signing secret can still compromise a release.
 
-The protections described here depend on wallet2, the [JNI adapter](architecture/jni-boundary.md),
+The protections described here depend on wallet2, the [JNI adapter](../architecture/jni-boundary.md),
 Android, and the selected network providers. Source inspection cannot show
 that a device routes all traffic through a VPN, clears every sensitive memory
 buffer, or resists side channels. Build and device checks cover specific
 scenarios. They do not measure anonymity against traffic correlation or
 establish cryptographic correctness.
 
-See [wallet features](features.md), the [architecture overview](architecture/overview.md),
-[dependencies](architecture/dependencies.md), and [build and release](build-and-release.md)
+See [wallet features](../user/features.md), the [architecture overview](../architecture/overview.md),
+[dependencies](../architecture/dependencies.md), and [build and release](../build-and-release.md)
 for implementation and distribution details.
 
 ### Regression review for endpoint consent and platform failures
@@ -620,7 +620,7 @@ disclosed. Use a server you control. No scan request needs a seed, secret
 spend key, wallet birth height or local address counters.
 
 Android's `AnonWalletHandler` checks the saved profile, consented endpoint
-and applied proxies around login. The [native client](architecture/light-wallet-server.md)
+and applied proxies around login. The [native client](../architecture/light-wallet-server.md)
 uses the wallet HTTP connector. The address and view key authenticate the
 wallet. Additional requests reveal scan and subaddress coverage, requests
 for decoys and, on submission, the signed transaction. A server can
@@ -635,7 +635,7 @@ that a timed-out broadcast failed. Check transaction state before resubmitting.
 
 Preserve profile preference keys, wallet cache format, account ownership,
 signed-file restrictions and the distinction between ANON and NERO. Exercise
-the [regression matrix](build-and-release.md#native-lws-verification) with
+the [regression matrix](../build-and-release.md#native-lws-verification) with
 concurrent refresh, reads, store and close under native sanitizers. Require
 packet-level checks for proxy failure, TLS verification, DNS and VPN loss.
 On regression stop distribution, disable LWS explicitly and reopen with a

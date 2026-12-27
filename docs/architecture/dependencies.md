@@ -134,7 +134,7 @@ and its build wiring together, and rebuild from the original pins.
    when reviewing release artifacts.
 
 For workflow permissions and dependency review, see
-[GitHub security](../github-security.md). For the binary interface between
+[GitHub security](../development/github-security.md). For the binary interface between
 the two builds, see [JNI contracts](jni-boundary.md).
 
 ### Android UI and QR upgrade review

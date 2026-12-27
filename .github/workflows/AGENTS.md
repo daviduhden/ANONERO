@@ -52,7 +52,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   `actions/dependency-review-action` with vulnerability review enabled, license checks
   disabled, no PR comment permission, `contents: read`, and no cache or secrets. It is
   the manual-only alternative to a `pull_request` workflow; see
-  `docs/github-security.md`.
+  `docs/development/github-security.md`.
 - `agent-knowledge-validation.yml` — manually dispatched Python validator and CI-only
   regression module. `authorize` gates the validation job, which has explicit
   `contents: read`. Full history is fetched at the dispatched SHA; optional `base`
@@ -83,7 +83,7 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - two app-specific signing environments and the publication-only `release`
     environment, each restricted to `main` with required reviewers;
   - Actions allowed actions restricted to the pinned set, with SHA pinning required.
-  See `docs/github-security.md` for the inspected state and exact administrative commands.
+  See `docs/development/github-security.md` for the inspected state and exact administrative commands.
 - Accept the `V3.0 Signer:` and `Signer #1` labels in apksigner output.
   Require one signer, v2 and v3 enabled, v1 and v4 disabled, one pinned
   certificate digest, and one consistent public key digest per APK. Reject
@@ -128,9 +128,9 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   `schedule` triggers to repository workflows.
 - Do not change remote GitHub security settings, rulesets, branch protection, Dependabot
   features, CodeQL languages, secret-scanning options, or Actions permissions without
-  explicit owner authorization. Record approved changes in `docs/github-security.md`.
+  explicit owner authorization. Record approved changes in `docs/development/github-security.md`.
 - Never dismiss Dependabot, code-scanning, or secret-scanning alerts as a workaround.
-  Fix the source or document the technical blocker in `docs/github-security.md`.
+  Fix the source or document the technical blocker in `docs/development/github-security.md`.
 - Do not add a debug signing fallback to release builds.
 - Do not remove artifact verification, checksum verification, or signature
   verification.
@@ -241,7 +241,7 @@ Inspecting logs or watching a run does not grant permission to retry it.
 - [ ] Kotlin/C++ policy intact.
 - [ ] Artifacts do not contain secrets or unintended wallet data.
 - [ ] Security policy, issue-template contact link, Dependabot configuration, and
-      `docs/github-security.md` remain consistent with the workflows.
+      `docs/development/github-security.md` remain consistent with the workflows.
 - [ ] No Dependabot, code-scanning, or secret-scanning alert is dismissed to hide a
       failure; remote changes are authorized and documented.
 - [ ] Documentation updated; success is not claimed without a manual run by the owner.

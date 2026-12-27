@@ -67,7 +67,7 @@ misreport chain state.
 
 The main and decoy profiles have separate routes and active nodes. The
 catalog is shared. Using different settings cannot establish separate Tor
-circuits. See the [security model](../security-model.md).
+circuits. See the [security model](../security/threat-model.md).
 
 If a provider stops, expect the wallet to stay offline. Restore the selected
 provider, reapply the settings and verify the active node before using the
