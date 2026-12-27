@@ -1,17 +1,25 @@
 # How ANONERO manages a wallet
 
-ANONERO is an anonymity-focused Monero wallet; anonymity is its primary goal
-with privacy and security as supporting pillars. It builds two Android apps
-from the same Kotlin and C++ sources. ANON (`dev.uhden.anon`) is the full wallet.
-NERO (`dev.uhden.nero`) holds a view-only wallet and can exchange transaction
-data with an offline signer. Both use the `dev.uhden` Kotlin namespace and the
-same JNI library. Changing an Android application ID affects installation and
-access to app data. Changing a Kotlin class name can break native lookups. No
-implementation detail described here is an anonymity or security guarantee.
+ANONERO builds two Android apps from one Kotlin and C++ codebase.
+Both use the `dev.uhden` namespace and load `libanonero.so`. The app
+ID determines which installation owns each sandbox. JNI looks up Kotlin
+classes by their package names.
 
-Gradle maps the `anon` and `nero` source sets to [ANON](../../app/src/dev/uhden/anon/) and [NERO](../../app/src/dev/uhden/nero/). Each owns its launcher artwork and a single non-translatable label. The shared manifest references `@string/app_name`.
+| App | Production ID | Wallet capabilities | Flavor resources |
+| --- | --- | --- | --- |
+| ANON | `dev.uhden.anon` | Full wallet. Can sign locally, including offline. | [app/src/dev/uhden/anon/](../../app/src/dev/uhden/anon/) |
+| NERO | `dev.uhden.nero` | View-only wallet. Can prepare unsigned payments for a separate signer. | [app/src/dev/uhden/nero/](../../app/src/dev/uhden/nero/) |
 
-The diagrams and paths below follow one process. Kotlin paths are relative to
+Each flavor supplies its launcher artwork and a nontranslatable
+`app_name` for the shared manifest. Both support debug, stageNet and
+release builds. Debug uses the `.debug` suffix and stageNet uses
+`.stagenet`. Only stageNet selects the Monero staging network.
+See the [build toolchain](dependencies.md#build-toolchain) and
+[security model](../security/threat-model.md) for compatibility and trust limits.
+
+## Components and data flow
+
+The diagram follows one process. Kotlin paths are relative to
 [the app package](../../app/src/main/java/dev/uhden/).
 
 ```mermaid
@@ -45,7 +53,7 @@ flowchart TD
 2. The application initializes the wallet manager and notification channels,
    installs logging and crash handling, and removes temporary spend and backup
    files left by interrupted operations. It does not start embedded Tor before
-   PIN/profile authentication; the authenticated startup path selects the
+   PIN/profile authentication. Authenticated startup selects the
    configured node or light wallet server (LWS) route.
 3. `ui/MainActivity.kt` sets `FLAG_SECURE`. Wallet presence determines which
    navigation graph to show. `OnboardingGraph` handles creation, recovery and
@@ -77,9 +85,13 @@ updating state or storing data. Code that suspends during authorization or
 credential checks must also recheck the profile, wallet identity and relevant
 inputs before publishing a result.
 
-When the user leaves, `MainActivity` can enter background sync. Stealth
-auto-lock also handles `onStop` with guards for configuration changes and
-permission prompts. The lock overlay covers the navigation graph while
+When the user leaves, `MainActivity.onUserLeaveHint` requests background
+sync. With stealth and auto-lock enabled, `onStop` also requests it.
+Both paths skip permission prompts and guarded external activities such
+as document pickers. The `onStop` path also skips configuration changes
+and activity shutdown.
+
+The lock overlay covers the navigation graph while
 background sync is active. Restoring spend capability requires a successful
 native transition with the wallet credential. A failed unlock keeps the
 overlay in place. A light wallet cannot use the same background transition.
@@ -121,27 +133,10 @@ copy uses the seed passphrase after rekeying. A legacy PIN-keyed copy keeps
 its PIN. Restore also recognizes earlier payloads and the legacy `Salted__`
 envelope. Validate the entire version before choosing a credential.
 
-## What a local observer can learn
-
-`DiagnosticPolicy` maps warnings and errors to reviewed events with coarse
-timestamps. Unknown tags, throwable text, QR contents, paths and endpoints
-must stay out of storage and exports. A clear invalidates queued writes.
-Recheck stealth mode at the actual write and sanitize previously stored
-records on read. Diagnostic exports omit device and API identifiers. Each
-explicit share uses a fresh file under the existing provider root. Java crash forwarding substitutes a fixed exception
-to keep the original message and cause out of the default handler.
-
-Notifications request secret lock-screen visibility. Stealth mode also
-limits notification content and suppresses log persistence. Android channel
-settings, foreground service activity, native crash records and clipboard
-history remain separate exposure paths. Deleting a file cannot guarantee
-physical erasure or recall copies the user has shared.
-
-Profiles and accounts can still be linked through the device, a shared
-operator, traffic timing or the use of outputs together. See the
-[security model](../security/threat-model.md) for the limits of these controls and
-the [dependency guide](dependencies.md) for the native and Android build
-inputs.
+The [security model](../security/threat-model.md) explains how local observers
+can link activity through notifications, diagnostics, clipboard history
+and shared state. An app sandbox cannot protect a copy already exported
+to another application.
 
 ## Session and payment checks
 
@@ -159,7 +154,7 @@ The wallet network mutex serializes LWS changes with startup and reconnect.
 Saving changed consent revokes the applied route before writing preferences.
 See [network transport](network-transport.md) for VPN and proxy limitations.
 
-### Light wallet data path
+## Light wallet data path
 
 Android checks consent for the saved server and the selected transport.
 `Wallet` passes the approved configuration through JNI to `WalletImpl`.

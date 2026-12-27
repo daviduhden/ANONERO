@@ -261,5 +261,5 @@ When a native signature changes, update the Kotlin declaration, implementation
 and source checker together. Record remaining descriptor, linkage and lifetime
 checks for both ABIs.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [ownership and callback rules](../../../docs/architecture/jni-boundary.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

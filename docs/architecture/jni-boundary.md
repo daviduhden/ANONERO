@@ -17,8 +17,11 @@ flowchart LR
     R --> K
 ```
 
-The adapter is compiled by `app/CMakeLists.txt`. Monero and its dependencies are prebuilt
-by `external-libs/` and linked as static archives. The app does not compile wallet2.
+[app/CMakeLists.txt](../../app/CMakeLists.txt) compiles the adapter and
+links the [prebuilt wallet archives](dependencies.md#what-reaches-the-linker)
+into a single shared library. Both Android products use this boundary.
+A matching JNI symbol can still accept an incorrect descriptor, access
+a stale handle or construct a model with fields in the wrong order.
 
 ## Keep Kotlin and native declarations in sync
 
@@ -39,14 +42,16 @@ by `external-libs/` and linked as static archives. The app does not compile wall
   `dev/uhden/model/WalletListener`, `dev/uhden/model/Wallet$Status`, and
   `dev/uhden/model/CoinsInfo`.
 - If a Kotlin class is renamed or moved, update `JNI_OnLoad` and every `FindClass`/
-  `GetMethodID` before expecting the app to start.
+  `GetMethodID` and review the [R8 keep rules](../../app/proguard-rules.pro).
+  Release minification is disabled. A passing build cannot establish
+  that future shrinking will preserve these names and descriptors.
 
 ## Apply a network route
 
 `WalletManager.setProxyJ` and `Wallet.setProxyJ` receive the wallet2 proxy URI. ANONERO
 sends an explicit `socks5://host:port` (bracketed IPv6) intended to make the proxy resolve
 `.onion`/`.i2p` names, and sends an empty string to clear the proxy in system-VPN mode.
-Wallet2's actual DNS/SOCKS parsing remains unverified without native/device evidence.
+The wallet library’s actual DNS/SOCKS parsing remains unverified without native/device evidence.
 A successful setter means wallet2 accepted the connector. Reachability is
 a separate check. JNI exposes no native proxy getter, so the handler must keep
 the manager and live wallet aligned when applying or clearing a route. See
@@ -111,6 +116,22 @@ setup failure, failed close, both decoy and MAIN sessions, and backup versions
 1–4. Check for writes before validation and attempts to reuse a reserved path.
 Roll back manager and adapter together if necessary and preserve recovery files.
 
+## LWS session lifetime
+
+The existing wallet handle owns the light wallet session. The Kotlin handler
+checks consent, the active wallet and the route before starting login.
+In light mode, `Wallet.initJ` rejects RPC credentials, a scheme that disagrees
+with the TLS flag, a nonempty proxy without a `socks5://` prefix and unexpected
+daemon trust. A prefix check cannot determine whether a route is authorized.
+
+`Wallet.lightWalletLogin` checks daemon trust before and after the wallet API
+call. On failure it tries to take the wallet offline and reports failure even
+if that transition fails. The Kotlin handler must withhold refresh and clear
+trust. A reconnect requires a new successful login after initialization.
+See the [wire contract](light-wallet-server.md) for request ownership and
+limits, and the [debugging guide](../development/README.md#debug-a-wallet-session)
+for tracing the Kotlin and native calls without printing credentials.
+
 ## Track native ownership
 
 | Kotlin wrapper | Native object | Owner / release |
@@ -132,7 +153,7 @@ alone cannot keep the underlying native object alive.
 
 ## Coordinate callbacks and close
 
-- Wallet2 may invoke listener callbacks on its refresh thread.
+- The wallet2 library may invoke listener callbacks on its refresh thread.
 - `_listenerMutex` protects the global Java target and acquisition of a local reference.
   Callbacks invoke Kotlin outside the mutex, using the target they acquired.
 - `ScopedCallbackEnv` calls `attachJVM`. It detaches the thread only when it was the one that
@@ -172,7 +193,7 @@ Exports must catch C++ exceptions and use the operation's failure contract. The 
 contract check covers names, source types, callbacks and model constructors. Exception containment requires a
 separate review of each export.
 
-Message signing and verification require a non-empty readable byte array; Kotlin
+Message signing and verification require a non-empty readable byte array. Kotlin
 and JNI reject an empty message before calling wallet2. If a read fails, leave the
 Java exception pending and stop before calling wallet2. A failed snapshot conversion must discard the partial list. Keep
 container allocation and conversion inside the C++ exception guard and check
@@ -190,20 +211,20 @@ Two additional transaction checks apply.
   `ScopedCallbackEnv` for callbacks.
 - Check every `ScopedUtfChars::get()` result for null before constructing a `std::string`.
   The scoped wrapper releases the JNI string on every return path.
-- Release every array/local reference on every return path; `ScopedLocalRef::release()`
+- Release every array/local reference on every return path. `ScopedLocalRef::release()`
   returns list references after successful construction and `ScopedByteArrayElements`
   releases borrowed byte arrays with `JNI_ABORT`.
 - `java2cpp_bytes` treats the Java array as input. `slowHash` rejects variants outside
   `0..2`, releases it with `JNI_ABORT`, and wipes its stack hash.
 - Delete local references for constructed Kotlin objects after adding them to a list.
-- Every export catches `...` at its boundary; cached listener method IDs are resolved
+- Every export catches `...` at its boundary. Cached listener method IDs are resolved
   individually with exception checks in `JNI_OnLoad`.
 - Validate `jint`/`jlong` before casting to `uint32_t`, `uint64_t`, or wallet2 enums,
   and check narrowing of native metadata/list sizes before publishing models.
 - Keep `app/proguard-rules.pro` aligned with JNI class, constructor, method, field and
-  native-symbol lookups; do not enable minification without a JNI smoke check.
+  native-symbol lookups. Do not enable minification without a JNI smoke check.
 - Invalidate borrowed history/coins and disposed transaction handles only after native
-  close/disposal succeeds; `Wallet.signAndExportJ` stays private.
+  close/disposal succeeds. `Wallet.signAndExportJ` stays private.
 
 ## Review and sign the same transaction
 
@@ -250,7 +271,7 @@ Two additional transaction checks apply.
   LWS login. `0008-enforce-tls-for-https-daemon-address.patch` additionally forces SSL
   support for a case-insensitive `https://` daemon address in the Monero wallet API. Do
   not reintroduce autodetect for a clearnet endpoint. Upstream
-  `WalletManagerImpl::setDaemonAddress` keeps its own autodetect HTTP client; do not use
+  `WalletManagerImpl::setDaemonAddress` keeps its own autodetect HTTP client. Do not use
   manager-level RPC methods over HTTPS/LWS until that native path is patched and verified
   on both ABIs.
 - Keep the wallet's proxy and trust state consistent with the Kotlin security policy. The
@@ -274,19 +295,3 @@ Two additional transaction checks apply.
 See the [dependency guide](dependencies.md) for the patched wallet API
 and the [security model](../security/threat-model.md) for transaction and
 credential handling.
-
-### LWS session lifetime
-
-The existing wallet handle owns the light wallet session. The Kotlin handler
-checks consent, the active wallet and the route before starting login.
-In light mode, `Wallet.initJ` rejects RPC credentials, a scheme that disagrees
-with the TLS flag, a nonempty proxy without a `socks5://` prefix and unexpected
-daemon trust. A prefix check cannot determine whether a route is authorized.
-
-`Wallet.lightWalletLogin` checks daemon trust before and after the wallet API
-call. On failure it tries to take the wallet offline and reports failure even
-if that transition fails. The Kotlin handler must withhold refresh and clear
-trust. A reconnect requires a new successful login after initialization.
-See the [wire contract](light-wallet-server.md) for request ownership and
-limits, and the [debugging guide](../development/README.md#debug-a-wallet-session)
-for tracing the Kotlin and native calls without printing credentials.

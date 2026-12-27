@@ -131,8 +131,9 @@ Read optional startup, theme, locale and display preferences through the
 wrong-typed restored value cannot crash the process. Keep authorization reads
 fail-closed: `LwsConfig.load` disables a corrupt record, `TransportConfig.load`
 blocks an incomplete or wrong-typed route, corrupt PIN/passphrase hashes do not
-match, corrupt throttle state stays locked, and `StealthMode` treats a corrupt
-value as enabled with auto-lock. Do not use safe defaults to turn a corrupt
+match and corrupt throttle state stays locked. Check stealth and auto-lock
+separately. Each wrong-typed entry reads as enabled without overriding
+the other preference. Do not use safe defaults to turn a corrupt
 configuration into a direct connection or valid view-key consent. Serialize
 transport and LWS preference writes through the handler's wallet network lock
 and recheck the transport snapshot before committing consent.
@@ -218,5 +219,5 @@ When callback ownership changes, trace cancellation and late delivery after
 lock, profile switch and process recreation. Document which component owns
 recovery.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [Android lifecycle](../../../docs/architecture/overview.md)
+and apply the [documentation procedure](../documentation/SKILL.md).
