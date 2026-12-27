@@ -2,57 +2,51 @@
 
 ## Use the wallet
 
-Start with [installation and first use](user/getting-started.md). Check the
-[APK and signing certificate](android-release-signing.md#check-the-signer-before-installing)
-before installing. The [feature guide](user/features.md) compares ANON and NERO.
-For an older build, check [changes by version](../CHANGELOG.md).
+New to ANONERO? [Compare ANON and NERO](user/features.md), then
+[install or update the app](user/getting-started.md). Before you open an APK,
+[verify its package and signer](android-release-signing.md#check-the-signer-before-installing).
+The [glossary](reference/terminology.md) explains keys, accounts, outputs
+and the differences between anonymity, privacy and security.
 
-1. [Create, restore or watch a wallet](user/wallet-setup.md).
-2. [Protect recovery information and make a backup](user/backups.md).
-3. [Choose a route and node](user/networking.md). Read about
-   [Light Wallet Server mode](user/light-wallet-server.md) before sharing
-   a private view key.
-4. [Receive, send and review payments](user/payments.md) or
-   [exchange data between NERO and an offline ANON](user/offline-signing.md).
-5. [Control what appears on your device](user/privacy.md) and
-   [troubleshoot common problems](user/troubleshooting.md).
+| I want to… | Start here |
+| --- | --- |
+| Use one phone to send and receive | [Create an ANON wallet](user/wallet-setup.md#create-a-wallet-in-anon) and [save a backup](user/backups.md) |
+| Recover a wallet | [Restore from words](user/wallet-setup.md#restore-anon-from-words) or [restore a backup file](user/backups.md#restore-from-a-file) |
+| Watch a wallet on another phone | [Set up NERO](user/wallet-setup.md#set-up-a-view-only-wallet-in-nero) and [update key images](user/offline-signing.md#update-outputs-and-key-images) |
+| Connect and synchronize | [Choose a route and node](user/networking.md) and [understand LWS disclosure](user/light-wallet-server.md) |
+| Receive a payment | [Choose an account and a fresh address](user/payments.md#choose-or-create-an-account) |
+| Spend XMR | [Review one or more recipients](user/payments.md#pay-one-or-more-recipients) or [choose or freeze outputs](user/payments.md#choose-or-freeze-outputs) |
+| Sign on a disconnected device | [Exchange transaction data by QR code](user/offline-signing.md) and check the separate broadcast requirement |
+| Check a signed message | [Sign or verify a message](user/payments.md#sign-or-verify-a-message) |
+| Limit what appears on my phone | [Locking, stealth, decoy and duress](user/privacy.md) |
+| Resolve an error | [Troubleshooting](user/troubleshooting.md) or [report a vulnerability privately](../.github/SECURITY.md) |
 
 ## Understand the risks
 
-- [Wallet and privacy terms](reference/terminology.md) explains what
-  different keys and protections do.
-- [Route compatibility](architecture/network-transport.md#choose-a-route)
-  and [provider visibility](architecture/network-transport.md#what-each-participant-can-observe)
-  explain where data travels.
-- The [threat model](security/threat-model.md) describes trust, failure modes
-  and remaining limitations. [Report vulnerabilities privately](../.github/SECURITY.md).
+The [threat model](security/threat-model.md) explains assets, observers, trust
+and failure modes. Check [route compatibility](architecture/network-transport.md#choose-a-route)
+and [what each participant can observe](architecture/network-transport.md#what-each-participant-can-observe)
+before choosing a provider.
 
 ## Develop and review changes
 
-Read [Contributing](../CONTRIBUTING.md) and the [development guide](development/README.md)
-for layout, coding conventions and common changes. Then
-[build from source](build-and-release.md#build-from-source),
-[choose tests](development/README.md#choosing-tests) and
-[debug a session](development/README.md#debug-a-wallet-session).
+1. Read [Contributing](../CONTRIBUTING.md) and the [development guide](development/README.md).
+   [Build from source](build-and-release.md#build-from-source) using the
+   [declared toolchain](architecture/dependencies.md#build-toolchain).
+2. Follow the [Android lifecycle](architecture/overview.md) from startup
+   to lock and close. Trace [JNI ownership and callbacks](architecture/jni-boundary.md),
+   [network routing](architecture/network-transport.md) and
+   [native LWS requests](architecture/light-wallet-server.md).
+3. Identify [upstream dependencies](architecture/dependencies.md) and
+   [local native patches](../external-libs/patches/README.md).
+   [Choose tests](development/README.md#choosing-tests), [debug a session](development/README.md#debug-a-wallet-session)
+   and [diagnose CI failures](development/ci.md).
 
-- [Android architecture](architecture/overview.md) follows the wallet
-  from startup through refresh, storage, lock and close.
-- [Kotlin and C++](architecture/jni-boundary.md) covers JNI calls,
-  callbacks, object ownership and errors.
-- [Network transport](architecture/network-transport.md) and the
-  [native LWS client](architecture/light-wallet-server.md) describe
-  routing, wallet2 and the server protocol.
-- [Dependencies](architecture/dependencies.md) and
-  [native patch history](../external-libs/patches/README.md) identify
-  upstream code, local changes and license obligations.
+## Maintain and verify releases
 
-## Maintain a release
-
-Use the [build and release procedure](build-and-release.md),
-[signing guide](android-release-signing.md#release-maintainers),
-[CI troubleshooting guide](development/ci.md) and
-[repository security settings](development/github-security.md).
-Compare [recorded evidence](reference/release-history.md) with the
-[device matrix](development/validation.md) and [outstanding checks](development/validation.md).
-Only [published releases](https://github.com/daviduhden/ANONERO/releases)
-provide installation files for users.
+- [Build and release procedure](build-and-release.md#prepare-a-release),
+  [signing and key custody](android-release-signing.md#release-maintainers)
+  and [GitHub security settings](development/github-security.md).
+- [Validation plan and device matrix](development/validation.md) for future checks.
+- [Release evidence](reference/release-history.md) and [changes by version](../CHANGELOG.md)
+  for previous builds. Get APKs from [public releases](https://github.com/daviduhden/ANONERO/releases).

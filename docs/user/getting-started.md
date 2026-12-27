@@ -1,64 +1,87 @@
 # Getting started with ANON and NERO
 
-**ANON** can create and restore wallets, sign payments and send them.
-**NERO** lets you monitor a wallet and prepare unsigned payments on a
-device without the spend key. If you plan to use two devices, read the
-[offline signing guide](offline-signing.md) first. Neither app
-broadcasts a signed file returned by an offline signer.
+**ANON** holds the keys that can spend Monero (XMR). Use it to create
+or recover a wallet and send payments. **NERO** watches an existing
+wallet with a private view key. It can prepare a payment, but someone
+with the spending keys must sign it.
+
+## Choose a setup
+
+| What you want to do | What you need |
+| --- | --- |
+| Receive and spend on one device | ANON with a connection to a Monero node |
+| Check incoming payments without carrying spending keys | NERO and the signing wallet's view credentials |
+| Keep spending keys off the network | Disconnected ANON, online NERO and a separate way to broadcast a signed payment |
+
+For the third setup, read [offline signing](offline-signing.md)
+before transferring keys. Neither app can broadcast an imported signed
+file. A device with NERO can still reveal incoming payments.
 
 ## Choose the right download
 
 1. Check that the device runs Android 10 or later on ARM. From the
    [project releases](https://github.com/daviduhden/ANONERO/releases),
-   choose the app and architecture. Use `arm64-v8a` for 64-bit ARM,
-   `armeabi-v7a` for 32-bit ARM or the universal APK if you are unsure
-   which ARM version you need. Names such as `ANON-2.4.0.apk` and
-   `NERO-2.4.0.apk` identify universal copies.
-2. Download `SHA256SUMS` from the same release. [Verify the checksum,
-   package and signing certificate](../android-release-signing.md) before
-   installing. A matching checksum alone cannot identify the publisher.
-3. Open the verified APK in Android's installer. If prompted, allow installs
-   from that source only for as long as needed.
+   choose ANON or NERO. An APK is an Android installation file.
+   Use `arm64-v8a` for 64-bit ARM, `armeabi-v7a` for 32-bit ARM or the
+   universal APK if you are unsure which ARM version you need. Universal
+   covers both ARM versions. It does not add support for Intel devices.
+   For example, names such as `ANON-2.4.0.apk` and `NERO-2.4.0.apk`
+   identify universal copies. Use the version in the published release.
+2. Download `SHA256SUMS` from the same release. [Check the checksum,
+   package and signing certificate](../android-release-signing.md#check-the-signer-before-installing).
+   The checksum detects a changed download. The certificate identifies
+   the signing key. Stop if either check fails or you cannot establish
+   who signed the file.
+3. Open the verified APK in Android's installer. If prompted, allow
+   installs from that source only for as long as needed. Check the app
+   name when you open it. A fresh installation shows **Restore Wallet**.
+   Only ANON also offers **Create Wallet**.
 
-**Upgrading?** Check the app identity and recovery material first. ANON
-and NERO have separate storage. Older packages beginning with `io.anonero.`
-also have separate storage. Keep the old installation until you can open
-the intended wallet and verify its primary address and history.
+## Update an existing installation
+
+Before updating, confirm you have the [recovery material](wallet-setup.md)
+for each wallet, including any decoy. Keep your original files.
+Install the verified update over the same app. If Android refuses,
+[check the package and signer](troubleshooting.md#unlock-restore-or-upgrade-failed)
+before doing anything that might erase data.
+
+ANON (`dev.uhden.anon`) and NERO (`dev.uhden.nero`) keep separate data.
+Older packages beginning with `io.anonero.` also have separate storage.
+If you see a welcome screen instead of your usual PIN prompt, check
+which app you opened. Keep the old installation until you can open the
+intended wallet and verify its primary address and history.
 
 ## Protect your wallet before receiving funds
 
-- **New ANON wallet.** Choose **Create Wallet**. Keep the seed words in
-  order and store the seed passphrase separately, both offline. Your
-  PIN cannot recover the wallet. [Follow the setup steps](wallet-setup.md).
-- **Existing ANON wallet.** Choose **Restore Wallet** and either
-  [restore from seed](wallet-setup.md#restore-anon-from-words) or
-  [restore from an encrypted backup](backups.md). Preserve your
-  original files and check the recovered address.
-- **View-only NERO.** Choose **Restore Wallet** and [import view
-  credentials](wallet-setup.md#set-up-a-view-only-wallet-in-nero).
-  Keep the private spend key and seed on the signing side.
-
-In ANON's main profile, **Settings → Export Backup** creates an encrypted
-copy. Keep the [backup password and wallet credentials](backups.md)
-separate. Check that you can recover access before relying on the wallet.
+- [Create a wallet in ANON](wallet-setup.md#create-a-wallet-in-anon).
+  Record the recovery words and seed passphrase offline. Keep them
+  separate. The wallet PIN only unlocks this installation.
+- [Restore from words](wallet-setup.md#restore-anon-from-words)
+  or [restore an encrypted backup](backups.md#restore-from-a-file).
+  Compare the recovered address with a record you already trust.
+- [Set up NERO](wallet-setup.md#set-up-a-view-only-wallet-in-nero).
+  Keep the private spend key and seed on the signing device.
 
 ## Connect and sync
 
-The default is embedded Tor. Use a compatible onion node. If you need a
-different provider, use **Proxy** on the welcome screen or **Settings →
-Network & Nodes** after setup. [Choose a route and node](networking.md)
-before entering connection details. Keep an offline signer disconnected.
+A node supplies the blockchain data your wallet uses to find payments.
+A route determines how the app reaches it. The default route, embedded
+Tor, needs a compatible onion node. To use another provider, choose
+**Proxy** on the welcome screen or **Settings → Network & Nodes**
+after setup. [Check the route and node](networking.md) first.
+Keep an offline signer disconnected.
 
-For an online wallet, let synchronization finish. Check the active account
-before [receiving or sending](payments.md). In NERO, update
-[key images](offline-signing.md) to account for spent funds.
+Let the online wallet catch up. Check the active account before
+[receiving or sending](payments.md). In NERO, update
+[key images](offline-signing.md#update-outputs-and-key-images)
+to account for spent funds.
 
 ## Changing light wallet servers
 
-An optional light wallet server receives your address and private view key.
-It can track incoming payments even after you stop using it. Read the
-[LWS requirements and consent steps](light-wallet-server.md) before
-switching. Changing the setting requires a restart.
+An optional light wallet server receives your address and private view
+key. It can track incoming payments even after you stop using it. Read
+[what you disclose](light-wallet-server.md) before enabling this
+mode or changing servers. Applying the change requires a restart.
 
 ## Next steps
 

@@ -23,17 +23,23 @@ separate storage and signing identities.
 
 ## First run and wallet provisioning
 
+If you already have the app, [check the update path](getting-started.md#update-an-existing-installation)
+before replacing an installation. For a first wallet, learn
+[which secret you need](wallet-setup.md#know-which-secret-you-need)
+before entering anything.
+
 [Set up the wallet](wallet-setup.md) to create a 16-word Polyseed
 wallet, restore from 16 or 25 words or import view credentials into NERO.
-Choose a route and a compatible full node during setup. Configure LWS
-separately in Settings after setup.
+An online wallet needs a route and compatible node. An offline ANON
+signer can leave the node blank. Configure LWS separately in Settings
+after setup.
 
 ## Home, accounts, and subaddresses
 
-[Receive and check payments](payments.md) explains how to select an
-account, issue a fresh subaddress, show a QR code and review pending or
-confirmed transactions. Accounts share one wallet. Check the active
-account again after reopening.
+[Create and label accounts](payments.md#choose-or-create-an-account)
+to organize one wallet. Check the active account after reopening.
+[Issue a fresh subaddress](payments.md#receive-on-a-fresh-subaddress)
+for each payer, show a QR code and [check history or add a note](payments.md#read-history-and-add-a-note).
 
 ## Sending and coin control
 
@@ -78,8 +84,10 @@ to a full node.
 ## Anonymity, privacy, and coercion features
 
 [Protect the wallet on your device](privacy.md) covers the PIN,
-background locking, notification previews, clipboard, decoy, duress PIN
-and secure wipe. A decoy can be discovered. Tor cannot hide information
+background locking, notification previews and clipboard. Check the
+[decoy and duress PIN steps](privacy.md#set-up-a-decoy-in-anon)
+and the [wipe precautions](privacy.md#wipe-only-after-confirming-recovery).
+A decoy can be discovered. Tor cannot hide information
 you share with an operator. See the [security model](../security/threat-model.md)
 for other limits.
 
