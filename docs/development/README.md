@@ -17,38 +17,32 @@ then follow the [JNI calls](../architecture/jni-boundary.md),
 
 | Path | Contents |
 | --- | --- |
-| [`app/src/main/java/dev/uhden/`](../../app/src/main/java/dev/uhden) | Kotlin application, services, models, UI, and utilities |
-| [`app/src/main/cpp/`](../../app/src/main/cpp) | C++ JNI adapter |
-| [`app/src/main/res/`](../../app/src/main/res) | Strings, themes, drawables, and XML rules |
-| [`app/src/test/`](../../app/src/test) | JVM tests |
-| [`app/src/androidTest/`](../../app/src/androidTest) | Instrumented tests |
-| [`external-libs/`](../../external-libs) | Pinned Monero submodule, patches, and native dependency build |
-| [`scripts/`](../../scripts) | Static checks, report validation, and workflow maintenance |
-| [`.github/workflows/`](../../.github/workflows) | Manual workflows for tests, release packaging and repository checks |
-| [`docs/`](..) | Architecture, security, features, and distribution guides |
+| [`app/src/main/java/dev/uhden/`](../../app/src/main/java/dev/uhden/) | Kotlin application, services, models, UI, and utilities |
+| [`app/src/main/cpp/`](../../app/src/main/cpp/) | C++ JNI adapter |
+| [`app/src/main/res/`](../../app/src/main/res/) | Strings, themes, drawables, and XML rules |
+| [`app/src/test/`](../../app/src/test/) | JVM tests |
+| [`app/src/androidTest/`](../../app/src/androidTest/) | Instrumented tests |
+| [`external-libs/`](../../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
+| [`scripts/`](../../scripts/) | Static checks, report validation, and workflow maintenance |
+| [`.github/workflows/`](../../.github/workflows/) | Manual workflows for tests, release packaging and repository checks |
+| [`docs/`](../) | Architecture, security, features, and distribution guides |
 
 ## Build requirements
 
-The single `:app` module targets Android devices running Android 10 (API 29)
-or later on `arm64-v8a` or `armeabi-v7a`. CI uses JDK 17 and the checked-in
-Gradle wrapper. The wrapper properties pin the distribution checksum.
-The app compiles the JNI adapter against static archives produced from
-the pinned Monero submodule and patch series in `external-libs/`.
-
-Use the [build instructions](../build-and-release.md#build-from-source)
-for the commands and the [dependency guide](../architecture/dependencies.md)
-to find the pins. Start with a clean checkout when changing Monero revisions.
-The native preparation step applies patches inside the submodule and initializes
-additional dependencies.
+Use the [toolchain for this checkout](../architecture/dependencies.md#build-toolchain)
+and the checked-in wrapper. The single `:app` module supports Android 10
+(API 29) and later on `arm64-v8a` and `armeabi-v7a`. Building the APK links
+the JNI adapter against [prebuilt wallet2 archives](../build-and-release.md#build-the-native-inputs).
+JVM tests can run without those archives.
 
 ## Code conventions
 
 ### Kotlin
 
-- Official Kotlin style; four-space indentation; explicit imports.
-- Keep wallet2 calls off the main thread. Use `viewModelScope`, service scopes, or
-  `Dispatchers.IO` as the surrounding code does.
-- Preserve `CancellationException`; do not swallow it in a generic `catch`.
+- Follow the Kotlin style in [`.editorconfig`](../../.editorconfig). Use four spaces and explicit imports.
+- Launch work in the owning ViewModel or service scope. Move blocking
+  wallet2 calls to `Dispatchers.IO`. A scope alone can run on the main thread.
+- Preserve `CancellationException`. Do not swallow it in a generic `catch`.
 - Use `Timber` for logging. Do not add `android.util.Log` outside the existing `AnonLogTree`
   recursion fallback and Logs-screen severity constants.
 - Do not log seeds, passphrases, PINs, wallet passwords, Keystore material, node
@@ -65,7 +59,7 @@ additional dependencies.
 
 ### Compose
 
-- Hoist state out of composables; collect it from the ViewModel/`WalletState`.
+- Hoist state out of composables. Collect it from the ViewModel/`WalletState`.
 - Keep composables free of wallet, Tor, and cryptographic logic.
 - Use the existing routes, theme tokens, and reusable components.
 - Keep `FLAG_SECURE` and the lock overlay intact.
@@ -74,10 +68,10 @@ additional dependencies.
 ### C++/JNI
 
 - Review the [JNI ownership rules](../architecture/jni-boundary.md#track-native-ownership).
-- Use the existing scoped helpers; check and release every JNI resource.
+- Use the existing scoped helpers. Check and release every JNI resource.
 - Never let a C++ exception cross the boundary.
 - Keep Kotlin `external` declarations, JNI exports, and constructor signatures in sync.
-- C++/JNI is the permanent native boundary; do not add another native runtime or FFI layer.
+- C++/JNI is the permanent native boundary. Do not add another native runtime or FFI layer.
 
 ### Shell, Gradle, workflows
 
@@ -88,8 +82,8 @@ additional dependencies.
 
 ## State, services, and threading
 
-- `WalletState` is the UI-facing source of truth. Add flows there or in a screen ViewModel;
-  do not create a parallel wallet cache.
+- `WalletState` is the UI-facing source of truth. Add flows there or in a screen ViewModel.
+  Do not create a parallel wallet cache.
 - `WalletManager` owns one managed wallet. Use unmanaged wallets only for the decoy and
   backup copy. Retain ownership until native close succeeds. Never delete
   files or credentials while a managed or auxiliary wallet may still use them.
@@ -97,18 +91,21 @@ additional dependencies.
 - `MoneroHandlerThread` receives callbacks on the calling wallet2 thread.
   JNI retains this listener without starting a separate JVM thread. Recheck
   the session and transport before reconnecting. Keep offline wallets offline.
-- `AnonNeroService` keeps sync alive and publishes notifications; it does not own the wallet.
+- `AnonNeroService` keeps sync alive. It serializes notification updates
+  on the main thread and retries failed stealth redaction on later updates.
 - `TransportController` (in `network/`) owns mode policy, proxy validation, VPN checks, and the node-network matrix. `TorService` owns only the embedded daemon.
-- Security-sensitive operations must be serialized or guarded; a failed close/switch must
+- Security-sensitive operations must be serialized or guarded. A failed close/switch must
   not leave two profiles referenced at once.
 
 ## Persistence rules
 
 - Use `AnonConfig.PREFS` (`anonPref`) for wallet preferences, hashes, and profile keys.
-  The Koin qualifier is `WALLET_PREFERENCES`; the string `walletPref` is the qualifier,
-  not the file name. `KeyStoreHelper` uses a separate `wallet` preferences file
+  The Koin qualifier is `WALLET_PREFERENCES` (`walletPref`).
+  `KeyStoreHelper` uses a separate `wallet` preferences file
   (`WALLET_PASS_PREFS_NAME`) for wrapped wallet secrets (`walletSecret-` entries).
-- Use `commit = true` for security-relevant writes that must be durable before the next step.
+- Use [`commitEdit`](../../app/src/main/java/dev/uhden/util/Prefs.kt) for
+  security-sensitive writes. Check its Boolean result before proceeding.
+  A failed disk write can still change the in-memory preference value.
 - Put profile-dependent values behind `WalletProfileStore`.
 - Add new cache files to the startup/wipe cleanup paths.
 - Never write wallet files, keys, seeds, or decrypted backups outside app-private storage.
@@ -123,7 +120,7 @@ additional dependencies.
 
 1. Add a serializable route in `ui/home/graph/routes/` or the onboarding graph.
 2. Register it in `HomeGraph.kt`/`Home.kt` or `OnboardingGraph.kt`.
-3. Add a ViewModel if the screen has state; register it in `di/AppModule.kt`.
+3. Add a ViewModel if the screen has state. Register it in `di/AppModule.kt`.
 4. Add strings to base, `es-rES`, `ru-rRU`, and `b+zh+Hans`.
 5. Run `python3 scripts/check-i18n.py`.
 6. Check lock/stealth/back behavior.
@@ -131,11 +128,11 @@ additional dependencies.
 ### Add a preference
 
 1. Add a named constant in `util/Prefs.kt`.
-2. Decide whether it is profile-dependent; if so, add a key mapping in
+2. Decide whether it is profile-dependent. If so, add a key mapping in
    `WalletProfileStore`.
 3. Give it a default and a migration note.
 4. Add it to the correct wipe/remove path.
-5. Use `commit = true` if it is security-relevant.
+5. Follow the [persistence rules](#persistence-rules) and test a failed write.
 
 ### Add a native method
 
@@ -152,7 +149,7 @@ additional dependencies.
 2. Review license, maintenance, transitive dependencies, and Android compatibility.
 3. Do not add a direct dependency in `app/build.gradle.kts` without a catalog entry.
 4. Record the reason and pending validation in `docs/architecture/dependencies.md`.
-5. Do not add another native runtime or FFI layer; native code stays C++/JNI.
+5. Do not add another native runtime or FFI layer. Native code stays C++/JNI.
 
 ### Change a persisted format
 
@@ -177,22 +174,21 @@ bash -n external-libs/build.sh
 bash -n external-libs/patches/apply.sh
 git ls-files -z '*.kt' '*.kts' | xargs -0 ktlint
 clang-format --dry-run --Werror app/src/main/cpp/anonero.cpp app/src/main/cpp/anonero.h
-ruff check scripts && ruff format --check scripts
+ruff check scripts .github/scripts
+ruff format --check scripts .github/scripts
 git ls-files -z '*.sh' | xargs -0 shfmt -d -i 4 -ci
 git ls-files -z '*.sh' | xargs -0 shellcheck -x
-yamllint .github/workflows
+yamllint .github/workflows .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
 actionlint .github/workflows/*.yml
-zizmor .github/workflows
+zizmor --offline .github/workflows
 git diff --check
 ```
 
 `check-i18n.py` also rejects unescaped Android string apostrophes and invalid string escape
-sequences; a passing XML parse alone is not sufficient.
+sequences. A passing XML parse alone is not sufficient.
 
-The release workflow embeds the test jobs. When editing shared jobs, change
-`.github/workflows/test.yml` first, regenerate the marked section with
-`python3 scripts/sync-release-test-jobs.py --write`, and review the diff in
-both workflows. The `--check` option detects drift without writing files.
+For shared workflow changes, follow the
+[release suite synchronization procedure](../build-and-release.md#maintain-the-embedded-release-suite).
 
 ## Choosing tests
 
@@ -211,14 +207,24 @@ both workflows. The `--check` option detects drift without writing files.
 
 Use the repository root and the JDK and SDK from the
 [build guide](../build-and-release.md#build-from-source).
-For a short feedback loop, select one JVM test. Then check both flavors and
-run the Python regression suite when changing the source checks.
+Start with one JVM test and both debug variants. When changing source
+checks, also run the Python regression suite.
 
 ```sh
 ./gradlew :app:testAnonDebugUnitTest --tests 'dev.uhden.model.SigningSummaryTest'
 ./gradlew --continue :app:testAnonDebugUnitTest :app:testNeroDebugUnitTest
 ./gradlew --continue :app:lintAnonDebug :app:lintNeroDebug
 python3 -m unittest discover -s scripts/tests
+```
+
+To match the rest of the [CI matrix](../build-and-release.md#manual-ci),
+include stageNet and release for both apps.
+
+```sh
+./gradlew --continue :app:testAnonStageNetUnitTest :app:testNeroStageNetUnitTest \
+  :app:testAnonReleaseUnitTest :app:testNeroReleaseUnitTest
+./gradlew --continue :app:lintAnonStageNet :app:lintNeroStageNet \
+  :app:lintAnonRelease :app:lintNeroRelease
 ```
 
 Open the per-task HTML reports in `app/build/reports/tests/` and the lint
@@ -269,22 +275,12 @@ debugging authorization when finished.
 
 ## Reading CI results
 
-Keep development and releases on `main`. Use protected annotated `v<SemVer>` tags
-for releases, including `v2.4.0` for Android version 2.4.0. Repository
-workflows require manual dispatch and an owner authorization check. The [Tests workflow](../../.github/workflows/test.yml) runs JVM tests
-and Android Lint for both flavors. Separate jobs check the JNI contract,
-localization, and the Kotlin/C++ source layout. The native job builds the
-archives. Assembly links the JNI library and checks the API 29 floor.
-The optional instrumented job runs on API 35 with ARM translation. A
-skipped job provides no device coverage.
-
-Check the revision, exit status, and reports for both flavors. A passing
-build alone cannot establish that the wallet behaves correctly on a device.
-The [release workflow](../../.github/workflows/release.yml) requires successful
-instrumentation before signing. Its `publish` input requests a private draft.
-Public distribution uses GitHub CLI outside Actions after verification and
-explicit owner authorization, which can be granted in advance. See
-[build and release](../build-and-release.md) for the signing and publishing controls.
+Compare the exact revision and attempt with the
+[required jobs](../build-and-release.md#manual-ci). Inspect all six JVM
+and lint reports. Assembly also checks both ARM splits and the universal
+APK for stageNet and release. Only the two debug variants run on the API 35
+emulator. A skipped job provides no device coverage. Use the
+[CI guide](ci.md) to trace missing reports and warnings.
 
 ## Before submitting
 

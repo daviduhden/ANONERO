@@ -33,7 +33,7 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
   language alone does not establish that the Android build was analyzed.
 - Review each active ruleset's conditions, bypass list, and protections
   against deletion and forced updates for `main` and release tags matching
-  `v*`. Verify that the effective rules include `refs/tags/v2.4.0`.
+  `v*`. Check the exact next tag and existing tags such as `refs/tags/v2.4.0`.
   Keep the action allowlist aligned with full-length reviewed commit
   pins. Review token permissions per job, including jobs that use caches.
 
@@ -99,7 +99,7 @@ done
 3. Before each approval, compare the reviewed SHA with the protected
    `v<SemVer>` tag, run and checkout. Review the [build and release checks](../build-and-release.md)
    and [signing identities](../android-release-signing.md). Reject mismatches.
-4. The environment approval permits draft staging. Require owner
-   authorization for the separate GitHub CLI publication, which may be
-   granted in advance subject to successful CI, device and draft checks.
+4. Each signing approval applies to one app. The `release` approval
+   permits private draft staging. Public distribution requires separate
+   owner authorization for the [verified draft](../build-and-release.md#verify-and-publish-the-same-draft).
    Recheck the effective policies after any authorized administrative change.
