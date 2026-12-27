@@ -268,7 +268,6 @@
     <string name="wrong_version">Неверная версия</string>
     <string name="synced_height">Синхронизировано</string>
     <string name="syncing">Синхронизация…</string>
-    <string name="syncing_completed">Синхронизация блоков завершена</string>
     <string name="transaction_received">Транзакция получена</string>
     <string name="notification_channel_wallet">Служба кошелька</string>
     <string name="notification_channel_wallet_activity">Активность кошелька</string>

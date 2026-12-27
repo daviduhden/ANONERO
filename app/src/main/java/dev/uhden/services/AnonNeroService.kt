@@ -44,7 +44,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.core.qualifier.named
 import org.koin.java.KoinJavaComponent.inject
@@ -58,6 +57,34 @@ fun startAnonService(context: Context) {
             action = "start"
         }
     context.startForegroundService(intent)
+}
+
+/** Main-thread record of successful Android calls. A failed operation stays eligible for retry. */
+internal class NotificationDelivery {
+    private var foreground: Pair<Boolean, String>? = null
+    private var incomingSafe = false
+
+    fun publish(
+        stealth: Boolean,
+        content: String,
+        force: Boolean = false,
+        post: () -> Unit,
+    ) {
+        val next = stealth to content
+        if (!force && next == foreground) return
+        post()
+        foreground = next
+    }
+
+    fun clearExposedIncoming(cancel: () -> Unit) {
+        if (incomingSafe) return
+        cancel()
+        incomingSafe = true
+    }
+
+    fun incomingPosted(stealth: Boolean) {
+        incomingSafe = stealth
+    }
 }
 
 /**
@@ -77,10 +104,9 @@ class AnonNeroService : Service() {
     private val tag: String = AnonNeroService::class.java.simpleName
     private var job = SupervisorJob()
     private var updateJob: Job? = null
-    private var scope = CoroutineScope(Dispatchers.IO + job)
+    private var scope = CoroutineScope(Dispatchers.Main + job)
 
-    @Volatile
-    private var lastForegroundContent: String? = null
+    private val delivery = NotificationDelivery()
 
     private val walletState: WalletState by inject(WalletState::class.java)
     private val torService: TorService by inject(TorService::class.java)
@@ -109,11 +135,14 @@ class AnonNeroService : Service() {
             // onTaskRemoved may cancel the previous scope while Android keeps this
             // service instance alive; never launch replacements into a cancelled job.
             job = SupervisorJob()
-            scope = CoroutineScope(Dispatchers.IO + job)
+            scope = CoroutineScope(Dispatchers.Main + job)
         }
         // Every startForegroundService request expects a fresh startForeground call.
-        lastForegroundContent = getString(R.string.loading_wallet)
-        startForeground(NOTIFICATION_ID, foregroundNotification())
+        val stealth = StealthMode.isEnabled(prefs)
+        val loading = getString(R.string.loading_wallet)
+        delivery.publish(stealth, loading, force = true) {
+            startForeground(NOTIFICATION_ID, foregroundNotification(loading, stealth))
+        }
         if (updateJob?.isActive == true) return
         updateJob =
             scope.launch {
@@ -137,20 +166,12 @@ class AnonNeroService : Service() {
                         delay(60_000)
                     }
                 }
-                launch(Dispatchers.Main) {
+                launch {
                     StealthMode.enabled.collect {
-                        if (StealthMode.isEnabled(prefs)) {
-                            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            updateNotificationSafely { manager.cancel(NOTIFICATION_ID + 1) }
-                            lastForegroundContent = getString(R.string.loading_wallet)
-                            updateNotificationSafely { manager.notify(NOTIFICATION_ID, foregroundNotification()) }
-                        } else {
-                            lastForegroundContent = null
-                            updates.trySend(Unit)
-                        }
+                        updateNotificationSafely { updateNotificationState() }
                     }
                 }
-                launch(Dispatchers.Main) {
+                launch {
                     walletState.incomingTx.collect { session ->
                         if (walletState.isCurrentIncomingEvent(session)) {
                             updateNotificationSafely { postIncomingTxNotification() }
@@ -159,16 +180,7 @@ class AnonNeroService : Service() {
                 }
                 launch {
                     walletState.syncProgress.collect {
-                        if (StealthMode.isEnabled(prefs)) return@collect
-                        if (it != null) {
-                            updateNotificationSafely {
-                                withContext(Dispatchers.Main) {
-                                    showProgress(it)
-                                }
-                            }
-                        } else {
-                            updates.trySend(Unit)
-                        }
+                        updates.trySend(Unit)
                     }
                 }
                 for (ignored in updates) {
@@ -177,7 +189,7 @@ class AnonNeroService : Service() {
             }
     }
 
-    private suspend fun updateNotificationSafely(update: suspend () -> Unit) {
+    private fun updateNotificationSafely(update: () -> Unit) {
         try {
             update()
         } catch (cancelled: CancellationException) {
@@ -188,76 +200,60 @@ class AnonNeroService : Service() {
         }
     }
 
-    private suspend fun updateNotificationState() {
-        val mNotificationManager =
-            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val wallet = WalletManager.instance?.wallet
-        if (wallet != null) {
-            val isSyncing = walletState.isSyncing
-            if (!isSyncing) {
-                val notificationMessage =
-                    if (walletState.offline) {
-                        if (walletState.backgroundSync) {
-                            getString(R.string.wallet_locked_offline)
-                        } else {
-                            getString(R.string.offline)
-                        }
-                    } else if (walletState.backgroundSync) {
-                        getString(R.string.wallet_locked_synced)
-                    } else if (!wallet.isInitialized) {
-                        getString(R.string.loading_wallet)
-                    } else {
-                        // Do not probe or mutate connection state from the notification
-                        // service. Android network validation ignores the selected Tor/I2P/
-                        // VPN/custom route; use the status published by wallet2 callbacks.
-                        val liveStatus =
-                            walletState.connectionStatusValue
-                                ?: Wallet.ConnectionStatus.ConnectionStatus_Disconnected
-                        when (liveStatus) {
-                            Wallet.ConnectionStatus.ConnectionStatus_Disconnected -> {
-                                getString(R.string.daemon_disconnected)
-                            }
+    private fun updateNotificationState() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val stealth = StealthMode.isEnabled(prefs)
+        if (stealth) {
+            // Retry independently of foreground delivery, including during synchronization.
+            updateNotificationSafely { delivery.clearExposedIncoming { manager.cancel(NOTIFICATION_ID + 1) } }
+        }
+        val content = if (stealth) getString(R.string.loading_wallet) else currentStatus() ?: return
+        delivery.publish(stealth, content) {
+            manager.notify(NOTIFICATION_ID, foregroundNotification(content, stealth))
+        }
+    }
 
-                            Wallet.ConnectionStatus.ConnectionStatus_WrongVersion -> {
-                                getString(R.string.wrong_version)
-                            }
+    private fun currentStatus(): String? {
+        val wallet = WalletManager.instance?.wallet ?: return null
+        // Never expose exact heights, block counts or the local Tor port.
+        if (walletState.isSyncing) return getString(R.string.syncing)
+        return if (walletState.offline) {
+            if (walletState.backgroundSync) {
+                getString(R.string.wallet_locked_offline)
+            } else {
+                getString(R.string.offline)
+            }
+        } else if (walletState.backgroundSync) {
+            getString(R.string.wallet_locked_synced)
+        } else if (!wallet.isInitialized) {
+            getString(R.string.loading_wallet)
+        } else {
+            // Do not probe or mutate connection state from the notification
+            // service. Android network validation ignores the selected Tor/I2P/
+            // VPN/custom route; use the status published by wallet2 callbacks.
+            val liveStatus =
+                walletState.connectionStatusValue
+                    ?: Wallet.ConnectionStatus.ConnectionStatus_Disconnected
+            when (liveStatus) {
+                Wallet.ConnectionStatus.ConnectionStatus_Disconnected -> {
+                    getString(R.string.daemon_disconnected)
+                }
 
-                            Wallet.ConnectionStatus.ConnectionStatus_Connected -> {
-                                getString(R.string.synced_height)
-                            }
-                        }
-                    }
-                if (lastForegroundContent == notificationMessage) return
-                lastForegroundContent = notificationMessage
-                withContext(Dispatchers.Main) {
-                    mNotificationManager.notify(
-                        NOTIFICATION_ID,
-                        foregroundNotification(notificationMessage),
-                    )
+                Wallet.ConnectionStatus.ConnectionStatus_WrongVersion -> {
+                    getString(R.string.wrong_version)
+                }
+
+                Wallet.ConnectionStatus.ConnectionStatus_Connected -> {
+                    getString(R.string.synced_height)
                 }
             }
         }
     }
 
-    private fun showProgress(it: SyncProgress) {
-        // Keep notification text and progress coarse: no exact height, block count,
-        // or local Tor port is exposed to notification listeners.
-        val normal =
-            if (it.left != 0L) {
-                getString(R.string.syncing)
-            } else {
-                getString(R.string.syncing_completed)
-            }
-        if (lastForegroundContent == normal) return
-        lastForegroundContent = normal
-        val notification = foregroundNotification(content = normal)
-        val mNotificationManager =
-            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        mNotificationManager.notify(NOTIFICATION_ID, notification)
-    }
-
-    private fun foregroundNotification(content: String = getString(R.string.loading_wallet)): Notification {
-        val stealth = StealthMode.isEnabled(prefs)
+    private fun foregroundNotification(
+        content: String,
+        stealth: Boolean,
+    ): Notification {
         val mainActivityIntent =
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -318,11 +314,14 @@ class AnonNeroService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
         nm.notify(NOTIFICATION_ID + 1, notification)
+        delivery.incomingPosted(stealth)
     }
 
     private fun cancelIncomingNotification() {
-        (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-            ?.cancel(NOTIFICATION_ID + 1)
+        updateNotificationSafely {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                ?.cancel(NOTIFICATION_ID + 1)
+        }
     }
 
     override fun onDestroy() {

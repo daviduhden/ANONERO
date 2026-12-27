@@ -207,3 +207,6 @@ Changes must revoke the applied route before saving. For pending transactions,
 capture the request used for JNI and check the account and ordered rows before
 confirmation. A completed coroutine alone cannot signal payment acceptance.
 Check stealth redaction in the initial notification builder and on progress.
+Serialize service notification updates on the main thread. Cache only successful
+deliveries, including their stealth setting. Retry failed redaction and stale
+incoming notice cancellation during sync without removing a new neutral notice.

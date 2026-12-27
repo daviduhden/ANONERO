@@ -268,7 +268,6 @@
     <string name="wrong_version">版本错误</string>
     <string name="synced_height">已同步</string>
     <string name="syncing">正在同步…</string>
-    <string name="syncing_completed">区块同步完成</string>
     <string name="transaction_received">已收到交易</string>
     <string name="notification_channel_wallet">钱包服务</string>
     <string name="notification_channel_wallet_activity">钱包活动</string>

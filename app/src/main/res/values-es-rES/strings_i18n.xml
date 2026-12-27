@@ -137,7 +137,6 @@
     <string name="wrong_version">Versión incorrecta</string>
     <string name="synced_height">Sincronizado</string>
     <string name="syncing">Sincronizando…</string>
-    <string name="syncing_completed">Sincronización de bloques completada</string>
     <string name="transaction_received">Transacción recibida</string>
     <string name="notification_channel_wallet">Servicio del monedero</string>
     <string name="notification_channel_wallet_activity">Actividad del monedero</string>

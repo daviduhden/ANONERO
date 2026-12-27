@@ -394,7 +394,10 @@ cannot guarantee erasure from flash storage, other devices, or exported backups.
 - Both wallet notifications request secret lock-screen visibility. Channels suppress
   badges, sound and vibration, use secret lock-screen visibility, and notification text
   omits exact heights, block counts and local Tor ports. Stealth mode also redacts titles,
-  bodies and progress and silences alerting. Device policy can affect rendering.
+  bodies and progress and silences alerting. The service retries failed redaction
+  and cancellation on subsequent updates, including during synchronization.
+  Android can retain an earlier notification until an update succeeds. Listeners
+  can retain content they already received. Device policy can affect rendering.
 - `SecureClipboard` marks copied text as sensitive and attempts to clear it after 60 seconds
   only if it is still the primary clip. Clipboard managers and the OS may retain history.
 - The `FileProvider` exposes only `cache/logs`. Never add wallet files, backups,

@@ -137,7 +137,6 @@
     <string name="wrong_version">Wrong Version</string>
     <string name="synced_height">Synced</string>
     <string name="syncing">Syncing…</string>
-    <string name="syncing_completed">Syncing blocks completed</string>
     <string name="transaction_received">Transaction received</string>
     <string name="notification_channel_wallet">Wallet service</string>
     <string name="notification_channel_wallet_activity">Wallet activity</string>
