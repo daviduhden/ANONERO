@@ -241,5 +241,5 @@ Track account changes, reservation ownership and pending-wrapper disposal
 through the affected operation. Require disposable-wallet evidence before
 claiming balance or spend correctness.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [payment instructions](../../../docs/user/payments.md)
+and apply the [documentation procedure](../documentation/SKILL.md).
