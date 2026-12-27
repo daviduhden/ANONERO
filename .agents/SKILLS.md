@@ -28,6 +28,7 @@ operations that require separate authorization under §8.1.
 | [.agents/skills/cryptographic-security/SKILL.md](skills/cryptographic-security/SKILL.md) | Review Keystore, credentials, backup encryption, randomness and secret handling. |
 | [.agents/skills/compatibility-migrations/SKILL.md](skills/compatibility-migrations/SKILL.md) | Change persisted formats, legacy readers, native pins or toolchains. |
 | [.agents/skills/github-actions/SKILL.md](skills/github-actions/SKILL.md) | Review manual workflows, build and test evidence, security settings, signing, draft verification or publication gates. |
+| [.agents/skills/releases/SKILL.md](skills/releases/SKILL.md) | Check Android version changes, tag identity, upgrade evidence, signing approvals and custody through public distribution. |
 
 ## Combine skills across boundaries
 

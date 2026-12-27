@@ -97,7 +97,7 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
   missing, duplicate or ambiguous values and duplicate ZIP entries.
 - Preserve `/usr/local/lib/android` when freeing disk space in Android jobs.
   Removing it prevents the runner from setting up the SDK under `/usr/local/lib`.
-- The owner dispatches from `main` for 2.4.0. The tag must resolve to the dispatched SHA.
+- Release dispatch requires the approved tag to resolve to the selected main SHA.
 - Require the instrumented job before using either production signing key. An unsigned
   diagnostic run may omit instrumentation.
 - Sign ANON in `android-anon-release` and NERO in `android-nero-release`. Each job
@@ -160,29 +160,12 @@ description: "Use when creating, auditing, or modifying ANONERO GitHub Actions w
 10. **State evidence.** Only a real CI run can validate YAML, action behavior, and
     artifact contents. A local static parse is not a workflow run.
 
-## Release procedure
+## Release review
 
-Use this checklist to review the owner’s actions. Before any remote write,
-dispatch, approval or publication, verify explicit authorization for that
-specific operation. Delegated agents remain read-only for Git and CI.
-
-1. Bump `versionName`/`versionCode` in `app/build.gradle.kts` as a coherent change.
-2. Verify ruleset coverage before creating the exact `v2.4.0` tag at the approved commit.
-3. Authorize the tag push separately; the tag is an input to the manual release workflow,
-   not an automatic trigger.
-4. Dispatch from `main` at the exact `2.4.0` commit. Leave `publish=false`
-   for verification and set `publish=true` only when authorizing a private draft.
-5. Confirm each signing environment has its own secrets and public pin. Verify the
-   source before approving each deployment. A publish run also requires approval
-   of the separate `release` environment and successful instrumentation.
-6. Confirm all ten APK files and `SHA256SUMS` are present. Verify that
-   each draft asset digest matches the local inventory on the publishing
-   runner. A missing digest or an existing draft requires manual review.
-   Keep all deployment policies restricted to main.
-7. Confirm signatures against independently held pins. Verify the draft ID,
-   tag SHA and asset inventory before a separately authorized publication. Do not rebuild, re-sign or upload.
-8. If a release fails, fix forward with a new commit/tag. Do not mutate an existing
-   release’s assets.
+Use the [release procedure](../releases/SKILL.md) for version selection,
+tag protection, approval boundaries, signing, draft verification and
+publication. Keep the workflow checks below synchronized with the
+[scoped contract](../../../.github/workflows/AGENTS.md).
 
 ## Static checks
 
@@ -398,23 +381,7 @@ When lint reports newer Android UI artifacts, compare the AAR compile
 SDK minor version, manifest floor and transitive Compose requirements
 against the catalog and BOM before proposing pin updates.
 
-## Version selection
-
-Develop and release exclusively from `main`. Use protected annotated
-`v<SemVer>` tags. The current release workflow is intentionally pinned to
-`v2.4.0` and version code 12 and rejects prerelease publication until the
-version gate is updated. Never create a version branch. Fail the owner job for
-an incorrect ref or tag instead of silently skipping every job. Verify the tag object type and dereferenced commit
-in both checkouts. Require target SDK 37 and the expected ARM ELF class,
-machine and JNI library set before and after signing. The workflow stops
-at a verified draft. Publication via gh requires explicit authorization
-and successful distribution checks, even when authorized in advance.
-
-For each version bump, update the owner gate, version and code checks,
-draft metadata and release regressions together. Keep each release note
-paragraph or list item on a single source line for GitHub rendering.
-
-### Monero and LWS native checks
+## Monero and LWS native checks
 
 When updating the pins in the native build, update the exact commit and
 checksum checks in Tests, then regenerate the Release suite. On each ARM ABI
@@ -442,5 +409,5 @@ Reconcile job dependencies, token permissions, release gates and evidence paths
 with the actual workflows. Preserve a redacted diagnostic in the private
 incident record and keep reusable guidance in the CI guide.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [CI troubleshooting steps](../../../docs/development/ci.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

@@ -2,6 +2,7 @@
 
 ## 1. Mission and scope
 
+ANONERO builds two Android Monero wallets from one Kotlin and C++ codebase.
 Protect anonymity first. Preserve privacy, fund safety and key integrity
 throughout. Never claim these properties from static inspection or passing
 tests alone. Stop and report a conflict before weakening any safeguard.
@@ -10,6 +11,9 @@ Read this entry point for every prompt. The safety rules apply everywhere.
 Follow the closest directory instructions, then relevant skills, then
 general conventions. A narrower scope can add restrictions. Read the
 [operating guides](.agents/README.md) for the applicable work before editing.
+
+Start the [coordination procedure](.agents/skills/agent-coordination/SKILL.md)
+for each independent prompt. Use §9 for the completion gate.
 
 ## 2. Find the implementation
 
@@ -65,17 +69,19 @@ Separate verified static facts, inferences and unverified behavior.
 
 ## 6. GitHub Actions
 
-Keep all repository workflows manual via `workflow_dispatch`. Use
-`gh run list`, `gh run view` and existing logs for read-only inspection. Following a
-run with `gh run watch` grants no authority to dispatch, retry, cancel,
-approve, sign, publish or change protections. Require explicit permission
-for each such action. Bind evidence to the exact commit and attempt.
+Keep repository workflows manual via `workflow_dispatch`. Inspect existing
+runs with `gh run list` and `gh run view`. Follow a run with `gh run watch`
+only within the requested scope. Observation grants no write permission.
+Require explicit approval for each dispatch, retry, cancellation, deployment
+approval, signing, publication or protection change. Bind evidence to the
+exact commit and attempt. Use the [release procedure](.agents/skills/releases/SKILL.md)
+before any distribution decision.
 
 ## 7. Documentation map
 
 Use the [human index](docs/README.md) for product facts and
-[skill catalog](.agents/SKILLS.md) for procedures. Check [open validation](docs/development/validation.md)
-and [device coverage](docs/development/validation.md) before assuming work is complete.
+[skill catalog](.agents/SKILLS.md) for procedures. Check [open validation](docs/development/validation.md#failure-and-recovery-scenarios)
+and [device coverage](docs/development/validation.md#device-matrix) before assuming work is complete.
 
 ## 8. Git and distribution
 
@@ -97,8 +103,8 @@ checks before public distribution. A successful workflow grants no rights.
 
 ## 9. Execution and completion gate
 
-Follow the [coordination procedure](.agents/skills/agent-coordination/SKILL.md).
-These are operating rules for agents. They cannot control a host queue.
+Parallel work is limited to one independent prompt at a time. These
+instructions govern agent behavior. They cannot control the host queue.
 
 1. Process independent prompts one at a time in arrival order. Never start,
    plan or delegate a later prompt until this one closes. Apply corrections
@@ -107,7 +113,7 @@ These are operating rules for agents. They cannot control a host queue.
 2. Always launch multiple read-only subagents for initial reconnaissance
    when supported. Collect all findings before planning writes. Distribute
    substantial implementation, using successive batches when necessary.
-   Parallelism is confined to this prompt. Give each component one writer.
+   Give each component one writer. Subagents may work concurrently.
 3. Maintain a task register. All workers inherit the same limits and
    permission boundaries. Only the main agent can perform authorized
    Git or remote writes. Require explicit delegation for descendants.
@@ -126,9 +132,10 @@ These are operating rules for agents. They cannot control a host queue.
 ## Continuous Agent & Skills Maintenance
 
 For every relevant change apply the [documentation skill](.agents/skills/documentation/SKILL.md).
-Review user and developer guides, root and scoped instructions, catalog and
-skills, architecture, build, dependencies, compatibility, threat model,
-roadmap, open checks and changelog. Update affected facts only. Never add
+Review user and developer guides, root and scoped instructions,
+[SKILLS.md](.agents/SKILLS.md) and relevant `SKILL.md` files, architecture,
+build, dependencies, compatibility matrices, threat model,
+validation plan, open checks and changelog. Update affected facts only. Never add
 filler. Stale documentation blocks completion.
 
 Run `python3 scripts/validate-agent-knowledge.py --scope worktree` before
