@@ -5,6 +5,29 @@ build produces the Monero archives that the adapter links into
 `libanonero.so`. Follow both paths when reviewing a toolchain change. The
 files below hold the version and checksum declarations.
 
+## Build toolchain
+
+These are the repository's declared inputs. A resolved dependency graph,
+a build log and a packaged library answer different questions. Check each
+against the source revision under review.
+
+| Component | Selected version or target | Authority |
+| --- | --- | --- |
+| Gradle wrapper | 9.9.4, binary distribution with a SHA-256 pin | [gradle/wrapper/gradle-wrapper.properties](../../gradle/wrapper/gradle-wrapper.properties) |
+| Java | Temurin JDK 17 in CI, Java 17 source and target compatibility | [.github/workflows/test.yml](../../.github/workflows/test.yml), [app/build.gradle.kts](../../app/build.gradle.kts) |
+| Android Gradle plugin and Kotlin | AGP 9.5.3, Kotlin 2.5.0 | [build.gradle.kts](../../build.gradle.kts), [gradle/libs.versions.toml](../../gradle/libs.versions.toml) |
+| Android SDK | Compile 37.2, target 37, minimum 29 (Android 10) | [app/build.gradle.kts](../../app/build.gradle.kts) |
+| SDK packages installed by CI | Android Build Tools 37.0.0, CMake 4.1.2 for JNI | [.github/workflows/test.yml](../../.github/workflows/test.yml), [.github/workflows/release.yml](../../.github/workflows/release.yml) |
+| Android native toolchain | NDK r30 (30.0.16248370), API 29 for both ARM targets | [app/build.gradle.kts](../../app/build.gradle.kts), [external-libs/build.sh](../../external-libs/build.sh) |
+| JNI library | C++17, `arm64-v8a` and `armeabi-v7a` on Android | [app/CMakeLists.txt](../../app/CMakeLists.txt) |
+| Standalone archive build | CMake 4.4.5 in the pinned Debian container | [external-libs/build.sh](../../external-libs/build.sh), [external-libs/Containerfile](../../external-libs/Containerfile) |
+| Wallet engine and JSON reader | Monero v0.18.5.5 and monero-lws v1.0.6 | [Paired Monero and LWS update](#paired-monero-and-lws-update) |
+
+The standalone build produces archives before Gradle invokes the SDK
+copy of CMake. The Linux
+x86-64 target supports native verification and desktop JNI. Android
+ships only the two ARM architectures, including in the universal APK.
+
 ## Find the source of a version
 
 | File | What to check |
@@ -39,7 +62,7 @@ Group the compatibility checks by the behavior each dependency controls.
   profile settings and failure cases. Review changes in exception behavior
   as well as serialized bytes. The root buildscript declares AGP on its classpath
   and forces Bouncy Castle 1.87 so build-time transitive artifacts match the
-  reviewed app dependency; the app module applies `com.android.application` from
+  reviewed app dependency. The app module applies `com.android.application` from
   that root classpath with `apply(plugin = ...)` instead of resolving AGP again
   through `pluginManagement`. Recheck this override and AGP declaration when
   updating AGP.
@@ -82,6 +105,26 @@ attribution and the license for each patch.
   both `armeabi-v7a` and `arm64-v8a` archives link and that each packaged
   native library loads on its target.
 
+### What reaches the linker
+
+The native build limits Android pkg-config metadata to the target
+sysroot and selects the NDK symbol and object inspection tools. Linux
+uses the container's host toolchain. Check libzmq's resolved configuration
+and the generated Monero platform files when diagnosing tool selection.
+
+The collector checks 41 required static archives per Android ABI.
+Linux also needs `libz.a` and `monero/libwallet-crypto.a`. Other
+archives can be present in the build output. Copy failures, empty
+required files and symbolic links in place of required archives stop
+collection. The [inventory fixture](../../scripts/tests/test_native_inventory.py)
+compares those requirements with CMake imports using synthetic files.
+It cannot verify machine code, symbol resolution or runtime behavior.
+
+CI checks the native manifest before installing the Android archives.
+The [ELF inspection](../../scripts/check-wallet-elf.py) examines exported
+JNI functions and runtime dependencies in packaged APKs. Static archive
+names alone cannot identify every object the linker retained.
+
 ## Native dependency patch review
 
 A malformed or unexpected build input could change the bytes exchanged
@@ -117,9 +160,9 @@ and its build wiring together, and rebuild from the original pins.
    against the actual artifact and code path.
 2. Verify archive checksums against trusted publisher metadata. The native
    script uses SHA-256 for source downloads and a separate legacy SHA-1 check
-   for the NDK archive; replacing that pin requires the published
+   for the NDK archive. Replacing that pin requires the published
    SHA-256 digest before a native rebuild. Review the base image digest and
-   package snapshot together; the Makefile's base, snapshot and epoch pins are
+   package snapshot together. The Makefile's base, snapshot and epoch pins are
    non-overridable for production targets. Pin workflow actions to reviewed
    commit IDs.
 3. Check what the build resolves, including plugins, transitive artifacts
@@ -143,7 +186,7 @@ The requested Core KTX and Activity Compose revisions retain a minimum
 Android API below 29. Sonner requires compile SDK 37.1 and requests Compose
 UI 1.13.0. The catalog BOM supplies 1.13.1. Review the resolved graph and
 merged permissions in CI. No complete third-party license/notice inventory is
-checked in yet: verify resolved Android artifacts (including Bouncy Castle, BoofCV,
+checked in yet. Verify resolved Android artifacts (including Bouncy Castle, BoofCV,
 Hummingbird, Sonner, Haze, ZXing, and kmp-tor/Tor) and native dependencies before
 distribution. The project license is Apache-2.0, but bundled components retain
 their own licenses. Compare the [Core](https://developer.android.com/jetpack/androidx/releases/core)
@@ -234,17 +277,9 @@ Reapply from clean sources, verify all three dependency file hashes, update the
 Review the [isolated fixture and device scenarios](../build-and-release.md#native-lws-verification)
 before approving the pair.
 
-The new reader carries the Monero Project BSD-3-Clause notice in the
+The reader carries the Monero Project BSD-3-Clause notice in the
 [APK assets](../../app/src/main/assets/licenses/monero-lws.txt). Retain notices for
-Monero and RapidJSON and check the exact transitive archive inventory in both
+Monero, RapidJSON and Bytewords in the [notice inventory](../../app/src/main/assets/licenses/NOTICE.txt). Check the exact transitive archive inventory in both
 ABIs. Existing LGPL-3.0 patch and static linking obligations, including source
 availability and relinking materials, still require distribution review.
 The source comparison alone cannot establish license compliance of an APK.
-
-The native build limits Android pkg-config metadata to the target sysroot
-and uses the NDK symbol and object inspection tools. The Linux contract
-uses the container's native toolchain. Check libzmq's resolved configuration
-and the generated Monero platform files before attributing any warning to
-a compiler. The Android packages carry [license notices](../../app/src/main/assets/licenses/NOTICE.txt)
-for the wallet, reader, RapidJSON and Bytewords. Reconcile all linked inputs
-with their redistribution terms before promoting a draft.

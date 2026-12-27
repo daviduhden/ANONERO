@@ -6,16 +6,16 @@ anonymity, privacy, security, language, build, and Git policy. Read it first.
 ## 1. Module facts
 
 - Single module: `:app`. Namespace: `dev.uhden`. Application ID root: `dev.uhden`.
-- `minSdk = 29`, `compileSdk = 37` + `compileSdkMinor = 2` (API 37.2),
-  `targetSdk = 37`.
+- Keep Android 10 (API 29) as the minimum. Verify compile and target
+  levels against the [toolchain table](../docs/architecture/dependencies.md#build-toolchain).
 - Map each product source set to its application ID path under `src/dev/uhden/`. Keep its launcher foreground and non-translatable `app_name` together. Never override the name in a shared locale.
 - Flavors: `anon` (full wallet) and `nero` (view-only, `BuildConfig.VIEW_ONLY = true`).
 - Build types: `debug`, `release`, `stageNet` (debuggable, stagenet suffix).
 - ABIs: `arm64-v8a` and `armeabi-v7a`. Do not add `x86_64`.
 - The JNI adapter is built by `app/CMakeLists.txt`; Monero static archives come from
   `external-libs/<abi>/`.
-- Current JNI toolchain pins: Android SDK CMake 4.1.2 and NDK 30.0.16248370. The
-  external archives are built with CMake 4.4.5 and NDK r30; keep them coordinated.
+- Check both CMake versions and the shared NDK revision when changing
+  either the JNI build or the external archives.
 - Dependencies are declared in `gradle/libs.versions.toml`. Do not add a dependency
   directly in `app/build.gradle.kts` without a catalog entry.
 - Release builds are unsigned by design. `.github/workflows/release.yml` signs

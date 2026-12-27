@@ -43,9 +43,9 @@ Treat a failed credential rollback as an uncertain wallet state. Preserve recove
 
 ## Compatibility
 
-- Android floor: `minSdk = 29` (Android 10). `compileSdk` is 37 with
-  `compileSdkMinor = 2` (API 37.2); `targetSdk` is 37. Do not raise the floor or
-  change target behavior without a compatibility review.
+- Keep Android 10 (API 29) as the minimum. Check the [SDK levels](../docs/architecture/dependencies.md#build-toolchain)
+  against Gradle, including the minor API. Review compatibility before
+  changing target behavior.
 - Android ABIs are `arm64-v8a` and `armeabi-v7a` only. The Linux
   `x86_64` codec target and emulator do not add an Android ABI.
 - Product flavors: `anon` and `nero`. `nero` is view-only; do not add spend, decoy, or

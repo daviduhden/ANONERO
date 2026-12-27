@@ -21,8 +21,8 @@ directory also supplies the native LWS adapter and its isolated CI fixture.
 The build is intended to be reproducible. Treat every pin as a security input.
 
 - `external-libs/monero` is a git submodule. The gitlink is the authoritative Monero
-  commit. Current gitlink: `618450bc6b3c9fc87f82156c9b6153f6af00b814` (README:
-  `v0.18.5.5`).
+  commit. Compare it with the [paired dependency record](../docs/architecture/dependencies.md#paired-monero-and-lws-update)
+  and review both upstream revisions together.
 - `build.sh` pins dependency versions and SHA-256/SHA-1 hashes together. Never change
   a version without changing its hash and verifying the source.
 - `Containerfile` pins the base image by digest and the Debian snapshot date.
@@ -188,7 +188,7 @@ the index against the pinned tree and reject mismatches without merging.
 
 ### LWS build boundary
 
-Pin monero-lws v1.0.6 at `59bd4984b768eb349953bae7269c8b216f301c11`.
+Check the monero-lws commit in `build.sh` against the paired record.
 Verify the codeload digest before extracting only src/wire. The container
 copies the local adapter alongside wallet2. Keep the transport in wallet2,
 remove response snippets from the upstream JSON error path, and review the exact
