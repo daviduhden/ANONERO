@@ -10,8 +10,8 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   `run_instrumented`; every job checks out the dispatched `${{ github.sha }}` directly,
   with no revision-redirect input and no authorization-job commit output. Jobs:
   - `authorize`: owner gate; every other job needs it.
-  - `unit`: JVM unit tests for `anon` and `nero`.
-  - `lint`: Android Lint for both flavors; uploads HTML/XML reports.
+  - `unit`: require JVM results for both flavors in debug, stageNet and release.
+  - `lint`: verify all six XML reports and upload HTML/XML reports.
   - `jni-contract`: JNI/source contracts, native diagnostic policy, anonymity boundaries,
     Kotlin cancellation imports, shared-job synchronization, and the Python static-checker
     regression suite (`scripts/tests`).
@@ -19,8 +19,10 @@ authoritative for anonymity, privacy, security, language, build, and Git policy.
   - `native-language-policy`: rejects project-owned Java sources.
   - `native`: builds the pinned native Monero and dependency archives for the JNI
     adapter after verifying the submodule and patch series are present.
-  - `assemble`: links `libanonero.so` and verifies the API 29 floor even when instrumented
-    tests are skipped.
+  - `assemble`: verify unsplit debug APKs and the API 29 floor even when
+    instrumented tests are skipped. Restore ABI splits for stageNet and unsigned
+    release. Check both ARM outputs and the universal APK per variant on the
+    runner. Keep uploads scoped to debug and protected release inputs separate.
   - `instrumented`: API 35 emulator tests after `native` and `assemble`.
 - `release.yml` — manual `workflow_dispatch` only. Inputs:
   - `tag`: existing `v2.4.0` tag to build; required.

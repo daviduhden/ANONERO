@@ -338,6 +338,12 @@ both setup actions free of Gradle dependency caches.
 
 Use the same result checker inside and after the emulator. Inspect per-case logcat and suite output for sanitizer findings even on a zero exit. Preserve the first attempt before retry overwrites the report tree.
 
+Match each JVM and lint verdict to its flavor and build type. Check debug,
+stageNet and release independently. Keep the split override limited to
+debug assembly and instrumentation. A pair of identical single-ABI APKs
+cannot substitute for the universal output. Check ELF headers and exports
+on the runner before accepting the split set.
+
 Inspect the Gradle step that assembles androidTest APKs for Kotlin warnings too:
 a deprecated test API only used by that source set can be absent from the lint,
 main assembly, and JVM logs. Confirm each flavor's lint XML and instrumentation

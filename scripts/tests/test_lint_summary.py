@@ -85,6 +85,20 @@ class LintSummaryTest(unittest.TestCase):
             self.assertIn("NERO: 0 error(s), 1 warning(s)", stdout)
             self.assertIn("lint-reports-anon-nero-1-1", stdout)
 
+    def test_verify_only_rejects_lint_errors_without_printing_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            reports = Path(directory)
+            for variant in ("Debug", "StageNet", "Release"):
+                self.write_report(reports, "anon", variant, "<issues/>")
+                for severity in ("Fatal", "Error", "Warning"):
+                    body = f'<issues><issue severity="{severity}" message="private"/></issues>'
+                    self.write_report(reports, "nero", variant, body)
+                    code, stdout, stderr = self.run_main(
+                        "--variant", variant, "--reports-dir", directory, "--verify-only"
+                    )
+                    self.assertEqual(code, int(severity != "Warning"))
+                    self.assertNotIn("private", stdout + stderr)
+
     def test_verify_only_fails_closed_on_missing_or_invalid_reports(self):
         with tempfile.TemporaryDirectory() as directory:
             reports = Path(directory)

@@ -46,7 +46,7 @@ SANITIZER = re.compile(
 )
 
 
-def validated_report(path: Path) -> tuple[int, list[ET.Element]]:
+def validated_report(path: Path, *, for_retry: bool = False) -> tuple[int, list[ET.Element]]:
     root = ET.parse(path).getroot()
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError("Unexpected JUnit root")
@@ -55,9 +55,15 @@ def validated_report(path: Path) -> tuple[int, list[ET.Element]]:
             diagnostic = " ".join([*node.attrib.values(), *node.itertext()])
             if SANITIZER.search(diagnostic):
                 raise ValueError("Sanitizer diagnostic in JUnit report")
+            if for_retry:
+                normalized = " ".join(diagnostic.casefold().split())
+                if any(marker in normalized for marker in NON_RETRYABLE):
+                    raise ValueError("Non-retryable diagnostic in JUnit report")
     for suite in root.iter():
         if suite.tag not in {"testsuite", "testsuites"}:
             continue
+        if for_retry and int(suite.get("tests", "0")) <= 0:
+            raise ValueError("Empty JUnit suite cannot justify a retry")
         for counter, element in (
             ("tests", "testcase"),
             ("failures", "failure"),
@@ -75,9 +81,7 @@ def attach_only(reports: list[Path]) -> bool:
     seen_attach = False
     try:
         for report in reports:
-            tests, issues = validated_report(report)
-            if not issues and tests == 0:
-                return False
+            _, issues = validated_report(report, for_retry=True)
             for issue in issues:
                 message = f"{issue.get('message', '')} {''.join(issue.itertext())}".casefold()
                 if "failed to attach" not in message or any(
@@ -113,9 +117,11 @@ def require_passing_suites(reports: list[Path], flavor: str) -> None:
 
 
 def verify_unit_results(root: Path) -> None:
-    for flavor in ("anon", "nero"):
-        directory = root / f"test{flavor.capitalize()}DebugUnitTest"
-        require_passing_suites(sorted(directory.glob("TEST-*.xml")), flavor)
+    for flavor in ("Anon", "Nero"):
+        for build_type in ("Debug", "StageNet", "Release"):
+            variant = f"{flavor}{build_type}"
+            directory = root / f"test{variant}UnitTest"
+            require_passing_suites(sorted(directory.glob("TEST-*.xml")), variant)
 
 
 def verify_results(root: Path) -> None:

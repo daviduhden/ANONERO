@@ -119,6 +119,18 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
                         "\n".join(chunk.splitlines()[:8]),
                     )
 
+    def test_each_variant_has_unit_lint_and_assembly_tasks(self):
+        for workflow in (self.source, self.release):
+            jobs = SYNC.job_map(workflow.split("\njobs:\n", 1)[1])
+            for flavor in ("Anon", "Nero"):
+                for build_type in ("Debug", "StageNet", "Release"):
+                    variant = flavor + build_type
+                    self.assertIn(f":app:test{variant}UnitTest", jobs["unit"])
+                    self.assertIn(f":app:lint{variant}", jobs["lint"])
+                    self.assertIn(f":app:assemble{variant}", jobs["assemble"])
+            self.assertIn("scripts/check-debug-apk.py --splits", jobs["assemble"])
+            self.assertIn("path: app/build/outputs/apk/*/debug/*.apk", jobs["assemble"])
+
     def test_lint_cache_is_read_only(self):
         lint = self.source.split("\n  lint:\n", 1)[1].split("\n  jni-contract:\n", 1)[0]
         self.assertIn("          cache-read-only: true\n", lint)

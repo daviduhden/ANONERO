@@ -104,7 +104,9 @@ suite and release workflow execute the same checks:
   Build Tools 37 `aapt2 dump badging` omits the instrumentation element, so read
   `targetPackage` from `aapt2 dump xmltree --file AndroidManifest.xml` instead.
 - [lint-summary.py](../../.github/scripts/lint-summary.py) verifies both
-  lint XML reports use the `<issues>` root and writes only per-flavor counts.
+  lint XML reports for each build type. Verification rejects missing reports,
+  malformed XML, unexpected roots and Error or Fatal findings. The summary
+  prints only counts and the artifact name.
 - [check-kotlin-cpp-policy.sh](../../.github/scripts/check-kotlin-cpp-policy.sh)
   rejects project-owned Java sources.
 - [install-native-archives.sh](../../.github/scripts/install-native-archives.sh)
@@ -113,7 +115,8 @@ suite and release workflow execute the same checks:
   eligible pre-task Maven Central 429 and rejects task/compilation/mixed failures.
 - [run-instrumented.sh](../../.github/scripts/run-instrumented.sh) waits for
   guest services, orchestrates both flavors, captures diagnostics, and retries
-  only attachment-only failures from a healthy guest.
+  attachment failures on a healthy guest. Empty nested suites and conflicting
+  crash or installation messages in captured JUnit output rule out a retry.
 
 ## Instrumented test source
 

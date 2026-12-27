@@ -4,6 +4,12 @@ Entries describe changes in source. Check [published releases](https://github.co
 for available APKs. A tag or successful build alone does not establish
 public availability.
 
+## Unreleased
+
+- Retry failed stealth notification updates during wallet synchronization.
+- Check JVM tests, Android Lint and native packaging for both products across
+  debug, stageNet and release builds in the manual test suite.
+
 ## 2.4.0
 
 - Update Monero to v0.18.5.5 and use the monero-lws v1.0.6 JSON reader in the native wallet.

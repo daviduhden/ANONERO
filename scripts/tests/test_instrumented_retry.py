@@ -116,17 +116,30 @@ class InstrumentedRetryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_logs(root, "anon", require_present=True)
 
-    def test_unit_result_requires_both_variant_reports(self):
+    def test_unit_result_requires_every_flavor_and_build_type(self):
         verify = runpy.run_path(str(ROOT / "scripts/check-test-reports.py"))["verify_unit_results"]
         root = Path(self.temp.name)
-        for flavor in ("Anon", "Nero"):
-            variant = root / f"test{flavor}DebugUnitTest"
-            variant.mkdir()
-            (variant / "TEST-case.xml").write_text('<testsuite tests="1"><testcase/></testsuite>')
-            if flavor == "Anon":
-                with self.assertRaises(ValueError):
-                    verify(root)
+        reports = {}
+        valid = '<testsuite tests="1"><testcase/></testsuite>'
+        for variant in (
+            "AnonDebug",
+            "AnonStageNet",
+            "AnonRelease",
+            "NeroDebug",
+            "NeroStageNet",
+            "NeroRelease",
+        ):
+            directory = root / f"test{variant}UnitTest"
+            directory.mkdir()
+            reports[variant] = directory / "TEST-case.xml"
+            reports[variant].write_text(valid)
         verify(root)
+        for variant, report in reports.items():
+            with self.subTest(variant=variant):
+                report.unlink()
+                with self.assertRaisesRegex(ValueError, variant):
+                    verify(root)
+                report.write_text(valid)
 
     def test_an_attach_failure_cannot_hide_another_failure(self):
         attach = self.report(
@@ -147,6 +160,33 @@ class InstrumentedRetryTest(unittest.TestCase):
         self.assertFalse(attach_only([]))
         self.assertFalse(attach_only([self.report("empty.xml", '<testsuite tests="0"/>')]))
         self.assertFalse(attach_only([self.report("broken.xml", "<testsuite")]))
+
+    def test_attach_without_cases_is_not_retryable_even_in_an_aggregate(self):
+        empty = '<testsuite tests="0" failures="1"><failure>failed to attach</failure></testsuite>'
+        passing = '<testsuite tests="1"><testcase/></testsuite>'
+        nested = f'<testsuites tests="1" failures="1">{passing}{empty}</testsuites>'
+        for xml in (empty, nested):
+            with self.subTest(xml=xml):
+                self.assertFalse(attach_only([self.report("empty.xml", xml)]))
+
+    def test_attach_cannot_override_diagnostics_in_other_suite_output(self):
+        attach = (
+            '<testsuite tests="1" errors="1"><testcase>'
+            "<error>failed to attach</error></testcase></testsuite>"
+        )
+        for output in (
+            "<system-err>Process\nCRASHED</system-err>",
+            "<system-out>Failed to install</system-out>",
+        ):
+            with self.subTest(output=output):
+                other = f'<testsuite tests="1"><testcase/>{output}</testsuite>'
+                nested = f'<testsuites tests="2" errors="1">{attach}{other}</testsuites>'
+                self.assertFalse(attach_only([self.report("nested.xml", nested)]))
+                self.assertFalse(
+                    attach_only(
+                        [self.report("attach.xml", attach), self.report("other.xml", other)]
+                    )
+                )
 
     def test_successful_retry_preserves_other_flavor_gradle_failure(self):
         runner = Path(self.temp.name)

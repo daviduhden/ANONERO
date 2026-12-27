@@ -48,6 +48,30 @@ class DebugApkTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         CHECK.verify(apk)
 
+    def test_splits_require_distinct_arm_outputs_and_universal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, abis in (
+                ("arm", ["armeabi-v7a"]),
+                ("arm64", ["arm64-v8a"]),
+                ("universal", ["arm64-v8a", "armeabi-v7a"]),
+            ):
+                with ZipFile(root / f"{name}.apk", "w") as archive:
+                    for abi in abis:
+                        elf_class, machine = CHECK.EXPECTED[abi]
+                        header = bytearray(20)
+                        header[:6] = b"\x7fELF" + bytes([elf_class, 1])
+                        header[16:20] = bytes([3, 0, machine, 0])
+                        archive.writestr(f"lib/{abi}/libanonero.so", header)
+            CHECK.verify_splits(root)
+            universal = root / "universal.apk"
+            universal.unlink()
+            with self.assertRaises(ValueError):
+                CHECK.verify_splits(root)
+            universal.write_bytes((root / "arm.apk").read_bytes())
+            with self.assertRaises(ValueError):
+                CHECK.verify_splits(root)
+
     def test_debug_verifier_reads_instrumentation_target_from_manifest_tree(self):
         import os
         import stat

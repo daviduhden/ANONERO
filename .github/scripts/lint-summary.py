@@ -17,7 +17,7 @@
 
 """Verify lint XML reports and print a bounded Markdown summary.
 
---verify-only fails closed on missing reports and malformed XML; summary mode prints
+--verify-only fails closed on missing reports, malformed XML and lint errors; summary mode prints
 only per-flavor counts and the artifact name. Raw lint messages are never copied into
 the workflow summary.
 """
@@ -46,7 +46,7 @@ def lint_report(path: Path) -> tuple[int, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", choices=("Debug", "Release"), default="Debug")
+    parser.add_argument("--variant", choices=("Debug", "StageNet", "Release"), default="Debug")
     parser.add_argument("--reports-dir", type=Path, default=reports_dir_default())
     parser.add_argument("--artifact", default="")
     parser.add_argument("--verify-only", action="store_true")
@@ -67,11 +67,14 @@ def main() -> int:
         reports_by_flavor[flavor] = (errors, warnings)
 
     if args.verify_only:
-        if missing:
-            for flavor, report in missing:
-                print(f"::error::Missing lint XML report for {flavor}: {report}", file=sys.stderr)
-            return 1
-        return 0
+        failed = bool(missing)
+        for flavor, report in missing:
+            print(f"::error::Missing lint XML report for {flavor}: {report}", file=sys.stderr)
+        for flavor, (errors, _) in reports_by_flavor.items():
+            if errors:
+                print(f"::error::{flavor}{args.variant} has {errors} lint errors", file=sys.stderr)
+                failed = True
+        return int(failed)
 
     print(f"## Android Lint (ANON + NERO, {args.variant})")
     print()

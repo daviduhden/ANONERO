@@ -105,16 +105,21 @@ configuration and administrative procedures.
 | Job | Purpose |
 | --- | --- |
 | `authorize` | Owner gate; every other job needs it |
-| `unit` | `:app:testAnonDebugUnitTest` and `:app:testNeroDebugUnitTest` |
-| `lint` | Android Lint for both flavors; uploads HTML/XML reports |
-| `assemble` | Links `libanonero.so` and checks the API 29 floor without an emulator |
+| `unit` | Runs JVM tests for both flavors in debug, stageNet and release |
+| `lint` | Checks all six variants and uploads HTML/XML reports |
+| `assemble` | Verifies the debug API 29 floor and JNI libraries in all six variants |
 | `jni-contract` | `scripts/check-jni-contract.py`, `check-native-diagnostics.py`, `check-anonymity-boundaries.py`, `check-kotlin-cancellation.py`, `sync-release-test-jobs.py --check`, and the `scripts/tests` regression suite |
 | `i18n` | `python3 scripts/check-i18n.py` (locale parity, plural quantities, placeholders/formats, untranslated values, duplicate keys, raw/edge whitespace, unresolved R/@ references, hardcoded Kotlin/XML text across main and flavor resources) |
 | `native-language-policy` | Rejects project-owned Java sources |
 | `native` | Verifies the Monero submodule/patch series, then builds the pinned archives |
 | `instrumented` | API 35 emulator tests after `native` and `assemble` |
 
-The instrumented job builds both flavors before starting an API 35 x86_64
+The assembly job keeps the debug APKs unsplit for installation. It also
+checks both ARM splits and the universal APK for stageNet and unsigned
+release builds on the runner. Only the debug APKs leave this job. The
+protected release job builds its own unsigned inputs.
+
+The instrumented job builds both debug flavors before starting an API 35 x86_64
 emulator with ARM translation. Physical ARM devices still need separate checks.
 It disables ABI splits for installation, checks the API floor and native
 library, and uses software emulation when KVM is unavailable. Require

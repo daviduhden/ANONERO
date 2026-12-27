@@ -137,7 +137,11 @@ jobs:
           set -euo pipefail
           bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace \
             :app:testAnonDebugUnitTest \
-            :app:testNeroDebugUnitTest
+            :app:testNeroDebugUnitTest \
+            :app:testAnonStageNetUnitTest \
+            :app:testNeroStageNetUnitTest \
+            :app:testAnonReleaseUnitTest \
+            :app:testNeroReleaseUnitTest
 
       - name: Verify JVM unit test results
         if: always()
@@ -155,10 +159,10 @@ jobs:
         with:
           name: unit-test-reports-anon-nero-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            app/build/test-results/testAnonDebugUnitTest/**
-            app/build/test-results/testNeroDebugUnitTest/**
-            app/build/reports/tests/testAnonDebugUnitTest/**
-            app/build/reports/tests/testNeroDebugUnitTest/**
+            app/build/test-results/testAnon*UnitTest/**
+            app/build/test-results/testNero*UnitTest/**
+            app/build/reports/tests/testAnon*UnitTest/**
+            app/build/reports/tests/testNero*UnitTest/**
             app/build/reports/problems/problems-report.html
             build/reports/problems/problems-report.html
           if-no-files-found: warn
@@ -205,20 +209,32 @@ jobs:
 
       - name: Run Android Lint (ANON + NERO)
         shell: bash
-        run: bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace :app:lintAnonDebug :app:lintNeroDebug
+        run: |
+          bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace \
+            :app:lintAnonDebug \
+            :app:lintNeroDebug \
+            :app:lintAnonStageNet \
+            :app:lintNeroStageNet \
+            :app:lintAnonRelease \
+            :app:lintNeroRelease
 
       - name: Verify Android Lint reports (ANON + NERO)
         shell: bash
-        run: python3 .github/scripts/lint-summary.py --variant Debug --verify-only
+        run: |
+          for variant in Debug StageNet Release; do
+            python3 .github/scripts/lint-summary.py --variant "$variant" --verify-only
+          done
 
       - name: Write lint summary
         if: always()
         shell: bash
         run: |
           set -euo pipefail
-          python3 .github/scripts/lint-summary.py --variant Debug \
-            --artifact "lint-reports-anon-nero-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            >> "$GITHUB_STEP_SUMMARY"
+          for variant in Debug StageNet Release; do
+            python3 .github/scripts/lint-summary.py --variant "$variant" \
+              --artifact "lint-reports-anon-nero-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload lint reports (ANON + NERO)
         if: always()
@@ -472,7 +488,7 @@ jobs:
           retention-days: 7
 
   assemble:
-    name: Assemble debug APKs and link JNI
+    name: Assemble all Android variants and link JNI
     needs: [authorize, native]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -532,6 +548,18 @@ jobs:
           python3 scripts/check-wallet-elf.py app/build/outputs/apk/*/debug/*.apk
           printf -- "- Artifact: \`debug-apks-anon-nero-%s-%s\`\n" \
             "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify stageNet and unsigned release splits on the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/run-gradle-ci.sh --no-daemon --continue --stacktrace \
+            :app:assembleAnonStageNet :app:assembleNeroStageNet \
+            :app:assembleAnonRelease :app:assembleNeroRelease
+          for directory in app/build/outputs/apk/{anon,nero}/{stageNet,release}; do
+            python3 scripts/check-debug-apk.py --splits "$directory"
+            python3 scripts/check-wallet-elf.py "$directory"/*.apk
+          done
 
       - name: Upload debug APKs (ANON + NERO)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
