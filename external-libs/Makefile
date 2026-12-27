@@ -64,7 +64,7 @@ image: patches
 
 # Built inside the archives' own image, so it links against that glibc -- a host build
 # would raise the minimum glibc for everyone running the desktop app.
-$(LIBANON): linux-x86_64 include/wallet2_api.h ../app/CMakeLists.txt ../app/src/main/cpp/anonero.cpp
+$(LIBANON): linux-x86_64 include/wallet2_api.h ../app/CMakeLists.txt ../app/src/main/cpp/anonero.cpp ../app/src/main/cpp/anonero.h
 	@echo "==> libanonero.so (linux-x86_64)"
 	# :Z makes the bind mount usable on SELinux hosts; HOME=/tmp gives CMake a
 	# writable cache directory when the container user is the invoking user.

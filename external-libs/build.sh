@@ -418,30 +418,47 @@ step_monero() {
             --target wallet_api polyseed_wrapper
     fi
     cd "$MONERO/build/release" && mkdir -p lib
-    find . -path ./lib -prune -o -name '*.a' -exec cp '{}' lib \;
+    find . -path ./lib -prune -o -name '*.a' -exec cp -t lib -- {} +
 }
 
 # Stage dependency and wallet2 archives separately for the app's CMake imports.
 # Check required files directly because find succeeds when it matches nothing.
 step_collect() {
     mkdir -p "$OUT/monero"
-    find "$PREFIX/lib" -maxdepth 1 -name '*.a' -exec cp -a {} "$OUT"/ \; 2>/dev/null || true
+    find "$PREFIX/lib" -maxdepth 1 -name '*.a' -exec cp -a -t "$OUT" -- {} +
     cp -a "$MONERO"/build/release/lib/. "$OUT"/monero/
-    local missing=0 l
-    for l in libwallet_api.a libwallet.a libcryptonote_core.a libcryptonote_basic.a libringct.a \
-        libcncrypto.a libcommon.a libepee.a libdevice.a libmnemonics.a libpolyseed_wrapper.a \
-        libeasylogging.a liblmdb.a libblocks.a libcheckpoints.a libmultisig.a libversion.a \
-        libnet.a librandomx.a libhardforks.a librpc_base.a libblockchain_db.a \
-        libringct_basic.a libcryptonote_format_utils_basic.a libbc-ur.a; do
-        [ -s "$OUT/monero/$l" ] || {
-            echo "MISSING monero/$l" >&2
+    # Match the imported locations in app/CMakeLists.txt. Only Linux links
+    # wallet-crypto and our own zlib archive.
+    local required=(
+        libsodium.a libcrypto.a libssl.a libpolyseed.a libutf8proc.a libunbound.a
+        libboost_chrono.a libboost_date_time.a libboost_filesystem.a
+        libboost_program_options.a libboost_regex.a libboost_serialization.a
+        libboost_system.a libboost_thread.a libboost_wserialization.a
+        monero/libwallet_api.a monero/libwallet.a monero/libcryptonote_core.a
+        monero/libcryptonote_basic.a monero/libringct.a monero/libcncrypto.a
+        monero/libcommon.a monero/libepee.a monero/libdevice.a monero/libdevice_trezor.a
+        monero/libmnemonics.a monero/libpolyseed_wrapper.a monero/libeasylogging.a
+        monero/liblmdb.a monero/libblocks.a monero/libcheckpoints.a monero/libmultisig.a
+        monero/libversion.a monero/libnet.a monero/librandomx.a monero/libhardforks.a
+        monero/librpc_base.a monero/libblockchain_db.a monero/libringct_basic.a
+        monero/libcryptonote_format_utils_basic.a monero/libbc-ur.a
+    )
+    if ! android; then
+        required+=(libz.a monero/libwallet-crypto.a)
+    fi
+    local missing=0 archive source_file
+    for archive in "${required[@]}"; do
+        # A previous collection in OUT cannot stand in for a missing input.
+        source_file="$PREFIX/lib/$archive"
+        if [[ "$archive" == monero/* ]]; then
+            source_file="$MONERO/build/release/lib/${archive#monero/}"
+        fi
+        if [[ ! -f "$source_file" || -L "$source_file" ||
+            ! -f "$OUT/$archive" || ! -s "$OUT/$archive" || -L "$OUT/$archive" ]]; then
+            echo "Missing or invalid archive: $archive" >&2
             missing=1
-        }
+        fi
     done
-    [ -s "$OUT/libpolyseed.a" ] || {
-        echo "MISSING libpolyseed.a" >&2
-        missing=1
-    }
     [ "$missing" -eq 0 ] || {
         echo "incomplete build for $TARGET" >&2
         exit 1

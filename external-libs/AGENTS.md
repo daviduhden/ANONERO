@@ -75,7 +75,13 @@ The intended CI flow:
 5. The Android build links `app/src/main/cpp/anonero.cpp` against them.
 
 The desktop target (`linux-x86_64`) produces `libanonero.so` for desktop use and is not
-part of Android releases.
+part of Android releases. Track both the JNI source and header in its link rule.
+
+Keep the collection list in `build.sh` synchronized with the imported archive
+paths in `app/CMakeLists.txt`. Propagate copy failures and require nonempty,
+regular files before staging. Linux additionally needs `libz.a` and
+`monero/libwallet-crypto.a`. Check the synthetic collection fixture in
+`scripts/tests/test_native_inventory.py` when changing any import.
 
 ## 5. Patch series
 

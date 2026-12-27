@@ -19,6 +19,7 @@
 
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -75,6 +76,80 @@ class NativePatchGuardTest(unittest.TestCase):
                     ["awk", "-f", str(guard)], input=original + method, text=True, check=False
                 )
                 self.assertEqual(result.returncode, expected)
+
+
+class NativeCollectionTest(unittest.TestCase):
+    def test_collection_requires_every_jni_import(self):
+        cmake = (ROOT / "app/CMakeLists.txt").read_text(encoding="utf-8")
+        imports = set(re.findall(r"\${ANON_ABI}/([\w/-]+\.a)\)", cmake))
+        linux_only = {"libz.a", "monero/libwallet-crypto.a"}
+        self.assertTrue(linux_only < imports)
+        for target in ("android32", "android64", "linux"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                ndk = root / "ndk"
+                prefix = root / "prefix"
+                if target != "linux":
+                    prefix = ndk / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr"
+                monero = root / "monero"
+                libraries = monero / "build/release/lib"
+                libraries.mkdir(parents=True)
+                env = dict(
+                    os.environ,
+                    TARGET=target,
+                    NDK=str(ndk),
+                    PREFIX=str(prefix),
+                    MONERO=str(monero),
+                    OUT=str(root / "out"),
+                    WORK=str(root),
+                    SRC=str(root / "src"),
+                )
+                required = imports if target == "linux" else imports - linux_only
+                for name in required:
+                    parent = libraries if name.startswith("monero/") else prefix / "lib"
+                    parent.mkdir(parents=True, exist_ok=True)
+                    (parent / Path(name).name).touch()
+                command = ["bash", str(ROOT / "external-libs/build.sh"), "collect"]
+                failed = subprocess.run(
+                    command,
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(failed.returncode, 1, repr(failed))
+                self.assertCountEqual(
+                    failed.stderr.splitlines(),
+                    [f"Missing or invalid archive: {name}" for name in required]
+                    + [f"incomplete build for {target}"],
+                )
+                for parent in (libraries, prefix / "lib"):
+                    for path in parent.glob("*.a"):
+                        path.write_bytes(b"synthetic archive")
+                subprocess.run(command, cwd=root, env=env, check=True, timeout=10)
+
+                # Reuse OUT to ensure a previous collection cannot mask a missing source.
+                archive = prefix / "lib/libcrypto.a"
+                archive.unlink()
+                missing = subprocess.run(
+                    command, cwd=root, env=env, capture_output=True, text=True, timeout=10
+                )
+                self.assertEqual(missing.returncode, 1, repr(missing))
+                self.assertIn("Missing or invalid archive: libcrypto.a", missing.stderr)
+
+                # A nonempty symlink target must not satisfy a required import.
+                archive.symlink_to("libssl.a")
+                failed = subprocess.run(
+                    command,
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                self.assertEqual(failed.returncode, 1, repr(failed))
+                self.assertIn("Missing or invalid archive: libcrypto.a", failed.stderr)
 
 
 class NativeInventoryTest(unittest.TestCase):
