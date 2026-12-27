@@ -276,5 +276,5 @@ For each new exposure surface, identify what lock, profile change and wipe can
 revoke. Document what may already have reached another app or an external
 provider.
 
-Follow the [validation guide](../../validation.md) and review the
-[skills index](../../SKILLS.md) when the procedure changes.
+Review the [lock, decoy and wipe instructions](../../../docs/user/privacy.md)
+and apply the [documentation procedure](../documentation/SKILL.md).

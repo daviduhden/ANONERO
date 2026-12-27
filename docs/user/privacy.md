@@ -7,11 +7,14 @@ can learn. See the [security model](../security/threat-model.md) for limits.
 ## Lock the wallet and limit previews
 
 1. Set a device screen lock and a separate wallet PIN. To change the
-   wallet PIN, use **Settings → Change PIN**. Keep the seed passphrase
-   and [backup credentials](backups.md) separately.
+   wallet PIN, use **Settings → Change PIN**. Enter the current PIN,
+   then choose and confirm a new one. Wait for the success message.
+   Keep the seed passphrase and [backup credentials](backups.md)
+   separately. A new PIN cannot replace either.
 2. In **Settings**, enable **Stealth mode** to hide amounts, redact
    notification text and suppress new persistent logs. Check **Auto-lock
-   in stealth mode** if you want the wallet to lock when the app stops.
+   in stealth mode** for extra protection when leaving the app.
+   Opening a permission dialog or file picker can leave it unlocked.
 3. Close sensitive screens and tap the **Lock** icon on the transaction
    screen. Verify the wallet is locked before handing over the device.
    Android can keep an app visible during multitasking.
@@ -23,7 +26,11 @@ can learn. See the [security model](../security/threat-model.md) for limits.
 The app requests screen capture protection even with stealth off. A
 privileged recorder, accessibility service, compromised device or
 external camera may still observe sensitive content. Notification timing
-and the presence of the app can also reveal activity.
+and the presence of the app can also reveal activity. Check the
+notification after enabling stealth. A previous notice may remain
+visible if Android rejects the update. Automatic retries during sync
+were added [after version 2.4.0](../../CHANGELOG.md).
+Earlier previews may already have been seen or recorded.
 
 The wallet marks clipboard entries sensitive and requests removal after
 60 seconds. Clipboard history, another app or a stopped wallet process
@@ -32,12 +39,15 @@ can leave copies. Prefer a private direct QR exchange for sensitive data.
 ## Set up a decoy in ANON
 
 A decoy is a separate wallet with real credentials and its own funds.
-It cannot provide plausible deniability. Someone with access to the
-device's files may discover both profiles.
+The duress PIN opens that wallet at startup. It does not alert anyone
+or erase the main wallet. A decoy cannot provide plausible deniability.
+Someone with access to the device's files may discover both profiles.
 
 1. From ANON's main profile open **Settings → Decoy wallet & duress PIN**.
-   Choose a different seed passphrase and a different PIN from the main
-   wallet. NERO cannot create a decoy.
+   Choose **Set up decoy wallet**. Enter and confirm a separate seed
+   passphrase of at least eight characters. Choose **Continue** and
+   set a duress PIN different from your main PIN. NERO cannot create
+   a decoy.
 2. Record the decoy seed and passphrase privately before acknowledging
    the seed. Main-wallet backups exclude the decoy. If setup is interrupted,
    inspect the recovery controls before considering removal.
@@ -50,7 +60,10 @@ device's files may discover both profiles.
 
 The node catalog, logs, cache, Tor state and external providers can link
 both profiles. Separate wallet files cannot establish separate circuits.
-Before removing the decoy, verify its recovery material or move its funds.
+From the main wallet, return to **Decoy wallet & duress PIN** to
+**Change duress PIN**. **Remove decoy wallet** deletes the decoy
+wallet file, its local key and duress PIN. Verify its recovery
+material or move its funds before confirming removal.
 
 ## Wipe only after confirming recovery
 

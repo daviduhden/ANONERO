@@ -27,9 +27,14 @@ recovery and creates another sensitive copy. Read the
 
 - **XMR** is the unit of Monero. A wallet uses keys to find and spend
   outputs recorded on the blockchain.
-- **Seed** means the recovery words. An optional seed passphrase changes
-  which wallet the words recover. The app PIN unlocks local access. A
-  backup password protects a file. Keep their purposes separate.
+- **Seed** means the ordered recovery words. The **seed passphrase**
+  affects which wallet the words recover. ANON requires one for creation
+  and [recovery from words](../user/wallet-setup.md#restore-anon-from-words).
+  The **wallet PIN** unlocks local access. The **backup password**
+  protects a version 4 file. Keep these credentials separate.
+- A **restore height** is the block number where the wallet starts
+  looking for past payments. A late start can hide earlier payments.
+  **Synchronization** brings the wallet's view of payments up to date.
 - A **private spend key** authorizes spending. A **private view key**
   lets its holder identify incoming funds. Treat even a view-only QR
   code as private. A **public address** is what you give a payer.
@@ -44,6 +49,17 @@ recovery and creates another sensitive copy. Read the
   locked after confirmation. A pending transaction may already have left
   your device even if you saw a timeout.
 
+## From request to payment
+
+A **payment request** can carry an address, amount and optional payment
+ID. Check the request independently. An **unsigned transaction** is a
+proposed payment. **Signing** authorizes spending. **Broadcasting** gives
+the signed transaction to the network. A signed file can remain usable
+after you close the app. See [offline signing](../user/offline-signing.md).
+
+A **message signature** covers text. It can associate a statement with
+an address. It cannot establish that a payment took place.
+
 ## How a wallet connects
 
 **RPC** is the interface a wallet uses to ask a node for blockchain data
@@ -57,6 +73,11 @@ context where an address is interpreted. Through a proxy, this can be
 the proxy host. **Clearnet** refers here to ordinary network destinations
 outside the onion and I2P address spaces. It does not specify whether
 the connection uses TLS.
+
+**TLS** protects data on the connection to the service and requires
+the server to present a valid certificate. A **VPN** routes traffic
+through a provider. Android can exclude individual apps from a VPN.
+**Tor** and **I2P** use separate networks with different destinations.
 
 See [connection choices](../user/networking.md) and the
 [wallet guides](../README.md#use-the-wallet).

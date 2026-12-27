@@ -56,5 +56,6 @@ CI or device evidence for both products. Static parity cannot establish them.
 ## Maintenance & Continuous Learning
 
 When a locale or product changes, reconcile the directory list, quantities,
-label paths, supported language selection and checker fixtures. Update the
-[skills index](../../SKILLS.md) and use the [validation guide](../../validation.md).
+label paths, supported language selection and checker fixtures. Review the
+[language instructions](../../../docs/user/privacy.md#appearance-and-language)
+and apply the [documentation procedure](../documentation/SKILL.md).
