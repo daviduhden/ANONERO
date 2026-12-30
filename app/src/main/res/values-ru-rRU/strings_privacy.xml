@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="settings_save_failed">Не удалось сохранить настройку. Проверьте выбранное значение и повторите попытку.</string>
+    <string name="privacy_save_failed">Защита пока включена. Сохранить настройку не удалось. Проверьте её после перезапуска приложения.</string>
+    <string name="settings_wipe_supporting">Удалить активный кошелёк и его локальные ключи</string>
+    <string name="wipe_limits">Приложение также очищает общие журналы, кеш и данные Tor. Внешние резервные копии и удалённые записи сохраняются. На флеш-памяти могут остаться следы.</string>
+    <string name="wipe_recovery_verified">Я проверил seed-фразу и парольную фразу к ней.</string>
+    <string name="wipe_signer_verified">У меня сохранился доступ к кошельку для подписи.</string>
+    <string name="duress_pin_updating">Изменение PIN принуждения…</string>
+    <string name="decoy_removing">Удаление ложного кошелька…</string>
+    <string name="decoy_removed">Ложный кошелёк удалён.</string>
+    <string name="decoy_remove_failed">Не удалось завершить удаление. Сохраните оставшиеся файлы и проверьте данные для восстановления перед повторной попыткой.</string>
+    <string name="decoy_incomplete">Обнаружены данные ложного кошелька. Перед удалением проверьте seed-фразу и парольную фразу. Удаление данных может сделать восстановление невозможным.</string>
+    <string name="decoy_status_failed">Не удалось проверить ложный кошелёк. Повторите попытку перед изменением настроек.</string>
+</resources>

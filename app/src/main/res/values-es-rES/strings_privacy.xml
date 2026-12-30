@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="settings_save_failed">No se ha podido guardar este ajuste. Comprueba la selección e inténtalo de nuevo.</string>
+    <string name="privacy_save_failed">La protección está activada por ahora. No se ha podido guardar. Comprueba este ajuste cuando reinicies la aplicación.</string>
+    <string name="settings_wipe_supporting">Elimina el monedero activo y sus claves locales</string>
+    <string name="wipe_limits">También se borran los registros compartidos, la caché y los datos de Tor. Se conservan las copias externas y los registros remotos. Pueden quedar rastros en la memoria flash.</string>
+    <string name="wipe_recovery_verified">He verificado mi semilla y su frase de paso.</string>
+    <string name="wipe_signer_verified">Sigo teniendo acceso a mi monedero de firma.</string>
+    <string name="duress_pin_updating">Cambiando el PIN de coacción…</string>
+    <string name="decoy_removing">Eliminando el monedero señuelo…</string>
+    <string name="decoy_removed">Se ha eliminado el monedero señuelo.</string>
+    <string name="decoy_remove_failed">No se ha completado la eliminación. Conserva los archivos restantes y comprueba tus datos de recuperación antes de reintentarlo.</string>
+    <string name="decoy_incomplete">Ya existen datos del monedero señuelo. Comprueba tu semilla y tu frase de paso antes de eliminar nada. Borrar estos datos podría impedir la recuperación.</string>
+    <string name="decoy_status_failed">No se ha podido comprobar el monedero señuelo. Vuelve a intentarlo antes de cambiar sus ajustes.</string>
+</resources>

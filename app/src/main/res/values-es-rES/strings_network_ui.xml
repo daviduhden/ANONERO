@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="network_saved">Opción guardada</string>
+    <string name="network_saved_route">Transporte guardado · %1$s · %2$s</string>
+    <string name="network_selected_node">Nodo seleccionado\n%1$s</string>
+    <string name="network_unsaved">Estos cambios de transporte aún no se han aplicado.</string>
+    <string name="network_discard">Descartar cambios</string>
+    <string name="network_discard_question">¿Descartar los cambios de transporte?</string>
+    <string name="network_applying">Actualizando los ajustes de red…</string>
+    <string name="network_choose_destination">Elige la red a la que puede acceder tu proxy</string>
+    <string name="network_numeric_host">Introduce una dirección IPv4 o IPv6, o localhost.</string>
+    <string name="network_local_host">Este proveedor requiere una dirección de bucle local, como 127.0.0.1.</string>
+    <string name="network_tor_help">Utiliza destinos .onion. Para usar puentes, configúralos en Orbot o InviZible Pro y selecciona aquí ese proveedor.</string>
+    <string name="network_tor_empty">No hay eventos de Tor en esta sesión.</string>
+    <string name="network_remote_help">Un proxy remoto puede ver tu dirección IP y el destino solicitado. Los nodos y el LWS requieren TLS en esta ruta.</string>
+    <string name="network_browser_failed">No se ha podido abrir el navegador externo.</string>
+    <string name="network_auto_help">Usa solo nodos compatibles guardados. Cambiar de operador puede vincular la actividad de tu monedero.</string>
+    <string name="network_trust_help">La etiqueta de confianza solo afecta al orden. Comprueba por tu cuenta quién gestiona el nodo.</string>
+    <string name="network_catalog_trusted">Marcado como de confianza en el catálogo</string>
+    <string name="network_catalog_help">Los perfiles de monedero de este dispositivo comparten el catálogo de nodos y las credenciales RPC guardadas. Verifica quién gestiona el nodo antes de conectarte.</string>
+    <string name="network_remove_warning">¿Eliminar esta entrada del catálogo de nodos compartido?</string>
+    <string name="network_node_help">Introduce el servidor del nodo y el puerto RPC. Usa https:// para TLS. Introduce las credenciales por separado.</string>
+    <string name="network_lws_host_help">Introduce solo el servidor. Configura el puerto y TLS por separado.</string>
+    <string name="network_lws_repair">Los ajustes guardados de LWS están incompletos o no son válidos. Las conexiones están bloqueadas. Abre los ajustes de LWS y guarda con LWS desactivado o revisa el servidor y vuelve a autorizar el acceso.</string>
+    <string name="network_lws_confirm_disabled">Guardar con LWS desactivado</string>
+    <string name="network_lws_review">Revisar el servidor y el acceso</string>
+</resources>

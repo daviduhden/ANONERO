@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="receive_copy_address">Copiar dirección</string>
+    <string name="receive_copy_request">Copiar solicitud de pago</string>
+    <string name="receive_amount">Importe (XMR, opcional)</string>
+    <string name="receive_amount_hint">Déjalo vacío para compartir solo la dirección. El QR y el enlace copiado de una solicitud incluyen el importe.</string>
+    <string name="receive_show_amount">Mostrar el importe solicitado</string>
+    <string name="receive_verify">Comprueba la dirección completa después de pegarla. Consulta el monedero sincronizado para confirmar el cobro.</string>
+    <string name="receive_no_subaddresses">No hay subdirecciones que mostrar en esta cuenta.</string>
+    <string name="exchange_outputs">Escanea estas salidas con ANON sin conexión. Después, usa NERO para escanear las imágenes de clave que muestre ANON.</string>
+    <string name="exchange_images">Escanea estas imágenes de clave con NERO conectado a un nodo completo de confianza. Comprueba el saldo actualizado antes de preparar el pago.</string>
+    <string name="exchange_unsigned">Escanea con ANON sin conexión y comprueba cada destinatario, importe y comisión antes de firmar. El pago sigue sin firmar ni difundir.</string>
+    <string name="exchange_signed">Quien tenga esta transacción firmada puede difundirla. Transfiérela solo a una herramienta de difusión de confianza y comprueba la transferencia antes de salir.</string>
+    <string name="exchange_encoding_failed">No se pudo mostrar el código QR animado. Guarda el archivo solo si el dispositivo receptor lo admite.</string>
+    <string name="exchange_file_warning">Mantén la transferencia en privado. El proveedor de archivos puede conservar una copia aunque el guardado se interrumpa.</string>
+    <string name="exchange_saving">Guardando archivo…</string>
+</resources>

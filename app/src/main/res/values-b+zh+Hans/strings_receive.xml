@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="receive_copy_address">复制地址</string>
+    <string name="receive_copy_request">复制付款请求</string>
+    <string name="receive_amount">金额（XMR，可选）</string>
+    <string name="receive_amount_hint">留空时只分享地址。填写金额后，二维码和复制的链接都会包含该金额。</string>
+    <string name="receive_show_amount">显示请求金额</string>
+    <string name="receive_verify">粘贴后请核对完整地址，并在同步后的钱包中确认是否到账。</string>
+    <string name="receive_no_subaddresses">此账户暂无可显示的子地址。</string>
+    <string name="exchange_outputs">用离线的 ANON 扫描这些输出。然后用 NERO 扫描 ANON 显示的密钥镜像。</string>
+    <string name="exchange_images">用已连接到可信完整节点的 NERO 扫描这些密钥镜像。准备付款前请核对更新后的余额。</string>
+    <string name="exchange_unsigned">使用离线的 ANON 扫描。签名前请核对每位收款人、金额和手续费。这笔付款尚未签名或广播。</string>
+    <string name="exchange_signed">任何获得此已签名交易的人都可能将其广播。请仅将其传给可信的广播工具，并在离开前确认传输成功。</string>
+    <string name="exchange_encoding_failed">无法显示动态二维码。请仅在接收端支持此文件格式时保存文件。</string>
+    <string name="exchange_file_warning">请保护传输隐私。即使保存中断，文件提供方也可能保留副本。</string>
+    <string name="exchange_saving">正在保存文件…</string>
+</resources>

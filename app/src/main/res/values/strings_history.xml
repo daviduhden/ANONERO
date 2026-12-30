@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="history_available">Available balance</string>
+    <string name="history_locked">Locked</string>
+    <string name="history_view_only">View-only balance</string>
+    <string name="history_view_only_hint">Spends may be missing until you update key images. This wallet cannot sign payments.</string>
+    <string name="history_hidden">Amount hidden</string>
+    <string name="history_hide_amounts">Hide amounts</string>
+    <string name="history_show_amounts">Show amounts</string>
+    <string name="history_recent">Recent activity</string>
+    <string name="history_view_all">View all</string>
+    <string name="history_checking">Checking connection…</string>
+    <string name="history_loading">Loading wallet data…</string>
+    <string name="history_refresh_unavailable">Connect the wallet before refreshing.</string>
+    <string name="history_rescan_warning">Rescan the blockchain? This may take a long time and use mobile data. Balances and history may be incomplete while scanning.</string>
+    <string name="history_search">Search transactions</string>
+    <string name="history_search_hint">Search this account by transaction ID, note, subaddress label or recipient address.</string>
+    <string name="history_clear_search">Clear search</string>
+    <string name="history_reset">Clear search and filters</string>
+    <string name="history_no_matches">No matching transactions in this account.</string>
+    <string name="history_empty_offline">No local history for this account. Connect and sync to check for transactions.</string>
+    <string name="history_all">All</string>
+    <string name="history_incoming">Incoming</string>
+    <string name="history_outgoing">Outgoing</string>
+    <string name="history_pending">Pending</string>
+    <string name="history_failed">Failed</string>
+    <string name="history_confirming">Confirming</string>
+    <string name="history_confirmed">Confirmed</string>
+    <plurals name="history_confirmations">
+        <item quantity="one">%1$s confirmation</item>
+        <item quantity="other">%1$s confirmations</item>
+    </plurals>
+    <string name="history_date_unavailable">Date unavailable</string>
+    <string name="history_receipt_missing">This transaction is no longer available in the selected account.</string>
+    <string name="history_show_metadata">Show addresses, ID and note</string>
+    <string name="history_receiving_address">Receiving address</string>
+    <string name="history_recipient">Recipient %1$d</string>
+    <string name="history_copy_field">Copy %1$s</string>
+    <string name="history_no_note">No note</string>
+    <string name="history_note_limit">Up to %1$d characters</string>
+    <string name="history_key_warning">Sharing this transaction key can reveal the payment amount to someone who knows the recipient address. Keep it private.</string>
+    <string name="history_reveal_key">Show transaction key</string>
+    <string name="history_hide_key">Hide transaction key</string>
+    <string name="history_key_visible">Transaction key visible</string>
+</resources>

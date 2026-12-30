@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="receive_copy_address">Копировать адрес</string>
+    <string name="receive_copy_request">Копировать запрос на оплату</string>
+    <string name="receive_amount">Сумма (XMR, необязательно)</string>
+    <string name="receive_amount_hint">Оставьте поле пустым, чтобы передать только адрес. Сумма запроса будет указана в QR-коде и скопированной ссылке.</string>
+    <string name="receive_show_amount">Показать сумму запроса</string>
+    <string name="receive_verify">После вставки сверьте весь адрес. Проверьте поступление в синхронизированном кошельке.</string>
+    <string name="receive_no_subaddresses">В этом счёте нет подадресов для отображения.</string>
+    <string name="exchange_outputs">Отсканируйте эти выходы в автономном ANON. Затем с помощью NERO отсканируйте образы ключей, которые покажет ANON.</string>
+    <string name="exchange_images">Отсканируйте образы ключей в NERO, подключённом к доверенному полному узлу. Перед подготовкой платежа проверьте обновлённый баланс.</string>
+    <string name="exchange_unsigned">Отсканируйте в автономном ANON. Перед подписью проверьте каждого получателя, суммы и комиссию. Платёж ещё не подписан и не отправлен в сеть.</string>
+    <string name="exchange_signed">Любой, у кого есть эта подписанная транзакция, может отправить её в сеть. Передавайте её только доверенному средству отправки и проверьте передачу перед выходом.</string>
+    <string name="exchange_encoding_failed">Не удалось показать анимированный QR-код. Сохраняйте файл, только если принимающее устройство поддерживает этот формат.</string>
+    <string name="exchange_file_warning">Сохраняйте конфиденциальность передачи. Поставщик хранилища может оставить у себя копию, даже если сохранение прервётся.</string>
+    <string name="exchange_saving">Сохранение файла…</string>
+</resources>

@@ -19,7 +19,7 @@
     <!---->
     <string name="polyseed_mnemonic">Frase mnemónica de Polyseed</string>
     <string name="next">SIGUIENTE</string>
-    <string name="passphrase_encryption">Cifrado de la frase de paso</string>
+    <string name="passphrase_encryption">Contraseña de la semilla</string>
     <string name="passphrase">Frase de paso</string>
     <string name="confirm_passphrase">Confirmar frase de paso</string>
     <string name="passphrases_do_not_match">Las frases de paso no coinciden</string>
@@ -28,7 +28,7 @@
     <string name="restore_options">Opciones de restauración</string>
     <string name="create_wallet">Crear monedero</string>
     <string name="restore_wallet">Restaurar monedero</string>
-    <string name="proxy">Servidor proxy</string>
+    <string name="proxy">Transporte de red</string>
     <string name="copied_to_clipboard">Copiado al portapapeles</string>
     <string name="clipboard_copy_failed">No se pudo copiar al portapapeles.</string>
     <string name="transactions">Transacciones</string>
@@ -105,7 +105,7 @@
     <string name="enter_new_pin">Introduce un PIN nuevo</string>
     <string name="enter_pin">Introduce el PIN</string>
     <string name="confirm_pin">Confirma el PIN</string>
-    <string name="enter_seed_phrase">Introduce la frase semilla</string>
+    <string name="enter_seed_phrase">Introduce la contraseña de la semilla</string>
     <string name="backup_preview">Vista previa de la copia de seguridad</string>
     <string name="host">Servidor</string>
     <string name="encrypted_backup">Copia de seguridad cifrada</string>
@@ -115,18 +115,18 @@
     <string name="export_to_file">Exportar a archivo</string>
     <string name="back">Atrás</string>
     <string name="connect">Conectar</string>
-    <string name="securely_wipe_title">Borrado seguro</string>
-    <string name="securely_wipe_warning">Esta acción borrará de forma permanente los datos y las claves de cifrado del monedero activo mediante métodos de eliminación segura. Los demás perfiles de monedero y sus claves no se modifican. Este proceso no se puede deshacer.</string>
-    <string name="securely_wipe_passphrase_prompt">Introduce la frase de paso del monedero para continuar</string>
-    <string name="securely_wipe_view_only_hint">Los monederos NERO no usan frase de paso de semilla. Confirma para borrar este monedero de solo lectura.</string>
+    <string name="securely_wipe_title">¿Borrar este monedero?</string>
+    <string name="securely_wipe_warning">Se eliminarán de este dispositivo el monedero activo, sus claves y sus ajustes de conexión. Podrías perder el acceso a tus fondos. Esta acción es irreversible.</string>
+    <string name="securely_wipe_passphrase_prompt">Introduce la frase de paso de la semilla de este monedero.</string>
+    <string name="securely_wipe_view_only_hint">NERO puede eliminar este monedero de solo lectura sin la frase de paso de la semilla.</string>
     <string name="wipe">Borrar</string>
-    <string name="nero_keys">Claves de [ИΞR0]</string>
+    <string name="nero_keys">Claves de NERO</string>
     <string name="view">Ver</string>
     <string name="legacy_seed">Semilla heredada</string>
     <string name="polyseed">Polyseed</string>
     <string name="view_key">Clave de visualización</string>
     <string name="spend_key">Clave de gasto</string>
-    <string name="export_nero_keys">Exportar claves de [ИΞR0]</string>
+    <string name="export_nero_keys">Exportar claves para NERO</string>
     <string name="settings_connection">Conexión</string>
     <string name="settings_node_settings">Ajustes del nodo</string>
     <string name="settings_security">Seguridad</string>

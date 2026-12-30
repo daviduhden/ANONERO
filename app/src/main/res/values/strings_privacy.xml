@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="settings_save_failed">Could not save this setting. Check the selection and try again.</string>
+    <string name="privacy_save_failed">The privacy setting is on for now. Saving failed. Check this setting again after restarting the app.</string>
+    <string name="settings_wipe_supporting">Remove the active wallet and its local keys</string>
+    <string name="wipe_limits">The app also clears shared logs, cache and Tor data. External backups and remote records remain. Traces can survive on flash storage.</string>
+    <string name="wipe_recovery_verified">I have verified my seed and its passphrase.</string>
+    <string name="wipe_signer_verified">I can still access my signing wallet.</string>
+    <string name="duress_pin_updating">Updating duress PIN…</string>
+    <string name="decoy_removing">Removing decoy wallet…</string>
+    <string name="decoy_removed">Decoy wallet removed.</string>
+    <string name="decoy_remove_failed">Removal did not finish. Keep the remaining files and check your recovery material before retrying.</string>
+    <string name="decoy_incomplete">Some decoy data already exists. Check your seed and passphrase before removing anything. Removing this data could prevent recovery.</string>
+    <string name="decoy_status_failed">Could not check the decoy wallet. Try again before changing its settings.</string>
+</resources>

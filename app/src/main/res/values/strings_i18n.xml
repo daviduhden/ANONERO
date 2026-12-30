@@ -24,15 +24,15 @@
     <string name="language_russian">Русский</string>
     <string name="language_chinese">简体中文</string>
 
-    <string name="settings_appearance_privacy">APPEARANCE &amp; PRIVACY</string>
+    <string name="settings_appearance_privacy">Appearance &amp; privacy</string>
     <string name="theme">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="stealth_mode">Stealth mode</string>
-    <string name="stealth_mode_supporting">Hide amounts, redact notifications and auto-lock when backgrounded</string>
+    <string name="stealth_mode_supporting">Hide amounts, limit notification details and stop saving new logs</string>
     <string name="auto_lock_stealth">Auto-lock in stealth mode</string>
-    <string name="auto_lock_stealth_supporting">Enter background sync as soon as the app stops</string>
+    <string name="auto_lock_stealth_supporting">Lock when the app goes into the background while stealth mode is on</string>
     <string name="lws_settings_title">Light Wallet Server (LWS)</string>
     <string name="lws_settings_supporting">Optional view-key scanning offload through the selected transport.</string>
     <string name="accounts_settings_title">Accounts</string>
@@ -42,7 +42,7 @@
     <string name="decoy_settings_title">Decoy wallet &amp; duress PIN</string>
     <string name="decoy_settings_supporting">Separate wallet opened by an alternate PIN</string>
     <string name="pin_changed_success">PIN changed successfully</string>
-    <string name="pin_change_error">Error changing PIN. Check logs for more details</string>
+    <string name="pin_change_error">Could not confirm the PIN change. Verify your current PIN before trying again.</string>
     <string name="duress_pin_differs_normal">The duress PIN must differ from the normal PIN</string>
     <string name="wallet_not_open">Wallet not open</string>
 
@@ -95,10 +95,10 @@
     <string name="decoy_duress_title">Decoy &amp; Duress</string>
     <string name="decoy_not_available">This setting is not available for the current wallet.</string>
     <string name="decoy_remove_title">Remove decoy wallet?</string>
-    <string name="decoy_remove_warning">This deletes the decoy wallet file, its Keystore key, and its duress PIN. Funds in the decoy are lost unless you have its seed. The legitimate wallet is not touched.</string>
+    <string name="decoy_remove_warning">This deletes the decoy wallet, its local key and duress PIN. Verify its seed and passphrase first or you may lose access to its funds. The main wallet remains.</string>
     <string name="remove">Remove</string>
-    <string name="decoy_intro">Your regular PIN opens the main wallet. The duress PIN opens a separate decoy wallet with its own file, credentials, and history. Someone with access to device files may detect the decoy.</string>
-    <string name="decoy_limits">Limits: this is separation, not plausible deniability. Forensic access to an unlocked device can reveal that two wallets exist. Do not rely on the decoy against device seizure.</string>
+    <string name="decoy_intro">Your usual PIN opens the main wallet. The duress PIN opens a separate wallet with its own keys and history. It can hold real funds.</string>
+    <string name="decoy_limits">Someone with access to device files may discover both wallets. Shared logs, cache and network providers can link them.</string>
     <string name="creating_decoy_wallet">Creating decoy wallet…</string>
     <string name="setup_decoy_wallet">SET UP DECOY WALLET</string>
     <string name="decoy_passphrase_hint">Choose a passphrase for the decoy\'s seed. It must not be the same as the legitimate wallet\'s passphrase.</string>
@@ -111,11 +111,11 @@
     <string name="new_duress_pin">New duress PIN</string>
     <string name="decoy_passphrase_differs">The decoy passphrase must differ from the main passphrase</string>
     <string name="app_context_unavailable">Application context unavailable</string>
-    <string name="decoy_exists">A decoy wallet already exists; remove it first</string>
+    <string name="decoy_exists">Decoy data already exists. Check your recovery material before making changes.</string>
     <string name="decoy_creation_failed">Could not create decoy wallet</string>
     <string name="decoy_seed_failed">Could not read decoy seed</string>
-    <string name="decoy_credentials_failed">Could not persist decoy credentials</string>
-    <string name="decoy_configured_help">Duress PIN is configured. The decoy wallet opens with it from the initial lock screen after a cold start; an already-open main session is not hot-switched. Unlock it that way to reach its Receive and Send screens.</string>
+    <string name="decoy_credentials_failed">Could not verify or save the decoy credentials. Check the wallet and try again.</string>
+    <string name="decoy_configured_help">The duress PIN is set. To open the decoy, enter this PIN when starting the app from a fully closed state. Unlocking the main wallet cannot switch profiles.</string>
 
     <string name="frozen">FROZEN</string>
     <string name="freeze_output">Freeze output</string>
@@ -160,7 +160,7 @@
     <string name="signing_hint_omit_outputs">On NERO open the menu, tap Show Outputs, scan it here, then re-import the unsigned transaction and review again.</string>
     <string name="unsigned_tx">UNSIGNED TX</string>
 
-    <string name="import_polyseed">IMPORT POLYSEED MNEMONIC</string>
+    <string name="import_polyseed">Restore from recovery words</string>
     <string name="enter_seed">ENTER SEED</string>
     <string name="invalid_seed">Invalid seed</string>
     <string name="restore_height_required">Restore height required for 25 word seed</string>
@@ -200,7 +200,7 @@
     <string name="share_logs">Share logs</string>
     <string name="clear_logs">Clear logs</string>
     <string name="wallet_wiped_successfully">Wallet wiped successfully</string>
-    <string name="wipe_failed">Could not wipe the wallet</string>
+    <string name="wipe_failed">Wipe did not finish. Some data may already be gone. Keep any remaining files and check your recovery material before clearing app data.</string>
     <string name="edit">Edit</string>
     <string name="clear">Clear</string>
 
@@ -303,7 +303,7 @@
     <string name="network_lws_pending_disable">Saved: disabled. Restart required.</string>
     <string name="remote_proxy_requires_tls">TLS is required for nodes reached through a remote custom SOCKS5 proxy.</string>
     <string name="lws_error_invalid_config">The saved LWS configuration is invalid. Fix the host and port.</string>
-    <string name="amounts_hidden_review">Amounts are hidden by stealth mode.</string>
+    <string name="amounts_hidden_review">Amounts are hidden. Reveal them to check the recipients, fee and total before continuing.</string>
     <string name="verify_signature_explanation">A valid signature proves control of the address key, not the signer’s identity or spending authority. Sharing a signature can link an address to activity.</string>
     <string name="locked_output">LOCKED</string>
     <string name="coin_control_lws_unavailable">Coin control and freeze/thaw are unavailable while light-wallet mode is active.</string>

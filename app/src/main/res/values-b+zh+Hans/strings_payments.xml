@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="payment_amount_xmr">金额（XMR）</string>
+    <string name="payment_sweep_notice">将发送所选输出或账户中扣除手续费后的全部可用资金。关闭“全部转出”即可输入金额。</string>
+    <string name="payment_offline">钱包处于离线状态。请先连接网络，再准备付款。</string>
+    <string name="payment_incomplete">请填写每位收款人的地址和金额。</string>
+    <string name="payment_total_overflow">总额超出支持的范围。</string>
+    <string name="payment_scan_limit">所有行均已填满。请点按要替换的地址旁的扫描按钮。</string>
+</resources>

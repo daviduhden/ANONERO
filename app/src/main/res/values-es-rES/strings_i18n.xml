@@ -24,15 +24,15 @@
     <string name="language_russian">Русский</string>
     <string name="language_chinese">简体中文</string>
 
-    <string name="settings_appearance_privacy">APARIENCIA Y PRIVACIDAD</string>
+    <string name="settings_appearance_privacy">Apariencia y privacidad</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="stealth_mode">Modo discreto</string>
-    <string name="stealth_mode_supporting">Oculta importes, redacta notificaciones y bloquea al pasar a segundo plano</string>
+    <string name="stealth_mode_supporting">Oculta los importes, limita el detalle de las notificaciones y deja de guardar registros nuevos</string>
     <string name="auto_lock_stealth">Bloqueo automático en modo discreto</string>
-    <string name="auto_lock_stealth_supporting">Activa la sincronización en segundo plano en cuanto se detiene la app</string>
+    <string name="auto_lock_stealth_supporting">Bloquea el monedero al pasar a segundo plano si el modo discreto está activo</string>
     <string name="lws_settings_title">Servidor de monedero ligero (LWS)</string>
     <string name="lws_settings_supporting">Delegación opcional del escaneo de la clave de visualización a través del transporte seleccionado.</string>
     <string name="accounts_settings_title">Cuentas</string>
@@ -42,7 +42,7 @@
     <string name="decoy_settings_title">Monedero señuelo y PIN de coacción</string>
     <string name="decoy_settings_supporting">Monedero independiente abierto con un PIN alternativo</string>
     <string name="pin_changed_success">PIN cambiado correctamente</string>
-    <string name="pin_change_error">Error al cambiar el PIN. Consulta los registros para más detalles</string>
+    <string name="pin_change_error">No se ha podido confirmar el cambio de PIN. Verifica tu PIN actual antes de reintentarlo.</string>
     <string name="duress_pin_differs_normal">El PIN de coacción debe ser distinto del PIN normal</string>
     <string name="wallet_not_open">El monedero no está abierto</string>
 
@@ -95,10 +95,10 @@
     <string name="decoy_duress_title">Señuelo y coacción</string>
     <string name="decoy_not_available">Este ajuste no está disponible para el monedero actual.</string>
     <string name="decoy_remove_title">¿Eliminar el monedero señuelo?</string>
-    <string name="decoy_remove_warning">Esto elimina el archivo del monedero señuelo, su clave de Keystore y su PIN de coacción. Los fondos del señuelo se pierden a menos que tengas su semilla. El monedero legítimo no se modifica.</string>
+    <string name="decoy_remove_warning">Se eliminarán el monedero señuelo, su clave local y el PIN de coacción. Verifica antes la semilla y su frase de paso o podrías perder el acceso a sus fondos. El monedero principal se conserva.</string>
     <string name="remove">Eliminar</string>
-    <string name="decoy_intro">Tu PIN habitual abre el monedero principal. El PIN de coacción abre un monedero señuelo con su propio archivo, credenciales e historial. Quien tenga acceso a los archivos del dispositivo podría detectar el señuelo.</string>
-    <string name="decoy_limits">Límites: esto es separación, no negación plausible. Un acceso forense a un dispositivo desbloqueado puede revelar que existen dos monederos. No confíes en el señuelo frente a una incautación del dispositivo.</string>
+    <string name="decoy_intro">Tu PIN habitual abre el monedero principal. El PIN de coacción abre otro monedero con sus propias claves e historial. Puede contener fondos reales.</string>
+    <string name="decoy_limits">Quien acceda a los archivos del dispositivo podría descubrir ambos monederos. Los registros, la caché y los proveedores de red compartidos pueden vincularlos.</string>
     <string name="creating_decoy_wallet">Creando monedero señuelo…</string>
     <string name="setup_decoy_wallet">CONFIGURAR MONEDERO SEÑUELO</string>
     <string name="decoy_passphrase_hint">Elige una frase de paso para la semilla del señuelo. No debe ser la misma que la frase de paso del monedero legítimo.</string>
@@ -111,11 +111,11 @@
     <string name="new_duress_pin">Nuevo PIN de coacción</string>
     <string name="decoy_passphrase_differs">La frase de paso del señuelo debe ser distinta de la frase de paso principal</string>
     <string name="app_context_unavailable">El contexto de la aplicación no está disponible</string>
-    <string name="decoy_exists">Ya existe un monedero señuelo; elimínalo primero</string>
+    <string name="decoy_exists">Ya existen datos del monedero señuelo. Comprueba tus datos de recuperación antes de hacer cambios.</string>
     <string name="decoy_creation_failed">No se pudo crear el monedero señuelo</string>
     <string name="decoy_seed_failed">No se pudo leer la semilla del señuelo</string>
-    <string name="decoy_credentials_failed">No se pudieron guardar las credenciales del señuelo</string>
-    <string name="decoy_configured_help">El PIN de coacción está configurado. El monedero señuelo se abre con él desde la pantalla de bloqueo inicial tras un inicio en frío; una sesión principal ya abierta no se cambia en caliente. Desbloquéalo así para acceder a sus pantallas de Recibir y Enviar.</string>
+    <string name="decoy_credentials_failed">No se han podido verificar o guardar las credenciales del monedero señuelo. Comprueba el monedero e inténtalo de nuevo.</string>
+    <string name="decoy_configured_help">El PIN de coacción está configurado. Para abrir el monedero señuelo, introduce este PIN al iniciar la aplicación tras cerrarla por completo. Desbloquear el monedero principal no cambia de perfil.</string>
 
     <string name="frozen">CONGELADA</string>
     <string name="freeze_output">Congelar salida</string>
@@ -160,7 +160,7 @@
     <string name="signing_hint_omit_outputs">En NERO, abre el menú, pulsa Mostrar salidas, escanéalo aquí, vuelve a importar la transacción sin firmar y revísala de nuevo.</string>
     <string name="unsigned_tx">TX SIN FIRMAR</string>
 
-    <string name="import_polyseed">IMPORTAR FRASE MNEMÓNICA POLYSEED</string>
+    <string name="import_polyseed">Restaurar con las palabras de recuperación</string>
     <string name="enter_seed">INTRODUCIR SEMILLA</string>
     <string name="invalid_seed">Semilla no válida</string>
     <string name="restore_height_required">Se requiere la altura de restauración para una semilla de 25 palabras</string>
@@ -200,7 +200,7 @@
     <string name="share_logs">Compartir registros</string>
     <string name="clear_logs">Borrar registros</string>
     <string name="wallet_wiped_successfully">Monedero borrado correctamente</string>
-    <string name="wipe_failed">No se pudo borrar el monedero</string>
+    <string name="wipe_failed">El borrado no se ha completado. Es posible que ya falten datos. Conserva los archivos restantes y comprueba tus datos de recuperación antes de borrar los datos de la aplicación.</string>
     <string name="edit">Editar</string>
     <string name="clear">Borrar</string>
 
@@ -305,7 +305,7 @@
     <string name="network_lws_pending_disable">Guardado: desactivado. Es necesario reiniciar.</string>
     <string name="remote_proxy_requires_tls">Se requiere TLS para nodos a través de un proxy SOCKS5 personalizado remoto.</string>
     <string name="lws_error_invalid_config">La configuración guardada de LWS no es válida. Corrige el host y el puerto.</string>
-    <string name="amounts_hidden_review">Los importes están ocultos por el modo discreto.</string>
+    <string name="amounts_hidden_review">Los importes están ocultos. Muéstralos para comprobar los destinatarios, la comisión y el total antes de continuar.</string>
     <string name="verify_signature_explanation">Una firma válida demuestra el control de la clave de la dirección, no la identidad del firmante ni la autoridad de gasto. Compartir una firma puede vincular una dirección con actividad.</string>
     <string name="locked_output">BLOQUEADO</string>
     <string name="coin_control_lws_unavailable">El control de monedas y congelar/descongelar no están disponibles mientras LWS está activo.</string>

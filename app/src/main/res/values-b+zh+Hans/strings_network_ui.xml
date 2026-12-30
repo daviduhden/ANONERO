@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="network_saved">已保存的选择</string>
+    <string name="network_saved_route">已保存的传输方式 · %1$s · %2$s</string>
+    <string name="network_selected_node">所选节点\n%1$s</string>
+    <string name="network_unsaved">这些传输设置更改尚未应用。</string>
+    <string name="network_discard">放弃更改</string>
+    <string name="network_discard_question">要放弃对传输设置的更改吗？</string>
+    <string name="network_applying">正在更新网络设置…</string>
+    <string name="network_choose_destination">选择代理能够访问的网络</string>
+    <string name="network_numeric_host">请输入 IPv4 地址、IPv6 地址或 localhost。</string>
+    <string name="network_local_host">此提供程序需要本地回环地址，例如 127.0.0.1。</string>
+    <string name="network_tor_help">请使用 .onion 目标地址。如需使用网桥，请在 Orbot 或 InviZible Pro 中配置网桥，然后在此处选择对应的提供程序。</string>
+    <string name="network_tor_empty">本次会话中没有 Tor 事件。</string>
+    <string name="network_remote_help">远程代理可以看到你的 IP 地址和请求的目标。通过此路径连接节点和 LWS 都需要 TLS。</string>
+    <string name="network_browser_failed">无法打开外部浏览器。</string>
+    <string name="network_auto_help">仅使用已保存的兼容节点。更换运营者可能会使钱包活动被关联。</string>
+    <string name="network_trust_help">信任标记仅影响排序。请自行核实节点运营者。</string>
+    <string name="network_catalog_trusted">在列表中标记为受信任</string>
+    <string name="network_catalog_help">此设备上的钱包配置共用节点列表及其中保存的 RPC 凭据。连接前请核实运营者。</string>
+    <string name="network_remove_warning">要从共用节点列表中移除此条目吗？</string>
+    <string name="network_node_help">输入节点主机和 RPC 端口。使用 TLS 时请加上 https://。凭据请单独输入。</string>
+    <string name="network_lws_host_help">仅输入主机。端口和 TLS 请单独设置。</string>
+    <string name="network_lws_repair">保存的 LWS 设置不完整或无效，连接已被阻止。请打开 LWS 设置，关闭 LWS 后保存，或核对服务器并重新确认授权。</string>
+    <string name="network_lws_confirm_disabled">关闭 LWS 并保存</string>
+    <string name="network_lws_review">核对服务器和访问权限</string>
+</resources>

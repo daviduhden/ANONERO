@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="settings_save_failed">无法保存此设置。请检查所选项后重试。</string>
+    <string name="privacy_save_failed">此隐私保护目前已开启，但未能保存设置。请在重启应用后再次检查。</string>
+    <string name="settings_wipe_supporting">删除当前钱包及其本地密钥</string>
+    <string name="wipe_limits">应用还会清除共享日志、缓存和 Tor 数据。外部备份和远程记录仍会保留。闪存中可能留有痕迹。</string>
+    <string name="wipe_recovery_verified">我已核对助记词及其口令。</string>
+    <string name="wipe_signer_verified">我仍能访问用于签名的钱包。</string>
+    <string name="duress_pin_updating">正在更改胁迫 PIN…</string>
+    <string name="decoy_removing">正在移除诱饵钱包…</string>
+    <string name="decoy_removed">已移除诱饵钱包。</string>
+    <string name="decoy_remove_failed">移除未完成。请保留剩余文件，并在重试前检查恢复资料。</string>
+    <string name="decoy_incomplete">检测到部分诱饵钱包数据。移除任何数据前，请核对助记词和口令。移除这些数据可能导致无法恢复钱包。</string>
+    <string name="decoy_status_failed">无法检查诱饵钱包。请重试后再更改设置。</string>
+</resources>

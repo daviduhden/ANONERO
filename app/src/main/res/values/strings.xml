@@ -19,7 +19,7 @@
     <!---->
      <string name="polyseed_mnemonic">POLYSEED MNEMONIC</string>
     <string name="next">NEXT</string>
-    <string name="passphrase_encryption">PASSPHRASE ENCRYPTION</string>
+    <string name="passphrase_encryption">Seed passphrase</string>
     <string name="passphrase">PASSPHRASE</string>
     <string name="confirm_passphrase">CONFIRM PASSPHRASE</string>
     <string name="passphrases_do_not_match">Passphrases do not match</string>
@@ -28,7 +28,7 @@
     <string name="restore_options">Restore Options</string>
     <string name="create_wallet">Create Wallet</string>
     <string name="restore_wallet">Restore Wallet</string>
-    <string name="proxy">Proxy</string>
+    <string name="proxy">Network transport</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
     <string name="clipboard_copy_failed">Could not copy to the clipboard.</string>
     <string name="transactions">Transactions</string>
@@ -105,7 +105,7 @@
     <string name="enter_new_pin">Enter New PIN</string>
     <string name="enter_pin">Enter PIN</string>
     <string name="confirm_pin">Confirm PIN</string>
-    <string name="enter_seed_phrase">Enter Seed Phrase</string>
+    <string name="enter_seed_phrase">Enter the seed passphrase</string>
     <string name="backup_preview">Backup Preview</string>
     <string name="host">Host</string>
     <string name="encrypted_backup">Encrypted Backup</string>
@@ -115,18 +115,18 @@
     <string name="export_to_file">Export to File</string>
     <string name="back">Back</string>
     <string name="connect">Connect</string>
-    <string name="securely_wipe_title">Securely Wipe</string>
-    <string name="securely_wipe_warning">This action will permanently erase the active wallet\'s data and encryption keys using secure deletion methods. Other wallet profiles and their keys are not touched. This process cannot be undone.</string>
-    <string name="securely_wipe_passphrase_prompt">Enter wallet passphrase to continue</string>
-    <string name="securely_wipe_view_only_hint">NERO wallets do not use a seed passphrase. Confirm to wipe this view-only wallet.</string>
+    <string name="securely_wipe_title">Wipe this wallet?</string>
+    <string name="securely_wipe_warning">This permanently removes the active wallet, its keys and its connection settings from this device. You could lose access to funds. You cannot undo this action.</string>
+    <string name="securely_wipe_passphrase_prompt">Enter the seed passphrase for this wallet.</string>
+    <string name="securely_wipe_view_only_hint">NERO can remove this view-only wallet without a seed passphrase.</string>
     <string name="wipe">Wipe</string>
-    <string name="nero_keys">[ИΞR0] keys</string>
+    <string name="nero_keys">NERO keys</string>
     <string name="view">View</string>
     <string name="legacy_seed">Legacy Seed</string>
     <string name="polyseed">Polyseed</string>
     <string name="view_key">View Key</string>
     <string name="spend_key">Spend Key</string>
-    <string name="export_nero_keys">Export [ИΞR0] keys</string>
+    <string name="export_nero_keys">Export keys for NERO</string>
     <string name="settings_connection">Connection</string>
     <string name="settings_node_settings">Node Settings</string>
     <string name="settings_security">Security</string>

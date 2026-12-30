@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="network_saved">Saved choice</string>
+    <string name="network_saved_route">Saved transport · %1$s · %2$s</string>
+    <string name="network_selected_node">Selected node\n%1$s</string>
+    <string name="network_unsaved">These transport changes have not been applied.</string>
+    <string name="network_discard">Discard changes</string>
+    <string name="network_discard_question">Discard transport changes?</string>
+    <string name="network_applying">Updating network settings…</string>
+    <string name="network_choose_destination">Choose the network your proxy can reach</string>
+    <string name="network_numeric_host">Enter an IPv4 or IPv6 address, or localhost.</string>
+    <string name="network_local_host">This provider requires a local loopback address, such as 127.0.0.1.</string>
+    <string name="network_tor_help">Use .onion destinations. To use bridges, configure them in Orbot or InviZible Pro and select that provider here.</string>
+    <string name="network_tor_empty">No Tor events in this session.</string>
+    <string name="network_remote_help">A remote proxy can see your IP address and the requested destination. Both nodes and LWS require TLS over this route.</string>
+    <string name="network_browser_failed">Could not open the external browser.</string>
+    <string name="network_auto_help">Use only compatible saved nodes. Changing operators can link your wallet activity.</string>
+    <string name="network_trust_help">The trusted label only affects ordering. Verify the operator independently.</string>
+    <string name="network_catalog_trusted">Marked as trusted in the catalog</string>
+    <string name="network_catalog_help">Wallet profiles on this device share the node catalog and its saved RPC credentials. Check the operator before connecting.</string>
+    <string name="network_remove_warning">Remove this entry from the shared node catalog?</string>
+    <string name="network_node_help">Enter the node host and RPC port. Use https:// for TLS. Enter any credentials separately.</string>
+    <string name="network_lws_host_help">Enter only the host. Set the port and TLS separately.</string>
+    <string name="network_lws_repair">Saved LWS settings are incomplete or invalid. Connections are blocked. Open LWS settings and save with LWS off, or review the server and confirm access again.</string>
+    <string name="network_lws_confirm_disabled">Save with LWS off</string>
+    <string name="network_lws_review">Review server and access</string>
+</resources>

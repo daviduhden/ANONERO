@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="history_available">Saldo disponible</string>
+    <string name="history_locked">Bloqueado</string>
+    <string name="history_view_only">Saldo de solo lectura</string>
+    <string name="history_view_only_hint">Es posible que falten gastos hasta que actualices las imágenes de clave. Este monedero no puede firmar pagos.</string>
+    <string name="history_hidden">Importe oculto</string>
+    <string name="history_hide_amounts">Ocultar importes</string>
+    <string name="history_show_amounts">Mostrar importes</string>
+    <string name="history_recent">Actividad reciente</string>
+    <string name="history_view_all">Ver todo</string>
+    <string name="history_checking">Comprobando la conexión…</string>
+    <string name="history_loading">Cargando los datos del monedero…</string>
+    <string name="history_refresh_unavailable">Conecta el monedero antes de actualizar.</string>
+    <string name="history_rescan_warning">¿Volver a analizar la cadena de bloques? Puede tardar y consumir datos móviles. Los saldos y el historial pueden estar incompletos durante el análisis.</string>
+    <string name="history_search">Buscar transacciones</string>
+    <string name="history_search_hint">Busca en esta cuenta por ID de transacción, nota, etiqueta de subdirección o dirección del destinatario.</string>
+    <string name="history_clear_search">Borrar búsqueda</string>
+    <string name="history_reset">Borrar búsqueda y filtros</string>
+    <string name="history_no_matches">No hay transacciones que coincidan en esta cuenta.</string>
+    <string name="history_empty_offline">Esta cuenta no tiene historial local. Conéctate y sincroniza para comprobar si hay transacciones.</string>
+    <string name="history_all">Todas</string>
+    <string name="history_incoming">Entrantes</string>
+    <string name="history_outgoing">Salientes</string>
+    <string name="history_pending">Pendiente</string>
+    <string name="history_failed">Fallida</string>
+    <string name="history_confirming">En confirmación</string>
+    <string name="history_confirmed">Confirmada</string>
+    <plurals name="history_confirmations">
+        <item quantity="one">%1$s confirmación</item>
+        <item quantity="many">%1$s confirmaciones</item>
+        <item quantity="other">%1$s confirmaciones</item>
+    </plurals>
+    <string name="history_date_unavailable">Fecha no disponible</string>
+    <string name="history_receipt_missing">Esta transacción ya no está disponible en la cuenta seleccionada.</string>
+    <string name="history_show_metadata">Mostrar direcciones, ID y nota</string>
+    <string name="history_receiving_address">Dirección de recepción</string>
+    <string name="history_recipient">Destinatario %1$d</string>
+    <string name="history_copy_field">Copiar %1$s</string>
+    <string name="history_no_note">Sin nota</string>
+    <string name="history_note_limit">Hasta %1$d caracteres</string>
+    <string name="history_key_warning">Compartir esta clave de transacción puede revelar el importe del pago a quien conozca la dirección del destinatario. Mantenla en privado.</string>
+    <string name="history_reveal_key">Mostrar clave de transacción</string>
+    <string name="history_hide_key">Ocultar clave de transacción</string>
+    <string name="history_key_visible">Clave de transacción visible</string>
+</resources>

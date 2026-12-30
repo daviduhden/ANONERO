@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<resources>
+    <string name="history_available">Доступный баланс</string>
+    <string name="history_locked">Заблокировано</string>
+    <string name="history_view_only">Баланс кошелька для просмотра</string>
+    <string name="history_view_only_hint">Расходы могут не отображаться до обновления образов ключей. Этот кошелёк не может подписывать платежи.</string>
+    <string name="history_hidden">Сумма скрыта</string>
+    <string name="history_hide_amounts">Скрыть суммы</string>
+    <string name="history_show_amounts">Показать суммы</string>
+    <string name="history_recent">Последние операции</string>
+    <string name="history_view_all">Показать все</string>
+    <string name="history_checking">Проверка соединения…</string>
+    <string name="history_loading">Загрузка данных кошелька…</string>
+    <string name="history_refresh_unavailable">Перед обновлением подключите кошелёк.</string>
+    <string name="history_rescan_warning">Повторно просканировать блокчейн? Это может занять много времени и расходовать мобильный трафик. До конца проверки баланс и история могут быть неполными.</string>
+    <string name="history_search">Поиск транзакций</string>
+    <string name="history_search_hint">Поиск в этом счёте по ID транзакции, заметке, метке подадреса или адресу получателя.</string>
+    <string name="history_clear_search">Очистить поиск</string>
+    <string name="history_reset">Сбросить поиск и фильтры</string>
+    <string name="history_no_matches">В этом счёте нет подходящих транзакций.</string>
+    <string name="history_empty_offline">Для этого счёта нет локальной истории. Подключитесь и выполните синхронизацию, чтобы проверить транзакции.</string>
+    <string name="history_all">Все</string>
+    <string name="history_incoming">Входящие</string>
+    <string name="history_outgoing">Исходящие</string>
+    <string name="history_pending">В ожидании</string>
+    <string name="history_failed">Ошибка</string>
+    <string name="history_confirming">Подтверждается</string>
+    <string name="history_confirmed">Подтверждена</string>
+    <plurals name="history_confirmations">
+        <item quantity="one">%1$s подтверждение</item>
+        <item quantity="few">%1$s подтверждения</item>
+        <item quantity="many">%1$s подтверждений</item>
+        <item quantity="other">%1$s подтверждения</item>
+    </plurals>
+    <string name="history_date_unavailable">Дата недоступна</string>
+    <string name="history_receipt_missing">Эта транзакция больше не доступна в выбранном счёте.</string>
+    <string name="history_show_metadata">Показать адреса, ID и заметку</string>
+    <string name="history_receiving_address">Адрес получения</string>
+    <string name="history_recipient">Получатель %1$d</string>
+    <string name="history_copy_field">Скопировать %1$s</string>
+    <string name="history_no_note">Нет заметки</string>
+    <string name="history_note_limit">До %1$d символов</string>
+    <string name="history_key_warning">Ключ транзакции может раскрыть сумму платежа тому, кто знает адрес получателя. Храните его в тайне.</string>
+    <string name="history_reveal_key">Показать ключ транзакции</string>
+    <string name="history_hide_key">Скрыть ключ транзакции</string>
+    <string name="history_key_visible">Ключ транзакции виден</string>
+</resources>

@@ -19,7 +19,7 @@
 <resources>
     <string name="polyseed_mnemonic">МНЕМОНИЧЕСКАЯ ФРАЗА POLYSEED</string>
     <string name="next">ДАЛЕЕ</string>
-    <string name="passphrase_encryption">ШИФРОВАНИЕ ПАРОЛЬНОЙ ФРАЗОЙ</string>
+    <string name="passphrase_encryption">Парольная фраза для сид-фразы</string>
     <string name="passphrase">ПАРОЛЬНАЯ ФРАЗА</string>
     <string name="confirm_passphrase">ПОДТВЕРДИТЕ ПАРОЛЬНУЮ ФРАЗУ</string>
     <string name="passphrases_do_not_match">Парольные фразы не совпадают</string>
@@ -28,7 +28,7 @@
     <string name="restore_options">Параметры восстановления</string>
     <string name="create_wallet">Создать кошелёк</string>
     <string name="restore_wallet">Восстановить кошелёк</string>
-    <string name="proxy">Прокси</string>
+    <string name="proxy">Сетевой транспорт</string>
     <string name="copied_to_clipboard">Скопировано в буфер обмена</string>
     <string name="clipboard_copy_failed">Не удалось скопировать в буфер обмена.</string>
     <string name="transactions">Транзакции</string>
@@ -105,7 +105,7 @@
     <string name="enter_new_pin">Введите новый PIN</string>
     <string name="enter_pin">Введите PIN</string>
     <string name="confirm_pin">Подтвердите PIN</string>
-    <string name="enter_seed_phrase">Введите seed-фразу</string>
+    <string name="enter_seed_phrase">Введите парольную фразу для сид-фразы</string>
     <string name="backup_preview">Предпросмотр резервной копии</string>
     <string name="host">Хост</string>
     <string name="encrypted_backup">Зашифрованная резервная копия</string>
@@ -115,18 +115,18 @@
     <string name="export_to_file">Экспортировать в файл</string>
     <string name="back">Назад</string>
     <string name="connect">Подключиться</string>
-    <string name="securely_wipe_title">Безопасное удаление</string>
-    <string name="securely_wipe_warning">Это действие безвозвратно удалит данные и ключи шифрования активного кошелька методами безопасного удаления. Другие профили кошелька и их ключи не затрагиваются. Отменить это действие невозможно.</string>
-    <string name="securely_wipe_passphrase_prompt">Введите парольную фразу кошелька, чтобы продолжить</string>
-    <string name="securely_wipe_view_only_hint">В кошельках NERO нет парольной фразы для seed-фразы. Подтвердите удаление этого кошелька только для просмотра.</string>
+    <string name="securely_wipe_title">Удалить этот кошелёк?</string>
+    <string name="securely_wipe_warning">Активный кошелёк, его ключи и настройки подключения будут удалены с этого устройства. Вы можете потерять доступ к средствам. Отменить удаление нельзя.</string>
+    <string name="securely_wipe_passphrase_prompt">Введите парольную фразу к seed-фразе этого кошелька.</string>
+    <string name="securely_wipe_view_only_hint">NERO может удалить этот кошелёк только для просмотра без парольной фразы к seed-фразе.</string>
     <string name="wipe">Удалить</string>
-    <string name="nero_keys">ключи [ИΞR0]</string>
+    <string name="nero_keys">Ключи NERO</string>
     <string name="view">Показать</string>
     <string name="legacy_seed">Устаревшая seed-фраза</string>
     <string name="polyseed">Polyseed</string>
     <string name="view_key">Ключ просмотра</string>
     <string name="spend_key">Ключ траты</string>
-    <string name="export_nero_keys">Экспортировать ключи [ИΞR0]</string>
+    <string name="export_nero_keys">Экспортировать ключи для NERO</string>
     <string name="settings_connection">Подключение</string>
     <string name="settings_node_settings">Настройки узла</string>
     <string name="settings_security">Безопасность</string>
@@ -155,15 +155,15 @@
     <string name="language_spanish">Español</string>
     <string name="language_russian">Русский</string>
     <string name="language_chinese">简体中文</string>
-    <string name="settings_appearance_privacy">ВНЕШНИЙ ВИД И ПРИВАТНОСТЬ</string>
+    <string name="settings_appearance_privacy">Внешний вид и приватность</string>
     <string name="theme">Тема</string>
     <string name="theme_system">Системная</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="stealth_mode">Режим скрытности</string>
-    <string name="stealth_mode_supporting">Скрывает суммы, скрывает содержимое уведомлений и автоматически блокирует при переходе в фон</string>
+    <string name="stealth_mode_supporting">Скрывать суммы, ограничивать сведения в уведомлениях и прекратить запись новых журналов</string>
     <string name="auto_lock_stealth">Автоблокировка в режиме скрытности</string>
-    <string name="auto_lock_stealth_supporting">Переходить в фоновую синхронизацию сразу после остановки приложения</string>
+    <string name="auto_lock_stealth_supporting">Блокировать кошелёк при переходе в фон, если включён режим скрытности</string>
     <string name="lws_settings_title">Сервер лёгкого кошелька (LWS)</string>
     <string name="lws_settings_supporting">Необязательная передача сканирования ключа просмотра в LWS через выбранный транспорт.</string>
     <string name="accounts_settings_title">Счета</string>
@@ -173,7 +173,7 @@
     <string name="decoy_settings_title">Ложный кошелёк и PIN принуждения</string>
     <string name="decoy_settings_supporting">Отдельный кошелёк, открываемый альтернативным PIN</string>
     <string name="pin_changed_success">PIN успешно изменён</string>
-    <string name="pin_change_error">Ошибка при изменении PIN. Подробности в журналах</string>
+    <string name="pin_change_error">Не удалось подтвердить изменение PIN. Проверьте текущий PIN перед повторной попыткой.</string>
     <string name="duress_pin_differs_normal">PIN принуждения должен отличаться от обычного PIN</string>
     <string name="wallet_not_open">Кошелёк не открыт</string>
 
@@ -226,10 +226,10 @@
     <string name="decoy_duress_title">Ложный кошелёк и принуждение</string>
     <string name="decoy_not_available">Этот параметр недоступен для текущего кошелька.</string>
     <string name="decoy_remove_title">Удалить ложный кошелёк?</string>
-    <string name="decoy_remove_warning">Это удалит файл ложного кошелька, его ключ Keystore и PIN принуждения. Средства в ложном кошельке будут потеряны, если у вас нет его seed-фразы. Настоящий кошелёк не затрагивается.</string>
+    <string name="decoy_remove_warning">Ложный кошелёк, его локальный ключ и PIN принуждения будут удалены. Сначала проверьте seed-фразу и парольную фразу, иначе вы можете потерять доступ к средствам. Основной кошелёк сохранится.</string>
     <string name="remove">Удалить</string>
-    <string name="decoy_intro">Обычный PIN открывает основной кошелёк. PIN принуждения открывает ложный кошелёк с отдельным файлом, учётными данными и историей. При доступе к файлам устройства ложный кошелёк можно обнаружить.</string>
-    <string name="decoy_limits">Ограничения: это разделение, а не правдоподобное отрицание. Судебный доступ к разблокированному устройству может выявить наличие двух кошельков. Не полагайтесь на ложный кошелёк при изъятии устройства.</string>
+    <string name="decoy_intro">Обычный PIN открывает основной кошелёк. PIN принуждения открывает отдельный кошелёк со своими ключами и историей. В нём могут храниться реальные средства.</string>
+    <string name="decoy_limits">Человек с доступом к файлам устройства может обнаружить оба кошелька. Общие журналы, кеш и сетевые провайдеры могут связать их между собой.</string>
     <string name="creating_decoy_wallet">Создание ложного кошелька…</string>
     <string name="setup_decoy_wallet">НАСТРОИТЬ ЛОЖНЫЙ КОШЕЛЁК</string>
     <string name="decoy_passphrase_hint">Выберите парольную фразу для seed-фразы ложного кошелька. Она должна отличаться от парольной фразы настоящего кошелька.</string>
@@ -242,11 +242,11 @@
     <string name="new_duress_pin">Новый PIN принуждения</string>
     <string name="decoy_passphrase_differs">Парольная фраза ложного кошелька должна отличаться от основной</string>
     <string name="app_context_unavailable">Контекст приложения недоступен</string>
-    <string name="decoy_exists">Ложный кошелёк уже существует; сначала удалите его</string>
+    <string name="decoy_exists">Данные ложного кошелька уже существуют. Проверьте данные для восстановления перед изменениями.</string>
     <string name="decoy_creation_failed">Не удалось создать ложный кошелёк</string>
     <string name="decoy_seed_failed">Не удалось прочитать seed-фразу ложного кошелька</string>
-    <string name="decoy_credentials_failed">Не удалось сохранить учётные данные ложного кошелька</string>
-    <string name="decoy_configured_help">PIN принуждения настроен. Ложный кошелёк открывается с ним с начального экрана блокировки после холодного запуска; уже открытая основная сессия не переключается на лету. Разблокируйте его так, чтобы перейти к экранам «Получить» и «Отправить».</string>
+    <string name="decoy_credentials_failed">Не удалось проверить или сохранить учётные данные ложного кошелька. Проверьте кошелёк и повторите попытку.</string>
+    <string name="decoy_configured_help">PIN принуждения настроен. Чтобы открыть ложный кошелёк, полностью закройте приложение, запустите его и введите этот PIN. При разблокировке основного кошелька сменить профиль нельзя.</string>
 
     <string name="frozen">ЗАМОРОЖЕНО</string>
     <string name="freeze_output">Заморозить выход</string>
@@ -291,7 +291,7 @@
     <string name="signing_hint_omit_outputs">В NERO откройте меню, нажмите «Показать выходы», отсканируйте его здесь, затем повторно импортируйте неподписанную транзакцию и проверьте её.</string>
     <string name="unsigned_tx">НЕПОДПИСАННАЯ ТРАНЗАКЦИЯ</string>
 
-    <string name="import_polyseed">ИМПОРТ МНЕМОНИЧЕСКОЙ ФРАЗЫ POLYSEED</string>
+    <string name="import_polyseed">Восстановление по мнемонической фразе</string>
     <string name="enter_seed">ВВЕДИТЕ SEED-ФРАЗУ</string>
     <string name="invalid_seed">Неверная seed-фраза</string>
     <string name="restore_height_required">Для seed-фразы из 25 слов требуется высота восстановления</string>
@@ -331,7 +331,7 @@
     <string name="share_logs">Поделиться журналами</string>
     <string name="clear_logs">Очистить журналы</string>
     <string name="wallet_wiped_successfully">Кошелёк успешно удалён</string>
-    <string name="wipe_failed">Не удалось удалить кошелёк</string>
+    <string name="wipe_failed">Удаление не завершено. Часть данных уже могла исчезнуть. Сохраните оставшиеся файлы и проверьте данные для восстановления перед очисткой данных приложения.</string>
     <string name="edit">Изменить</string>
     <string name="copy">Копировать</string>
     <string name="clear">Очистить</string>
@@ -444,7 +444,7 @@
     <string name="network_lws_pending_disable">Сохранено: отключён. Требуется перезапуск.</string>
     <string name="remote_proxy_requires_tls">Для узлов через удалённый пользовательский SOCKS5-прокси требуется TLS.</string>
     <string name="lws_error_invalid_config">Сохранённая конфигурация LWS недействительна. Исправьте хост и порт.</string>
-    <string name="amounts_hidden_review">Суммы скрыты режимом скрытности.</string>
+    <string name="amounts_hidden_review">Суммы скрыты. Покажите их и проверьте получателей, комиссию и итоговую сумму.</string>
     <string name="verify_signature_explanation">Верная подпись подтверждает владение ключом адреса, но не личность подписанта и не право расходования. Передача подписи может связать адрес с активностью.</string>
     <string name="locked_output">ЗАБЛОКИРОВАНО</string>
     <string name="coin_control_lws_unavailable">Контроль монет и заморозка/разморозка недоступны в режиме LWS.</string>

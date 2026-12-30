@@ -19,7 +19,7 @@
 <resources>
     <string name="polyseed_mnemonic">POLYSEED 助记词</string>
     <string name="next">下一步</string>
-    <string name="passphrase_encryption">口令加密</string>
+    <string name="passphrase_encryption">助记词口令</string>
     <string name="passphrase">口令</string>
     <string name="confirm_passphrase">确认口令</string>
     <string name="passphrases_do_not_match">口令不一致</string>
@@ -28,7 +28,7 @@
     <string name="restore_options">恢复选项</string>
     <string name="create_wallet">创建钱包</string>
     <string name="restore_wallet">恢复钱包</string>
-    <string name="proxy">代理</string>
+    <string name="proxy">网络传输方式</string>
     <string name="copied_to_clipboard">已复制到剪贴板</string>
     <string name="clipboard_copy_failed">无法复制到剪贴板。</string>
     <string name="transactions">交易</string>
@@ -105,7 +105,7 @@
     <string name="enter_new_pin">输入新 PIN</string>
     <string name="enter_pin">输入 PIN</string>
     <string name="confirm_pin">确认 PIN</string>
-    <string name="enter_seed_phrase">输入助记词</string>
+    <string name="enter_seed_phrase">输入助记词口令</string>
     <string name="backup_preview">备份预览</string>
     <string name="host">主机</string>
     <string name="encrypted_backup">加密备份</string>
@@ -115,18 +115,18 @@
     <string name="export_to_file">导出到文件</string>
     <string name="back">返回</string>
     <string name="connect">连接</string>
-    <string name="securely_wipe_title">安全擦除</string>
-    <string name="securely_wipe_warning">此操作将使用安全删除方法永久擦除当前钱包的数据和加密密钥。其他钱包配置及其密钥不会受到影响。此过程无法撤销。</string>
-    <string name="securely_wipe_passphrase_prompt">输入钱包口令以继续</string>
-    <string name="securely_wipe_view_only_hint">NERO 钱包不使用助记词口令。确认后将清除此只读钱包。</string>
+    <string name="securely_wipe_title">要清除此钱包吗？</string>
+    <string name="securely_wipe_warning">此操作将从本设备永久删除当前钱包、密钥和连接设置。你可能无法再使用其中的资金。此操作无法撤销。</string>
+    <string name="securely_wipe_passphrase_prompt">请输入此钱包的助记词口令。</string>
+    <string name="securely_wipe_view_only_hint">NERO 无需助记词口令即可移除此只读钱包。</string>
     <string name="wipe">擦除</string>
-    <string name="nero_keys">[ИΞR0] 密钥</string>
+    <string name="nero_keys">NERO 密钥</string>
     <string name="view">查看</string>
     <string name="legacy_seed">旧版助记词</string>
     <string name="polyseed">Polyseed</string>
     <string name="view_key">查看密钥</string>
     <string name="spend_key">花费密钥</string>
-    <string name="export_nero_keys">导出 [ИΞR0] 密钥</string>
+    <string name="export_nero_keys">为 NERO 导出密钥</string>
     <string name="settings_connection">连接</string>
     <string name="settings_node_settings">节点设置</string>
     <string name="settings_security">安全</string>
@@ -161,9 +161,9 @@
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="stealth_mode">隐身模式</string>
-    <string name="stealth_mode_supporting">隐藏金额、隐去通知内容，并在进入后台时自动锁定</string>
+    <string name="stealth_mode_supporting">隐藏金额、减少通知详情并停止保存新日志</string>
     <string name="auto_lock_stealth">隐身模式下自动锁定</string>
-    <string name="auto_lock_stealth_supporting">应用停止后立即进入后台同步</string>
+    <string name="auto_lock_stealth_supporting">开启隐身模式时，在应用转入后台后锁定钱包</string>
     <string name="lws_settings_title">轻钱包服务器 (LWS)</string>
     <string name="lws_settings_supporting">通过所选传输可选地将查看密钥扫描交由 LWS 处理。</string>
     <string name="accounts_settings_title">账户</string>
@@ -173,7 +173,7 @@
     <string name="decoy_settings_title">诱饵钱包与胁迫 PIN</string>
     <string name="decoy_settings_supporting">用备用 PIN 打开的独立钱包</string>
     <string name="pin_changed_success">PIN 更改成功</string>
-    <string name="pin_change_error">更改 PIN 时出错。请查看日志了解详情</string>
+    <string name="pin_change_error">无法确认 PIN 更改。请先验证当前 PIN，再重试。</string>
     <string name="duress_pin_differs_normal">胁迫 PIN 必须与普通 PIN 不同</string>
     <string name="wallet_not_open">钱包未打开</string>
 
@@ -226,10 +226,10 @@
     <string name="decoy_duress_title">诱饵与胁迫</string>
     <string name="decoy_not_available">当前钱包无法使用此设置。</string>
     <string name="decoy_remove_title">移除诱饵钱包？</string>
-    <string name="decoy_remove_warning">这将删除诱饵钱包文件、其 Keystore 密钥和胁迫 PIN。除非您拥有其助记词，否则诱饵钱包中的资金将丢失。合法钱包不会受到影响。</string>
+    <string name="decoy_remove_warning">此操作将删除诱饵钱包、其本地密钥和胁迫 PIN。请先核对助记词和口令，否则可能无法再使用其中的资金。主钱包会保留。</string>
     <string name="remove">移除</string>
-    <string name="decoy_intro">常用 PIN 用于打开主钱包。胁迫 PIN 用于打开诱饵钱包，后者有独立的文件、凭据和历史记录。能访问设备文件的人可能会发现诱饵钱包。</string>
-    <string name="decoy_limits">限制：这是隔离，而非合理推诿。对已解锁设备的取证访问可能揭示存在两个钱包。请勿在设备被扣押时依赖诱饵钱包。</string>
+    <string name="decoy_intro">常用 PIN 用于打开主钱包。胁迫 PIN 用于打开另一个钱包，该钱包有独立的密钥和历史记录，可以存放真实资金。</string>
+    <string name="decoy_limits">能访问设备文件的人可能发现两个钱包。共享日志、缓存和网络服务提供商可能将两者关联起来。</string>
     <string name="creating_decoy_wallet">正在创建诱饵钱包……</string>
     <string name="setup_decoy_wallet">设置诱饵钱包</string>
     <string name="decoy_passphrase_hint">为诱饵的助记词选择口令。该口令不得与合法钱包的口令相同。</string>
@@ -242,11 +242,11 @@
     <string name="new_duress_pin">新胁迫 PIN</string>
     <string name="decoy_passphrase_differs">诱饵口令必须与主口令不同</string>
     <string name="app_context_unavailable">应用上下文不可用</string>
-    <string name="decoy_exists">诱饵钱包已存在；请先移除它</string>
+    <string name="decoy_exists">诱饵钱包数据已存在。更改前请检查恢复资料。</string>
     <string name="decoy_creation_failed">无法创建诱饵钱包</string>
     <string name="decoy_seed_failed">无法读取诱饵助记词</string>
-    <string name="decoy_credentials_failed">无法保存诱饵凭据</string>
-    <string name="decoy_configured_help">胁迫 PIN 已配置。冷启动后，在初始锁定界面使用该 PIN 即可打开诱饵钱包；已打开的主会话不会热切换。请以该方式解锁，以访问其接收和发送界面。</string>
+    <string name="decoy_credentials_failed">无法验证或保存诱饵钱包凭据。请检查钱包后重试。</string>
+    <string name="decoy_configured_help">已设置胁迫 PIN。请完全关闭应用，重新启动后输入此 PIN 打开诱饵钱包。解锁主钱包时无法切换钱包配置。</string>
 
     <string name="frozen">已冻结</string>
     <string name="freeze_output">冻结输出</string>
@@ -291,7 +291,7 @@
     <string name="signing_hint_omit_outputs">在 NERO 中打开菜单，点击“显示输出”，在此处扫描，然后重新导入未签名交易并再次核对。</string>
     <string name="unsigned_tx">未签名交易</string>
 
-    <string name="import_polyseed">导入 POLYSEED 助记词</string>
+    <string name="import_polyseed">通过助记词恢复</string>
     <string name="enter_seed">输入助记词</string>
     <string name="invalid_seed">助记词无效</string>
     <string name="restore_height_required">25 个单词的助记词需要恢复高度</string>
@@ -331,7 +331,7 @@
     <string name="share_logs">分享日志</string>
     <string name="clear_logs">清除日志</string>
     <string name="wallet_wiped_successfully">钱包已成功擦除</string>
-    <string name="wipe_failed">无法擦除钱包</string>
+    <string name="wipe_failed">清除未完成。部分数据可能已被删除。请保留剩余文件，并在清除应用数据前检查恢复资料。</string>
     <string name="edit">编辑</string>
     <string name="copy">复制</string>
     <string name="clear">清除</string>
@@ -438,7 +438,7 @@
     <string name="network_lws_pending_disable">已保存：已禁用。需要重启。</string>
     <string name="remote_proxy_requires_tls">通过远程自定义 SOCKS5 代理连接节点时必须启用 TLS。</string>
     <string name="lws_error_invalid_config">已保存的 LWS 配置无效。请修正主机和端口。</string>
-    <string name="amounts_hidden_review">金额已被隐身模式隐藏。</string>
+    <string name="amounts_hidden_review">金额已隐藏。请先显示金额，核对收款人、手续费和总额后再继续。</string>
     <string name="verify_signature_explanation">有效签名只能证明持有该地址的密钥，不能证明签名者身份或支出权限。分享签名可能将地址与活动关联起来。</string>
     <string name="locked_output">已锁定</string>
     <string name="coin_control_lws_unavailable">轻钱包模式下无法使用代币控制和冻结/解冻。</string>
