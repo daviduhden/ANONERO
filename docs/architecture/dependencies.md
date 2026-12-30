@@ -24,9 +24,9 @@ against the source revision under review.
 | Wallet engine and JSON reader | Monero v0.18.5.5 and monero-lws v1.0.6 | [Paired Monero and LWS update](#paired-monero-and-lws-update) |
 
 The standalone build produces archives before Gradle invokes the SDK
-copy of CMake. The Linux
-x86-64 target supports native verification and desktop JNI. Android
-ships only the two ARM architectures, including in the universal APK.
+copy of CMake. The Linux x86-64 target supports native verification
+and desktop JNI. Android ships only the two ARM architectures,
+including in the universal APK.
 
 ## Find the source of a version
 
@@ -36,6 +36,7 @@ ships only the two ARM architectures, including in the universal APK.
 | [gradle/libs.versions.toml](../../gradle/libs.versions.toml) | Android, Kotlin and plugin versions, library aliases and platform declarations |
 | [build.gradle.kts](../../build.gradle.kts) | Root plugin configuration and shared tasks |
 | [gradle/wrapper/gradle-wrapper.properties](../../gradle/wrapper/gradle-wrapper.properties) | Gradle distribution URL and checksum |
+| [gradle.properties](../../gradle.properties) | JVM and configuration cache settings, Android resource behavior and unit-test variant selection |
 | [app/build.gradle.kts](../../app/build.gradle.kts) | Dependencies by configuration, SDK levels, JVM settings, native toolchain, product flavors and ABI filters |
 | [app/CMakeLists.txt](../../app/CMakeLists.txt) | JNI sources, imported archives, link order and native library target |
 | [external-libs/Makefile](../../external-libs/Makefile) | Base image digest, Debian snapshot, build timestamp, container engine and ABI targets |
@@ -54,9 +55,15 @@ include additional artifacts or select another version through constraints.
 
 Group the compatibility checks by the behavior each dependency controls.
 
-- **UI and lifecycle.** Compose, Navigation, Lifecycle and Koin affect screen
-  state, navigation arguments and object lifetimes. Check lock and unlock,
-  activity recreation and both navigation graphs.
+- **UI and lifecycle.** Compose, Navigation, Lifecycle and Koin affect
+  screen state, navigation arguments and object lifetimes. Check lock,
+  unlock, activity recreation and both [navigation graphs](design-system.md).
+  The app declares Material 3 through the Compose BOM. A BOM constrains
+  versions but does not add adaptive layouts or opt into experimental
+  APIs. Check actual dependencies and imports before documenting a
+  component as available. Compare the selected artifact against the
+  [Material 3 release notes](https://developer.android.com/jetpack/androidx/releases/compose-material3)
+  before relying on any new or experimental component.
 - **Stored formats.** Kotlin serialization, DataStore and Bouncy Castle affect
   persisted data or credential handling. Keep fixtures for older backups,
   profile settings and failure cases. Review changes in exception behavior
@@ -66,8 +73,11 @@ Group the compatibility checks by the behavior each dependency controls.
   that root classpath with `apply(plugin = ...)` instead of resolving AGP again
   through `pluginManagement`. Recheck this override and AGP declaration when
   updating AGP.
-- **Network access.** Review the kmp-tor runtime alongside the packaged Tor
-  executable. Check startup, listener loss, restart and offline behavior
+- **Network access.** Review the kmp-tor `runtime` and
+  `resource-exec-tor` entries separately. Their catalog keys are
+  `kmpTor` and `vKmpTorResource`. A resource artifact version alone
+  cannot establish the version of the running executable. Check startup,
+  listener loss, restart and offline behavior
   through the [transport policy](network-transport.md).
 - **QR and UR exchange.** CameraX, BoofCV, ZXing and Hummingbird participate
   in capture or decoding. Include physical camera coverage and malformed,
@@ -78,6 +88,25 @@ Review the merged manifests for permissions, exported components and
 minimum API requirements. A compile SDK change can satisfy a library
 requirement while keeping the app's minimum and target levels unchanged.
 Changing the target SDK calls for a separate review of Android behavior.
+
+### Trace a selected dependency
+
+A contributor with a prepared [development checkout](../build-and-release.md#build-from-source)
+can inspect a runtime graph without producing an APK. These commands
+run Gradle and may fetch dependencies.
+
+```sh
+./gradlew :app:dependencies --configuration anonDebugRuntimeClasspath
+./gradlew :app:dependencyInsight --configuration neroReleaseRuntimeClasspath \
+  --dependency androidx.compose.material3:material3
+```
+
+Choose the variant and library under review. Compare the selected
+artifact, constraints and introducing paths with the catalog. Check the
+other product before treating the selection as shared. For a build-time
+warning, inspect plugin classpaths separately. Neither configuration
+inventories the downloaded native sources or establishes which objects
+the linker kept.
 
 ## Native libraries
 
@@ -95,7 +124,8 @@ attribution and the license for each patch.
   may have a different API or serialization behavior.
 - Review Boost, zlib, OpenSSL, libsodium, Expat, Unbound, libzmq and libiconv
   in the context of their native consumers. In particular, check HTTPS
-  failure behavior after changing OpenSSL or the Monero daemon patch.
+  failure behavior after changing [OpenSSL](https://openssl-library.org/news/openssl-3.5-notes/)
+  or the Monero daemon patch.
 - The [Android OpenSSL patch](../../external-libs/openssl-android-api.patch)
   selects the API-specific NDK compiler. The compiler defines
   `__ANDROID_API__`. Keep the generated configuration check that rejects
@@ -131,8 +161,8 @@ A malformed or unexpected build input could change the bytes exchanged
 between wallets or cause a logging failure. The three dependency patches act
 on the container's copy after nested checkout. Verify all three source files
 against the pinned inputs and expected results. Keep earlier dependency
-layers independent of this step. No data leaves the wallet through these
-changes and no additional logging or identifiers are introduced.
+layers independent of this step. Review added diagnostics and any
+change to data exchanged between the two wallets separately.
 
 - In bc-ur, the 32-bit unsigned specialization of `encodeTagAndValue`
   compiles shifts by 32–56 bits even though `length` can only select zero,
@@ -158,10 +188,12 @@ and its build wiring together, and rebuild from the original pins.
 1. Identify the affected configuration, dependency path and reason for the
    change. Check the upstream release notes and any applicable advisory
    against the actual artifact and code path.
-2. Verify archive checksums against trusted publisher metadata. The native
-   script uses SHA-256 for source downloads and a separate legacy SHA-1 check
-   for the NDK archive. Replacing that pin requires the published
-   SHA-256 digest before a native rebuild. Review the base image digest and
+2. Compare downloads with trusted publisher metadata. The
+   [native build](../../external-libs/build.sh) checks SHA-256 for source
+   tarballs and CMake. It checks exact Git commits for libzmq, Polyseed
+   and utf8proc. The NDK ZIP still uses a legacy SHA-1 check. Require
+   the published SHA-256 digest before replacing that pin and rebuilding.
+   Review the base image digest and
    package snapshot together. The Makefile's base, snapshot and epoch pins are
    non-overridable for production targets. Pin workflow actions to reviewed
    commit IDs.
@@ -183,16 +215,15 @@ the two builds, see [JNI contracts](jni-boundary.md).
 ### Android UI and QR upgrade review
 
 The requested Core KTX and Activity Compose revisions retain a minimum
-Android API below 29. Sonner requires compile SDK 37.1 and requests Compose
-UI 1.13.0. The catalog BOM supplies 1.13.1. Review the resolved graph and
-merged permissions in CI. No complete third-party license/notice inventory is
-checked in yet. Verify resolved Android artifacts (including Bouncy Castle, BoofCV,
-Hummingbird, Sonner, Haze, ZXing, and kmp-tor/Tor) and native dependencies before
-distribution. The project license is Apache-2.0, but bundled components retain
-their own licenses. Compare the [Core](https://developer.android.com/jetpack/androidx/releases/core)
-and [Activity](https://developer.android.com/jetpack/androidx/releases/activity)
-changes with the [Sonner cancellation fixes](https://github.com/dokar3/compose-sonner/releases/tag/v0.6.0)
-and [ZXing changes](https://github.com/zxing/zxing/releases/tag/zxing-3.6.0).
+Android API below 29. The catalog BOM supplies Compose UI 1.13.1. Review the
+resolved graph and merged permissions in CI. No complete third-party
+license/notice inventory is checked in yet. Verify resolved Android artifacts
+(including Bouncy Castle, BoofCV, Hummingbird, ZXing, and kmp-tor/Tor) and
+native dependencies before distribution. The project license is Apache-2.0,
+but bundled components retain their own licenses. Compare the
+[Core](https://developer.android.com/jetpack/androidx/releases/core) and
+[Activity](https://developer.android.com/jetpack/androidx/releases/activity)
+changes with the [ZXing changes](https://github.com/zxing/zxing/releases/tag/zxing-3.6.0).
 
 Keep wallet data in memory on the device. A malformed or oversized payload
 must never substitute a previous payment QR, crash the screen or expose
@@ -235,7 +266,8 @@ for both ARM targets, then exercise API 29 with CheckJNI before adopting either.
 
 ## Paired Monero and LWS update
 
-The gitlink for Monero v0.18.5.5 is `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
+The [Monero v0.18.5.5](https://github.com/monero-project/monero/releases/tag/v0.18.5.5)
+gitlink is `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
 The [release delta](https://github.com/monero-project/monero/compare/v0.18.5.4...v0.18.5.5)
 includes offline-signed transaction handling, incoming key scanning, HTTP header
 parsing, TLS write synchronization, daemon fixes and a supercop gitlink change.
@@ -243,7 +275,7 @@ The Wallet API signatures and light RPC header did not change in that delta.
 The existing API, Polyseed, UR, coin control, build and TLS patches remain necessary.
 Keep returned signed-file relay disabled.
 
-The native source fetch pins monero-lws v1.0.6 at
+The native build pins [monero-lws v1.0.6](https://github.com/vtnerd/monero-lws/releases/tag/v1.0.6) at
 `59bd4984b768eb349953bae7269c8b216f301c11`. The codeload archive SHA-256 is
 `6f0881c4b4bf49a1e6ebf6a5576418678aad4485bd214003983b75da94c51430`.
 Only the generic reader and error translation units enter the wallet archive.
@@ -277,9 +309,19 @@ Reapply from clean sources, verify all three dependency file hashes, update the
 Review the [isolated fixture and device scenarios](../build-and-release.md#native-lws-verification)
 before approving the pair.
 
-The reader carries the Monero Project BSD-3-Clause notice in the
-[APK assets](../../app/src/main/assets/licenses/monero-lws.txt). Retain notices for
-Monero, RapidJSON and Bytewords in the [notice inventory](../../app/src/main/assets/licenses/NOTICE.txt). Check the exact transitive archive inventory in both
-ABIs. Existing LGPL-3.0 patch and static linking obligations, including source
-availability and relinking materials, still require distribution review.
-The source comparison alone cannot establish license compliance of an APK.
+## Check the notice inventory
+
+The [reader notice](../../app/src/main/assets/licenses/monero-lws.txt)
+carries the Monero Project BSD-3-Clause terms. The
+[packaged notice](../../app/src/main/assets/licenses/NOTICE.txt) points
+to the 2.5.0 tag and lists Monero, monero-lws, RapidJSON, Bytewords
+and monero_c. The [root attribution record](../../NOTICE) separately
+credits Monerujo and Roboto Mono. Neither list inventories every
+transitive input.
+
+Before redistribution, compare the actual assets and libraries in
+both ABIs with the exact source revision, including dependencies such
+as easylogging++ and CBOR-lite. Check attribution, relinking materials
+and corresponding sources for the adapted LGPL-3.0 patches. Follow
+the [distribution checklist](../development/validation.md#distribution-decision).
+Source comparison alone cannot establish compliance of an APK.

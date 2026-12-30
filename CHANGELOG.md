@@ -4,11 +4,46 @@ Entries describe changes in source. Check [published releases](https://github.co
 for available APKs. A tag or successful build alone does not establish
 public availability.
 
-## Unreleased
+## 2.5.0
 
+- Organize the [wallet guides](docs/README.md#use-the-wallet) around
+  installation, recovery, payments and private network use. Document
+  the limits of offline exchange, wallet locking and backup restoration.
+- Separate wallet overview and account history, add local transaction
+  search and filters, and distinguish transport from synchronization.
+- Add an OLED theme and a Receive button that copies the address or
+  the payment request shown in the QR code.
+- Require visible transaction review before signing or exporting, and
+  defer preparation of a NERO unsigned export until review.
+- Separate LWS editor defaults from session authorization. Clear earlier
+  endpoint consent when provisioning a new profile. Treat restored
+  nodes as optional catalog entries.
 - Retry failed stealth notification updates during wallet synchronization.
-- Check JVM tests, Android Lint and native packaging for both products across
+- Complete the missing onboarding, PIN, seed and backup strings in all four catalogs,
+  add explicit Pay-to-Many selection confirmation copy, and reconcile the static
+  localization and anonymity-boundary guards.
+- Bind transaction review to the exact process-local native draft, kind and
+  single-recipient amount; reject stale, replaced and wrong-role drafts and clear
+  retained review data on lock.
+- Separate wrapped-wallet-secret `ABSENT`, `PRESENT` and `CORRUPT` states so corrupt
+  references preserve recovery files and reject PIN fallback or misleading backups.
+  Validate restored-node network records and bound restore installation copies.
+- Wait for wallet startup readiness before clearing a fresh unlock, latch lock requests
+  during onboarding or slow opens, and serialize teardown with transport revocation.
+- Revoke native manager RPC/DNS authorization when switching offline, reset trust and
+  offline state on init/login failure, expose checked height readbacks, and retain
+  failed draft disposals until close can succeed.
+- Fix camera result delivery for NERO key import, credential clearing after host edits,
+  decoy endpoint isolation, Back handling during backup and exchange writes, button
+  contrast, role-aware Sign/Verify feedback, route validation, Receive retries and
+  clipboard race ordering. Enforce QR exchange direction by app role, preserve legacy
+  backup passphrases when returning from PIN entry, and drop Send route payloads when
+  switching to Pay to Many.
+- Remove unused Haze and Sonner dependencies from the Android catalog.
+- Request JVM tests, Android Lint and native packaging checks for both products across
   debug, stageNet and release builds in the manual test suite.
+- Keep recoverable startup route/provider/LWS failures offline without locking out Settings or Secure Wipe; reload transport preferences after backup restore, persist a fail-closed LWS repair marker after double write failure, and verify account/label rollback.
+- Keep the existing ANON and NERO package IDs and signing identities. Android version code 13 replaces code 12.
 
 ## 2.4.0
 
@@ -167,15 +202,18 @@ public availability.
   configuration. Never start Tor before wallet authentication.
 - Require TLS for clearnet full-node RPC except direct loopback in system-VPN mode,
   default node input to HTTPS, disable automatic node selection and trusted preference
-  defaults, and treat newly added nodes as untrusted. Deny Android framework cleartext
-  traffic and drop the wake-lock and battery-optimization permissions while keeping the
-  advisory battery-optimization settings shortcut.
-- Scope transport settings and active RPC endpoint keys to each profile: DECOY starts
-  with embedded Tor/LWS disabled and never inherits MAIN's proxy or node selection.
-  Wiping one profile removes only its keys; shared node catalog clears only when no
-  profile remains. Node host parsing is locale-independent and normalizes loopback
-  aliases; backup restore validates and untrusts nodes and refuses incompatible or
-  cleartext legacy active endpoints.
+  defaults, and leave the catalog trust label off for new nodes.
+  This version still grants daemon trust to connected full nodes.
+  Deny Android framework cleartext traffic and drop the wake-lock
+  and battery-optimization permissions while keeping the advisory
+  battery-optimization settings shortcut.
+- Scope transport settings and active RPC endpoint keys to each
+  profile. A fresh DECOY selects embedded Tor with LWS off. It has
+  separate proxy and node choices from MAIN. Wiping one profile
+  removes its keys. The saved node list clears when no profile remains.
+  Parse hosts independently of locale and normalize loopback aliases.
+  During backup restore, validate nodes, clear the catalog trust
+  label and reject incompatible or cleartext legacy active endpoints.
 - Harden embedded Tor lifecycle: publish only loopback listeners with valid ports,
   confirm runtime daemon-off before stop succeeds or wipe deletes Tor state, fail
   closed on start/timeout with provider release and daemon stop, and avoid invoking the

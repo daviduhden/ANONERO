@@ -1,0 +1,218 @@
+#
+# Copyright (c) 2026, David Uhden Collado
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Verify published release
+
+# Manual-only read-only verification of a published stable release. Downloads the
+# public assets, checks SHA256SUMS, signatures, certificates, manifests and aliases.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (for example v2.5.0)
+        required: true
+        type: string
+      version_code:
+        description: Expected Android version code for the release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anonero-verify-release-${{ inputs.tag }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_BUILD_TOOLS: '37.0.0'
+  EXPECTED_ANON_CERT: 'fef0f95389f16772a0e51d6b0fd5be3d376c63a5add0d5034f8d05ee956d7877'
+  EXPECTED_NERO_CERT: '913287af46665e23a5e980e040b44a7b1621bfba1db9c604862e0eb2f9c0fa53'
+
+jobs:
+  authorize:
+    name: Owner authorization
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - name: Confirm repository owner and verification target
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "::error::Invalid release tag"
+            exit 1
+          }
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]] || {
+            echo "::error::Invalid version code"
+            exit 1
+          }
+          echo "Owner authorization passed"
+          {
+            echo '## Published release verification authorization'
+            echo
+            echo '- Repository owner gate: passed'
+            printf -- "- Release tag: \`%s\`\n" "$TAG"
+            printf -- "- Expected version code: \`%s\`\n" "$VERSION_CODE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: Download and verify published APKs
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          verify-signature: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Install Android Build Tools
+        shell: bash
+        run: sdkmanager --install "build-tools;${ANDROID_BUILD_TOOLS}"
+
+      - name: Download published release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          release_json="$(mktemp)"
+          gh api "repos/$GH_REPO/releases/tags/$TAG" > "$release_json"
+          jq -e --arg tag "$TAG" --arg title "ANONERO $version" \
+            '.draft == false and .prerelease == false and .tag_name == $tag and .name == $title' \
+            "$release_json"
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GH_REPO" --dir dist
+
+      - name: Verify checksums, signatures, manifests and aliases
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          cd dist
+          shopt -s dotglob nullglob
+          [[ ! -e SHA256SUMS.asc ]] || [[ -s SHA256SUMS.asc && ! -L SHA256SUMS.asc ]]
+          declare -a expected=()
+          for label in ANON NERO; do
+            flavor="${label,,}"
+            for abi in arm64-v8a armeabi-v7a universal; do
+              expected+=("$label-$VERSION-$abi.apk")
+            done
+            expected+=("$flavor-release.apk")
+            expected+=("$label-$VERSION.apk")
+          done
+          expected+=(SHA256SUMS)
+          if [[ -e SHA256SUMS.asc ]]; then
+            expected+=(SHA256SUMS.asc)
+          fi
+          for name in "${expected[@]}"; do
+            [[ -f "$name" && -s "$name" && ! -L "$name" ]] || {
+              echo "::error::Missing, empty or unsafe published asset: $name"
+              exit 1
+            }
+          done
+          [[ "$(find . -maxdepth 1 -type f | wc -l)" == "${#expected[@]}" ]] || {
+            echo "::error::Published assets differ from the verified inventory"
+            exit 1
+          }
+          sha256sum --strict --check SHA256SUMS
+          cmp "ANON-$VERSION.apk" "ANON-$VERSION-universal.apk"
+          cmp "ANON-$VERSION.apk" anon-release.apk
+          cmp "NERO-$VERSION.apk" "NERO-$VERSION-universal.apk"
+          cmp "NERO-$VERSION.apk" nero-release.apk
+          tools="${ANDROID_SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}"
+          for apk in ./*.apk; do
+            name="${apk#./}"
+            case "$name" in
+              ANON-*) label=ANON; flavor=anon; cert="$EXPECTED_ANON_CERT" ;;
+              NERO-*) label=NERO; flavor=nero; cert="$EXPECTED_NERO_CERT" ;;
+              anon-release.apk) label=ANON; flavor=anon; cert="$EXPECTED_ANON_CERT" ;;
+              nero-release.apk) label=NERO; flavor=nero; cert="$EXPECTED_NERO_CERT" ;;
+              *) echo "::error::Unexpected APK filename: $name"; exit 1 ;;
+            esac
+            badging="$("$tools/aapt2" dump badging "$apk")"
+            package="$(sed -n '/^package: /p' <<< "$badging")"
+            [[ "$package" == *"name='dev.uhden.$flavor'"* ]]
+            [[ "$package" == *"versionName='$VERSION'"* && "$package" == *"versionCode='$VERSION_CODE'"* ]]
+            min_sdk="$(sed -nE "s/^[[:space:]]*(minSdkVersion|sdkVersion):'([^']*)'.*/\2/p" <<< "$badging" | head -n 1)"
+            target_sdk="$(sed -nE "s/^[[:space:]]*targetSdkVersion:'([^']*)'.*/\1/p" <<< "$badging" | head -n 1)"
+            [[ "$min_sdk" == "29" && "$target_sdk" == "37" ]]
+            [[ "$badging" != *application-debuggable* ]]
+            verification="$("$tools/apksigner" verify --verbose --print-certs --min-sdk-version 24 "$apk")"
+            [[ "$verification" == *"Number of signers: 1"* ]]
+            [[ "$verification" == *"Verified using v2 scheme (APK Signature Scheme v2): true"* ]]
+            [[ "$verification" == *"Verified using v3 scheme (APK Signature Scheme v3): true"* ]]
+            [[ "$verification" == *"Verified using v4 scheme (APK Signature Scheme v4): false"* ]]
+            actual_cert="$(sed -En 's/^(Signer #1|V3\.0 Signer:) certificate SHA-256 digest: //p' <<< "$verification")"
+            [[ "$actual_cert" == "$cert" ]]
+            "$tools/zipalign" -c -P 16 -v 4 "$apk" >/dev/null
+            python3 - "$apk" "$name" <<'PYTHON'
+          import sys
+          import zipfile
+
+          path, name = sys.argv[1], sys.argv[2]
+          if name.endswith("-arm64-v8a.apk"):
+              expected = {"arm64-v8a"}
+          elif name.endswith("-armeabi-v7a.apk"):
+              expected = {"armeabi-v7a"}
+          else:
+              expected = {"arm64-v8a", "armeabi-v7a"}
+          found = set()
+          with zipfile.ZipFile(path) as archive:
+              names = archive.namelist()
+              if len(set(names)) != len(names):
+                  raise SystemExit("Duplicate ZIP entries in published APK")
+              for entry in names:
+                  if entry == "assets/adi-registration.properties":
+                      raise SystemExit("Unexpected ownership challenge in published APK")
+                  if entry.startswith("lib/") and entry.endswith(".so"):
+                      _, abi, library = entry.split("/")
+                      if abi not in expected:
+                          raise SystemExit("Unexpected native library ABI in published APK")
+                      if library == "libanonero.so":
+                          found.add(abi)
+          if found != expected:
+              raise SystemExit("Missing JNI library in published APK")
+          PYTHON
+            printf -- "- Verified %s\n" "$name"
+          done
+          {
+            echo '## Published release verification passed'
+            echo
+            printf -- "- Tag: \`%s\`\n" "$TAG"
+            printf -- "- Version: \`%s\` (code \`%s\`)\n" "$VERSION" "$VERSION_CODE"
+            echo '- SHA256SUMS: verified'
+            echo '- APK signatures, certificates, manifests, native libraries and aliases: verified'
+          } >> "$GITHUB_STEP_SUMMARY"

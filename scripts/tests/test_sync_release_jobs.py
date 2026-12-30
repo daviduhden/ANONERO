@@ -120,6 +120,15 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
                     )
 
     def test_each_variant_has_unit_lint_and_assembly_tasks(self):
+        properties = (ROOT / "gradle.properties").read_text(encoding="utf-8")
+        self.assertEqual(
+            re.findall(
+                r"(?m)^[ \t]*android\.onlyEnableUnitTestForTheTestedBuildType[ \t]*=[ \t]*(\S+)",
+                properties,
+            ),
+            ["false"],
+            "AGP must create JVM tests for every requested build type",
+        )
         for workflow in (self.source, self.release):
             jobs = SYNC.job_map(workflow.split("\njobs:\n", 1)[1])
             for flavor in ("Anon", "Nero"):
@@ -165,13 +174,13 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
 
     def test_stable_release_uses_the_exact_main_tag_and_version(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-        self.assertIn('versionName = "2.4.0"', gradle)
-        self.assertRegex(gradle, r"(?m)^\s*versionCode = 12$")
+        self.assertIn('versionName = "2.5.0"', gradle)
+        self.assertRegex(gradle, r"(?m)^\s*versionCode = 13$")
         gate = self.release.split("  authorize:", 1)[1].split("  # BEGIN GENERATED TEST JOBS", 1)[0]
         self.assertIn('"$GITHUB_REF" != refs/heads/main', gate)
-        self.assertIn('"$REQUESTED_TAG" != v2.4.0', gate)
+        self.assertIn('"$REQUESTED_TAG" != v2.5.0', gate)
         self.assertIn(
-            '"$TAG" != "v$VERSION" || "$VERSION" != "2.4.0" || "$VERSION_CODE" != 12', self.release
+            '"$TAG" != "v$VERSION" || "$VERSION" != "2.5.0" || "$VERSION_CODE" != 13', self.release
         )
         self.assertIn(
             '"$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA"',
@@ -185,9 +194,9 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         )
         self.assertIn("--draft --prerelease=false --latest=false", self.release)
         self.assertIn(
-            '.draft == true and .prerelease == false and .tag_name == "v2.4.0"', self.release
+            '.draft == true and .prerelease == false and .tag_name == "v2.5.0"', self.release
         )
-        self.assertIn('.name == "ANONERO 2.4.0"', self.release)
+        self.assertIn('.name == "ANONERO 2.5.0"', self.release)
 
     def test_mixed_flavor_artifacts_are_explicit(self):
         for workflow in (self.source, self.release):
@@ -613,8 +622,8 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
                 "tag checks",
             ),
             (
-                '[[ "$TAG" == v2.4.0 && "$IS_PRERELEASE" == false ]]',
-                '[[ "$TAG" == v2.4.0 ]]',
+                '[[ "$TAG" == v2.5.0 && "$IS_PRERELEASE" == false ]]',
+                '[[ "$TAG" == v2.5.0 ]]',
                 "tag checks",
             ),
             (

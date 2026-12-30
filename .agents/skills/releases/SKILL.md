@@ -19,7 +19,9 @@ Read [authorization](../../../AGENTS.md#81-mandatory-authorization),
 [distribution procedure](../../../docs/build-and-release.md). Compare
 the [signer record](../../../docs/android-release-signing.md) with the
 previous package, the protected environment and the independent pin.
-Never request private keys, passwords or keystore contents.
+Never request private keys, passwords or keystore contents. Missing
+signing material requires [recovery](../../../docs/android-release-signing.md#recover-a-signing-key).
+Never run provisioning to inspect a setting or replace a missing key.
 
 Record the requested operation, version, commit, prior distribution and
 evidence gaps. An owner check in CI is independent of task permission.
@@ -27,6 +29,15 @@ Only the main agent may perform explicitly authorized writes. Keep review
 read-only unless the user authorized that specific operation in this task.
 A version change does not authorize committing it, pushing it, tagging,
 dispatching, signing, approving a deployment, staging or publishing.
+Never distribute through Google Play.
+
+Start with the [release record](../../../docs/reference/release-history.md).
+The checked-in gate selects `v2.5.0`, code 13. Verify its publication
+status in the release record before dispatch. Later commits can carry
+these same Android version fields. Treat their source and CI evidence
+separately. Never dispatch Release to produce new binaries for an
+existing release. Check older inventories against the corresponding
+tag and release record.
 
 ## Procedure
 
@@ -39,52 +50,71 @@ dispatching, signing, approving a deployment, staging or publishing.
    regression fixtures, draft metadata, [notes](../../../.github/release-notes.md)
    and [changelog](../../../CHANGELOG.md). Keep each release note
    paragraph or list item on one source line for GitHub rendering.
+   Check the [packaged source link](../../../app/src/main/assets/licenses/NOTICE.txt)
+   and attribution inventory against the shipped components and
+   [patch sources](../../../external-libs/patches/README.md) at the same
+   tag. Keep release checks separate from the license review.
    A stable-only gate rejects prereleases. Never shorten a version to
    make a tag match or reuse an earlier code for different binaries.
-3. Check effective tag rules and the three main-only environments. Use
-   immutable annotated `v<SemVer>` tags on main. Verify the tag object
+3. Check effective tag rules and the three
+   [main-only environments](../../../docs/development/github-security.md#review-release-environments).
+   Use immutable annotated `v<SemVer>` tags on `main`. Verify the tag object
    type and dereferenced commit in both checkouts. Annotation alone
    cannot establish a trusted tag signature. Treat tag creation and
    tag push as separate writes. Never create a release branch.
-4. Compare the selected main commit, tag target, dispatched SHA and
-   native manifest. Stop if main advanced or the version already shipped.
+4. Compare the selected `main` commit, tag target, dispatched SHA and
+   native manifest. Stop if `main` advanced or the version already shipped.
    Each flavor must pass the required suite including instrumentation
    before its production signer runs. Verify each deployment separately.
    Keep the unsigned build and two signing environments isolated.
+   Even with `publish=false`, both signing jobs can use production
+   keys. Skipped instrumentation permits only unsigned diagnostics.
 5. Follow the [artifact checks](../../../.github/workflows/AGENTS.md#4-release-invariants).
    Trace each download to its producer run, attempt and digest. A partial
    rerun may use earlier producer attempts. Check SDK targets, ELF
    architectures and library inventory on both sides of signing. Verify
    the two public keys and certificates are distinct, compare aliases
    byte for byte and independently verify the complete checksum list.
-6. Treat `publish=true` as a request to stage a private draft. Verify
-   its ID, tag, release flags, notes, file names and server digests
-   against that run. Require separate publication authorization for
-   this exact draft, even if supplied in advance. Verify the device,
-   upgrade, legal and distribution checks before any public release.
-   Publish only the verified draft without rebuilding or re-signing.
+6. Treat `publish=true` as a request to stage a private draft. Compare
+   the draft body with the approved notes yourself. The workflow
+   rechecks the tag, title, flags and eleven uploaded file digests.
+   Follow the [draft checks](../../../docs/build-and-release.md#verify-and-publish-the-same-draft)
+   for independent downloads and any separately authorized detached
+   checksum signature. Keep the same draft ID and producer evidence.
+7. Verify the [distribution checklist](../../../docs/development/validation.md#distribution-decision),
+   including device, upgrade and legal requirements. Require separate
+   public distribution authorization for this exact draft, even if
+   supplied in advance. Publish only that verified draft without
+   rebuilding or re-signing. Check its public status, identity,
+   Latest designation and all file digests after publication.
 
 ## Static checks and failure modes
 
-Use read-only inspection as appropriate. These commands do not build,
-dispatch or change a release.
+Inspect local state without building or changing a release.
 
 ```sh
-git status -sb
+git status --short --branch
 git log -1 --format=%H
 git tag --list 'v*'
-gh release list --exclude-drafts
 python3 scripts/sync-release-test-jobs.py --check
 git diff --check
 ```
 
 For a known tag, inspect its object with `git cat-file -t refs/tags/TAG`
-and its target with `git rev-parse 'refs/tags/TAG^{}'` after substituting
-the exact name. Check public assets with `gh release view TAG`. Distinguish
-a missing local object from a missing remote tag. A preexisting draft,
-unexpected asset, missing digest or mismatched ref blocks distribution.
-Preserve the evidence. Never overwrite an asset, move a published tag,
-change a pin to match a failure or infer approval from a successful job.
+and its target with `git rev-parse 'refs/tags/TAG^{commit}'` after
+substituting the exact name. A missing local object says nothing
+about remote availability.
+
+When remote inspection is in scope, use `gh release view TAG` to
+inspect a public release. Check the authenticated release inventory
+privately for existing drafts. A public list can omit drafts. Check
+all pages and verify access before drawing conclusions. A failed
+lookup cannot authorize creation or a retry.
+
+Stop on an unexpected draft or asset, missing digest, ambiguous
+response or mismatched ref. Preserve the evidence. Never overwrite
+an asset, move a published tag, change a pin to match a failure or
+infer approval from a successful job.
 
 ## Completion criteria
 

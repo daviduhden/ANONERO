@@ -49,8 +49,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         targetSdk = 37
         // Keep versionName/versionCode in sync with the release tag and the version
         // checks in .github/workflows/release.yml and docs/build-and-release.md.
-        versionCode = 12
-        versionName = "2.4.0"
+        versionCode = 13
+        versionName = "2.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -204,9 +204,6 @@ dependencies {
     add("implementation", libs.com.sparrowwallet.hummingbird)
     add("implementation", libs.io.matthewnelson.kmp.tor.runtime)
     add("implementation", libs.io.matthewnelson.kmp.resource.exec.tor)
-    add("implementation", libs.io.github.dokar3.sonner)
-    add("implementation", libs.dev.chrisbanes.haze)
-    add("implementation", libs.dev.chrisbanes.haze.blur)
     add("testImplementation", libs.junit)
     add("androidTestImplementation", libs.androidx.junit)
     add("androidTestImplementation", libs.androidx.espresso.core)
