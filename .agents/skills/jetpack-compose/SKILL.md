@@ -137,6 +137,8 @@ Center standalone network actions without moving toolbar controls.
   Distinguish backspace from long-press clear. Draw dots by count with
   `repeat`. Announce length only. Hide shortcuts in both layout and
   semantics while throttled or before the minimum length.
+- Follow the [branding skill](../branding/SKILL.md), `branding/guidelines.md`
+  and shared theme tokens for marks, colors, typography and shapes.
 - Use localized titles, placeholders, dates, counts and fallback labels.
   Keep generic descriptions for QR codes and camera previews. Never
   include encoded content or private input in accessibility labels.

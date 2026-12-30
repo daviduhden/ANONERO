@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0.
+  See branding/guidelines.md and branding/licenses/provenance.md.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="ANONERO social preview">
+<title>ANONERO — privacy-first Monero wallet for Android</title>
+<rect width="1280" height="640" fill="#101012"/>
+<g opacity="0.2" stroke="#FF6601" stroke-width="1" fill="none">
+<path d="M0 520 H1280"/><path d="M980 0 V640"/><path d="M1020 0 V640"/>
+<path d="M980 520 L1020 560 M1020 520 L980 560"/>
+</g>
+<g transform="translate(96 112) scale(1.55)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M40 31 H68 Q77 31 77 40 V68" stroke="#FF6601" stroke-width="4"/>
+<path d="M68 77 H40 Q31 77 31 68 V40" stroke="#FF6601" stroke-width="4"/>
+<path d="M42 49 L54 37 L66 49" stroke="#FFFFFF" stroke-width="4.5"/>
+<path d="M42 59 L54 71 L66 59" stroke="#FFFFFF" stroke-width="4.5"/>
+<path d="M54 51 L57 54 L54 57 L51 54 Z" fill="#FFFFFF" stroke="none"/>
+</g></g>
+<g transform="translate(300 150) scale(1.85)" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path transform="translate(0 0)" d="M0 56 L18 0 L36 56"/>
+<path transform="translate(0 0)" d="M8 38 H28"/>
+<path transform="translate(48 0)" d="M0 56 V0 L36 56 V0"/>
+<path transform="translate(96 0)" d="M18 0 C6 0 0 10 0 28 C0 46 6 56 18 56 C30 56 36 46 36 28 C36 10 30 0 18 0 Z"/>
+<path transform="translate(144 0)" d="M0 56 V0 L36 56 V0"/>
+<path transform="translate(192 0)" d="M30 0 H0 V56 H30"/>
+<path transform="translate(192 0)" d="M0 28 H24"/>
+<path transform="translate(234 0)" d="M0 56 V0 H20 C30 0 34 6 34 15 C34 24 30 30 20 30 H0"/>
+<path transform="translate(234 0)" d="M20 30 L34 56"/>
+<path transform="translate(280 0)" d="M18 0 C6 0 0 10 0 28 C0 46 6 56 18 56 C30 56 36 46 36 28 C36 10 30 0 18 0 Z"/>
+</g>
+<text x="304" y="310" fill="#FF6601" font-family="sans-serif" font-size="25" letter-spacing="5">ANONYMITY BY DESIGN</text>
+<text x="304" y="360" fill="#A1A1AA" font-family="sans-serif" font-size="21" letter-spacing="1">Independent open-source Monero wallet for Android</text>
+<text x="304" y="394" fill="#A1A1AA" font-family="sans-serif" font-size="21" letter-spacing="1">Self-custody · Embedded Tor · Android 10+ · ARM</text>
+<g font-family="sans-serif" font-size="22" letter-spacing="3">
+<rect x="304" y="454" width="292" height="64" rx="18" fill="none" stroke="#FF6601" stroke-width="1.5"/>
+<text x="330" y="493" fill="#FFFFFF">ANON · SPENDING</text>
+<rect x="618" y="454" width="292" height="64" rx="18" fill="none" stroke="#A1A1AA" stroke-width="1.5"/>
+<text x="642" y="493" fill="#FFFFFF">NERO · VIEW-ONLY</text>
+</g>
+<circle cx="1102" cy="516" r="30" fill="none" stroke="#FF6601" stroke-width="2"/>
+<circle cx="1102" cy="516" r="8" fill="#FF6601"/>
+</svg>

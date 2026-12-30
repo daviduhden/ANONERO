@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0.
+  See branding/guidelines.md and branding/licenses/provenance.md.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 108 108" role="img" aria-label="ANONERO mark on dark backgrounds">
+<title>ANONERO mark on dark backgrounds</title>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M40 31 H68 Q77 31 77 40 V68" stroke="#FF6601" stroke-width="4"/>
+<path d="M68 77 H40 Q31 77 31 68 V40" stroke="#FF6601" stroke-width="4"/>
+<path d="M42 49 L54 37 L66 49" stroke="#FFFFFF" stroke-width="4.5"/>
+<path d="M42 59 L54 71 L66 59" stroke="#FFFFFF" stroke-width="4.5"/>
+<path d="M54 51 L57 54 L54 57 L51 54 Z" fill="#FFFFFF" stroke="none"/>
+</g>
+</svg>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0.
+  See branding/guidelines.md and branding/licenses/provenance.md.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="212" height="220" viewBox="0 0 212 220" role="img" aria-label="NERO">
+<title>NERO vertical logo</title>
+<g transform="translate(52 8)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M40 31 H68 Q77 31 77 40 V68" stroke="#FF6601" stroke-width="4"/>
+<path d="M68 77 H40 Q31 77 31 68 V40" stroke="#FF6601" stroke-width="4"/>
+<path d="M42 66 V40 L66 66 V40" stroke="#FFFFFF" stroke-width="4.5"/>
+</g></g>
+<g transform="translate(20 146) scale(1)" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path transform="translate(0 0)" d="M0 56 V0 L36 56 V0"/>
+<path transform="translate(48 0)" d="M30 0 H0 V56 H30"/>
+<path transform="translate(48 0)" d="M0 28 H24"/>
+<path transform="translate(90 0)" d="M0 56 V0 H20 C30 0 34 6 34 15 C34 24 30 30 20 30 H0"/>
+<path transform="translate(90 0)" d="M20 30 L34 56"/>
+<path transform="translate(136 0)" d="M18 0 C6 0 0 10 0 28 C0 46 6 56 18 56 C30 56 36 46 36 28 C36 10 30 0 18 0 Z"/>
+</g>
+</svg>

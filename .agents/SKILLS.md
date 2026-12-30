@@ -29,6 +29,7 @@ operation and task. Each worker inherits those limits.
 | [.agents/skills/static-analysis/SKILL.md](skills/static-analysis/SKILL.md) | Trace regressions, warnings, artifacts, source guards and references without building or running tests. |
 | [.agents/skills/android-kotlin/SKILL.md](skills/android-kotlin/SKILL.md) | Trace state, coroutines, service ownership, persistence and product source sets. |
 | [.agents/skills/jetpack-compose/SKILL.md](skills/jetpack-compose/SKILL.md) | Change screens, routes, accessibility, forms or presentation state. |
+| [.agents/skills/branding/SKILL.md](skills/branding/SKILL.md) | Change ANONERO/ANON/NERO logos, icons, palettes, typography, splash, notification or public visual identity. |
 | [.agents/skills/localization/SKILL.md](skills/localization/SKILL.md) | Change shared strings, plurals, translated security warnings or ANON and NERO labels. |
 | [.agents/skills/monero-wallet/SKILL.md](skills/monero-wallet/SKILL.md) | Review account ownership, output selection, fees, balances, signing and wallet recovery. |
 | [.agents/skills/native-jni/SKILL.md](skills/native-jni/SKILL.md) | Change native bindings, handle or callback lifetime, model conversion and shared library linkage. |

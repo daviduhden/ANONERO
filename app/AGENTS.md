@@ -142,9 +142,12 @@ to lock, notification, diagnostics, clipboard and destructive flows.
 ## 6. UI and localization
 
 Use the [design system](../docs/architecture/design-system.md),
+[branding skill](../.agents/skills/branding/SKILL.md),
 [Compose procedure](../.agents/skills/jetpack-compose/SKILL.md) and
 [localization procedure](../.agents/skills/localization/SKILL.md).
-Distinguish development controls from [published features](../docs/user/features.md).
+All logos, adaptive icons, colors, typography and imagery must follow the
+[brand manual](../branding/guidelines.md). Distinguish development controls
+from [published features](../docs/user/features.md).
 
 - Only live recreation with retained owners may restore navigation.
   A cold start requires wallet discovery and authentication. Carry

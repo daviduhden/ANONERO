@@ -220,14 +220,14 @@ fun LogViewer(onBackPress: () -> Unit = {}) {
                             }
                         },
                     ) {
-                        Icon(AnonIcons.Share_log, contentDescription = stringResource(R.string.share_logs))
+                        Icon(AnonIcons.ShareLog, contentDescription = stringResource(R.string.share_logs))
                     }
                     IconButton(
                         onClick = {
                             viewModel.clearLogs()
                         },
                     ) {
-                        Icon(AnonIcons.Clear_all, contentDescription = stringResource(R.string.clear_logs))
+                        Icon(AnonIcons.ClearAll, contentDescription = stringResource(R.string.clear_logs))
                     }
                 },
                 scrollBehavior = scrollBehavior,

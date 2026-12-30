@@ -24,7 +24,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +82,7 @@ import dev.uhden.model.WalletManager
 import dev.uhden.model.acceptsUnsignedTransaction
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletState
+import dev.uhden.ui.components.BrandMark
 import dev.uhden.ui.home.graph.routes.ReviewDraftKind
 import dev.uhden.ui.home.graph.routes.ReviewRequest
 import dev.uhden.ui.home.spend.qr.ExportType
@@ -848,12 +847,9 @@ fun ReviewTransactionScreen(
                         Box(
                             contentAlignment = Alignment.Center,
                         ) {
-                            Image(
-                                painter = painterResource(R.drawable.ic_anon),
+                            BrandMark(
+                                modifier = Modifier.size(110.dp),
                                 contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                                modifier =
-                                    Modifier
-                                        .size(110.dp),
                             )
                             CircularProgressIndicator(
                                 modifier = Modifier.size(220.dp),

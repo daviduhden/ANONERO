@@ -1,11 +1,13 @@
 # ANONERO documentation
 
+![ANONERO — Anonymity by Design](../branding/social/anonero-banner.svg)
+
 ## Use the wallet
 
-The wallet guides follow the [published 2.4.0 apps](reference/release-history.md).
+The wallet guides describe the [published 2.5.1 apps](reference/release-history.md).
 Check [what changed in your version](../CHANGELOG.md). Architecture
-and build guides describe the source tree, which can differ from a
-downloaded APK. Development changes are identified separately.
+and build guides describe the matching source tree; newer commits can differ
+from a downloaded APK.
 
 1. [Choose ANON or NERO](user/features.md), then
    [select a download](user/getting-started.md).
@@ -45,6 +47,7 @@ before choosing a provider. [Report vulnerabilities privately](../.github/SECURI
 | Which code makes network requests? | [Transport and RPC](architecture/network-transport.md), [native LWS requests](architecture/light-wallet-server.md) |
 | What does the build depend on? | [Declared toolchain and upstream pins](architecture/dependencies.md#build-toolchain), [native archive build](build-and-release.md#native-build) |
 | How do I reproduce a problem? | [Choose tests](development/README.md#choosing-tests), [debug a session](development/README.md#debug-a-wallet-session), [diagnose CI failures](development/ci.md) |
+| What defines the visual identity? | [Brand manual](../branding/guidelines.md), [design system](architecture/design-system.md), [asset provenance](../branding/licenses/provenance.md) |
 
 ## Maintain and verify releases
 

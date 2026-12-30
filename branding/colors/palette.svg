@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0.
+  See branding/guidelines.md and branding/licenses/provenance.md.
+-->
+
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320">
+<title>ANONERO color tokens</title><rect width="960" height="320" fill="#101012"/>
+<rect x="32" y="32" width="128" height="76" rx="14" fill="#FF6601" stroke="#A1A1AA" stroke-width="1"/>
+<text x="32" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Brand Orange</text>
+<text x="32" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#FF6601</text>
+<rect x="180" y="32" width="128" height="76" rx="14" fill="#B34700" stroke="#A1A1AA" stroke-width="1"/>
+<text x="180" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Deep Orange</text>
+<text x="180" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#B34700</text>
+<rect x="328" y="32" width="128" height="76" rx="14" fill="#101012" stroke="#A1A1AA" stroke-width="1"/>
+<text x="328" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Ink</text>
+<text x="328" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#101012</text>
+<rect x="476" y="32" width="128" height="76" rx="14" fill="#262628" stroke="#A1A1AA" stroke-width="1"/>
+<text x="476" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Graphite</text>
+<text x="476" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#262628</text>
+<rect x="624" y="32" width="128" height="76" rx="14" fill="#A1A1AA" stroke="#A1A1AA" stroke-width="1"/>
+<text x="624" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Muted</text>
+<text x="624" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#A1A1AA</text>
+<rect x="772" y="32" width="128" height="76" rx="14" fill="#F7F7F7" stroke="#A1A1AA" stroke-width="1"/>
+<text x="772" y="130" fill="#FFFFFF" font-family="sans-serif" font-size="13">Paper</text>
+<text x="772" y="148" fill="#A1A1AA" font-family="monospace" font-size="11">#F7F7F7</text>
+<rect x="32" y="168" width="128" height="76" rx="14" fill="#FFFFFF" stroke="#A1A1AA" stroke-width="1"/>
+<text x="32" y="266" fill="#FFFFFF" font-family="sans-serif" font-size="13">White</text>
+<text x="32" y="284" fill="#A1A1AA" font-family="monospace" font-size="11">#FFFFFF</text>
+<rect x="180" y="168" width="128" height="76" rx="14" fill="#146C38" stroke="#A1A1AA" stroke-width="1"/>
+<text x="180" y="266" fill="#FFFFFF" font-family="sans-serif" font-size="13">Success</text>
+<text x="180" y="284" fill="#A1A1AA" font-family="monospace" font-size="11">#146C38</text>
+<rect x="328" y="168" width="128" height="76" rx="14" fill="#8A5A00" stroke="#A1A1AA" stroke-width="1"/>
+<text x="328" y="266" fill="#FFFFFF" font-family="sans-serif" font-size="13">Warning</text>
+<text x="328" y="284" fill="#A1A1AA" font-family="monospace" font-size="11">#8A5A00</text>
+<rect x="476" y="168" width="128" height="76" rx="14" fill="#1D5F8A" stroke="#A1A1AA" stroke-width="1"/>
+<text x="476" y="266" fill="#FFFFFF" font-family="sans-serif" font-size="13">Information</text>
+<text x="476" y="284" fill="#A1A1AA" font-family="monospace" font-size="11">#1D5F8A</text>
+<rect x="624" y="168" width="128" height="76" rx="14" fill="#C62828" stroke="#A1A1AA" stroke-width="1"/>
+<text x="624" y="266" fill="#FFFFFF" font-family="sans-serif" font-size="13">Error</text>
+<text x="624" y="284" fill="#A1A1AA" font-family="monospace" font-size="11">#C62828</text>
+</svg>

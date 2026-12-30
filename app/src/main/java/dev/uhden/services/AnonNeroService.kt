@@ -269,7 +269,7 @@ class AnonNeroService : Service() {
 
         return NotificationCompat
             .Builder(this.applicationContext, FOREGROUND_CHANNEL)
-            .setSmallIcon(R.drawable.anon_notification)
+            .setSmallIcon(if (stealth) R.drawable.ic_stat_private else R.drawable.ic_stat_notify)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setSilent(stealth)
             .setOngoing(true)
@@ -303,7 +303,7 @@ class AnonNeroService : Service() {
         val notification =
             NotificationCompat
                 .Builder(applicationContext, TX_CHANNEL)
-                .setSmallIcon(R.drawable.anon_notification)
+                .setSmallIcon(if (stealth) R.drawable.ic_stat_private else R.drawable.ic_stat_notify)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setSilent(stealth)
                 .setContentTitle(StealthMode.notificationTitle(this, stealth))

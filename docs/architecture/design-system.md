@@ -5,10 +5,9 @@ identify the app. A view-only wallet can prepare an unsigned payment,
 so the presence of a send form does not imply signing authority. Keep
 the role check in the wallet operation as well as the screen.
 
-This page describes the development tree. The wallet dashboard,
-separate history tab and OLED preference differ from
-[the published apps](../user/features.md). Source structure alone gives
-no evidence of runtime layout, contrast or screen reader behavior.
+This page describes the 2.5.1 source tree, including the wallet dashboard,
+separate history tab and OLED preference. Source structure alone gives no
+evidence of runtime layout, contrast or screen reader behavior.
 
 ## Navigation and state
 
@@ -93,9 +92,11 @@ surfaces. Keep text, icon and system bar contrast legible in each mode.
 
 | Decision | Reference | How to use it |
 | --- | --- | --- |
-| Emphasis | [Color roles](../../app/src/main/java/dev/uhden/ui/theme/Color.kt) and theme schemes | Reserve orange for primary emphasis. Pair error and progress colors with text or labeled icons. |
-| Amounts and prose | [Typography](../../app/src/main/java/dev/uhden/ui/theme/Type.kt) | Use the bundled Roboto Mono face for aligned numeric headings and platform fallback for prose. Format atomic amounts without floating point. |
-| Spacing and shapes | `WalletLayout` and `WalletShapes` in the theme | Use the gap, gutter and section tokens for 8, 16 and 24 dp. Prefer Material shape roles to per-screen radii. |
+| Identity and marks | [Brand manual](../../branding/guidelines.md), [`BrandMark`](../../app/src/main/java/dev/uhden/ui/components/BrandMark.kt) and [provenance](../../branding/licenses/provenance.md) | Keep ANONERO, ANON and NERO marks distinct by glyph, use flavor resources for app marks and never place a white mark directly on a light surface. |
+| Emphasis | [Color roles](../../app/src/main/java/dev/uhden/ui/theme/Color.kt) and theme schemes | Reserve orange for primary emphasis; use `LocalWalletColors` success/warning/information roles only with text or labeled icons. Keep OLED pure black. |
+| Amounts and prose | [Typography](../../app/src/main/java/dev/uhden/ui/theme/Type.kt) and `WalletType` | Use bundled Roboto Mono for aligned numeric headings/identifiers and platform fallback for prose. All 15 Material roles are defined; format atomic amounts without floating point. |
+| Spacing and shapes | [`WalletLayout`](../../app/src/main/java/dev/uhden/ui/theme/WalletLayout.kt), [`WalletShapes` and `BrandShapes`](../../app/src/main/java/dev/uhden/ui/theme/Shape.kt) | Use the gap, gutter and section tokens for 8, 16 and 24 dp and expressive shape roles for new surfaces; prefer shared tokens to per-screen literals. |
+| Motion | [`WalletMotion`](../../app/src/main/java/dev/uhden/ui/theme/WalletMotion.kt) | Use shared timings for navigation/status transitions; system duration scale remains authoritative. |
 | Width and touch | [walletContentWidth](../../app/src/main/java/dev/uhden/ui/components/WalletContent.kt) and `WalletLayout.touch` | Limit a reading column to 680 dp. Keep interaction targets at least 48 dp and let labels increase the row height. |
 | Settings | [SettingsComponents](../../app/src/main/java/dev/uhden/ui/components/SettingsComponents.kt) | One switch or radio action per row. Keep the child control passive when the entire row handles interaction. |
 | Progress | [WalletProgressIndicator](../../app/src/main/java/dev/uhden/ui/components/WalletProgressIndicator.kt) | Separate loading from known remaining blocks. Suppress the indicator while offline or locked. A working transport alone says nothing about scan completion. |
@@ -129,8 +130,21 @@ note or label can match text a user typed into it.
 The [manifest](../../app/src/main/AndroidManifest.xml) requests portrait.
 The current controller uses bottom navigation. A constrained column
 and wrapping controls do not provide a navigation rail, list-detail
-panes or hinge avoidance. The app has no separate Expressive motion
-scheme or dynamic color setting.
+panes or hinge avoidance. The theme exposes an explicit API 31+
+`dynamicColor` parameter and high-contrast schemes, but no settings UI
+wires them today so the project palette and OLED black remain the
+default. Material 3 Expressive component APIs require verification in
+authorized CI before adoption; shared motion tokens do not depend on
+experimental theme APIs.
+
+The visual system is maintained under [`branding/`](../../branding/README.md):
+the SVG masters and `generate_assets.py` produce Android vectors, splash
+and notification silhouettes, palette/type specimens and local social
+assets. The manual defines the shared portal geometry, ANON `A` and NERO
+`N` glyphs, clearance, palette, typography and licensing rules. Launcher
+identity stays static per package; [Stealth Mode](../security/threat-model.md#local-anonymity-stealth-decoy-and-duress)
+redacts notification text and uses a neutral small icon, but does not
+hide package or launcher identity.
 
 When extending these layouts, use
 [Android window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)

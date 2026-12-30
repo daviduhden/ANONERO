@@ -1,11 +1,17 @@
 # ANONERO
 
-ANONERO is a Monero (XMR) wallet for Android. Its primary goal is
-anonymity, making it harder to link you to your wallet activity. You
-control the keys and choose how the wallet reaches the network.
+![ANONERO — Anonymity by Design](branding/social/anonero-banner.svg)
+
+ANONERO is an independent, free and open-source Monero (XMR) wallet for
+Android. Its primary goal is anonymity, making it harder to link you to
+your wallet activity. You control the keys and choose how the wallet
+reaches the network.
+
+**Anonymity by Design.** ANONERO is not affiliated with or endorsed by
+Monero or other independent projects.
 
 This fork of [Monerujo](https://github.com/m2049r/xmrwallet) separates
-spending and monitoring into two apps. Both use embedded Tor by default.
+spending and view-only use into two apps. Both use embedded Tor by default.
 
 ## Which app do I need?
 
@@ -57,6 +63,7 @@ protects keys on a compromised device. See the [threat model](docs/security/thre
 
 - [Wallet guides](docs/README.md#use-the-wallet) · [Troubleshooting](docs/user/troubleshooting.md)
 - [Changes by version](CHANGELOG.md) · [Build from source](docs/build-and-release.md#build-from-source) · [Contributing](CONTRIBUTING.md)
+- [Brand guidelines](branding/guidelines.md) · [Design system](docs/architecture/design-system.md)
 - [Report a vulnerability privately](.github/SECURITY.md)
 
 ANONERO's modifications use the [Apache License 2.0](LICENSE).

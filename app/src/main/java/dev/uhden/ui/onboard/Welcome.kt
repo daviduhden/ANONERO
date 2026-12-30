@@ -21,8 +21,6 @@ package dev.uhden.ui.onboard
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -53,8 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import dev.uhden.ui.components.BrandMark
 import dev.uhden.ui.components.walletContentWidth
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.WalletLayout
@@ -126,14 +123,7 @@ fun OnboardingWelcome(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // The adjacent heading names the product.
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                modifier =
-                    Modifier
-                        .size(104.dp)
-                        .background(colorResource(R.color.ic_launcher_background), MaterialTheme.shapes.extraLarge),
-            )
+            BrandMark(modifier = Modifier.size(104.dp))
             Text(
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,

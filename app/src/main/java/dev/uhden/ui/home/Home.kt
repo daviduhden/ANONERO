@@ -94,6 +94,7 @@ import dev.uhden.ui.home.settings.SeedSettingsPage
 import dev.uhden.ui.home.settings.SettingsPage
 import dev.uhden.ui.home.sign.SignVerifyScreen
 import dev.uhden.ui.home.spend.ReviewTransactionScreen
+import dev.uhden.ui.theme.WalletMotion
 import dev.uhden.util.isIgnoringBatteryOptimizations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -253,9 +254,9 @@ fun HomeScreenComposable(
         ) { paddingValues ->
             Box(modifier = modifier) {
                 NavHost(bottomNavController, startDestination = TransactionsRoute, exitTransition = {
-                    fadeOut(animationSpec = tween(340))
+                    fadeOut(animationSpec = tween(WalletMotion.EMPHASIZED_MS))
                 }, enterTransition = {
-                    fadeIn(animationSpec = tween(340))
+                    fadeIn(animationSpec = tween(WalletMotion.EMPHASIZED_MS))
                 }) {
                     composable<TransactionsRoute> {
                         TransactionScreen(

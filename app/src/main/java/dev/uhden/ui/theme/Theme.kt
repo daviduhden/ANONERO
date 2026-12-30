@@ -18,25 +18,27 @@
 
 package dev.uhden.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import dev.uhden.R
 
 private val LightColorScheme =
@@ -49,10 +51,10 @@ private val LightColorScheme =
         onSecondary = White,
         secondaryContainer = Color(0xFFE7E7E7),
         onSecondaryContainer = Black,
-        tertiary = DarkOrange,
+        tertiary = Color(0xFF7A4B00),
         onTertiary = White,
-        tertiaryContainer = PrimaryContainerLight,
-        onTertiaryContainer = OnPrimaryContainerLight,
+        tertiaryContainer = Color(0xFFFFE3B5),
+        onTertiaryContainer = Color(0xFF2B1B00),
         background = White,
         onBackground = Black,
         surface = White,
@@ -70,6 +72,13 @@ private val LightColorScheme =
         onError = White,
         errorContainer = ErrorContainerLight,
         onErrorContainer = OnErrorContainerLight,
+        inverseSurface = Color(0xFF303030),
+        inverseOnSurface = Color(0xFFF1F1F1),
+        inversePrimary = Color(0xFFFFB68F),
+        surfaceBright = White,
+        surfaceDim = Color(0xFFDEDEDE),
+        surfaceTint = DarkOrange,
+        scrim = Black,
     )
 
 private val OledColorScheme =
@@ -82,10 +91,10 @@ private val OledColorScheme =
         onSecondary = Black,
         secondaryContainer = Color(0xFF2E2E30),
         onSecondaryContainer = White,
-        tertiary = Orange,
+        tertiary = Color(0xFFFFB96B),
         onTertiary = Black,
-        tertiaryContainer = DarkOrange,
-        onTertiaryContainer = White,
+        tertiaryContainer = Color(0xFF5C3A00),
+        onTertiaryContainer = Color(0xFFFFE3B5),
         background = Black,
         onBackground = White,
         surface = Black,
@@ -103,34 +112,59 @@ private val OledColorScheme =
         onError = OnErrorDark,
         errorContainer = ErrorContainerDark,
         onErrorContainer = OnErrorContainerDark,
+        inverseSurface = Color(0xFFE4E4E7),
+        inverseOnSurface = Color(0xFF1A1A1D),
+        inversePrimary = Color(0xFF7A2E00),
+        surfaceBright = Color(0xFF1C1C1E),
+        surfaceDim = Black,
+        surfaceTint = Orange,
+        scrim = Black,
     )
 
 private val DarkColorScheme =
     OledColorScheme.copy(
-        background = Color(0xFF101012),
-        surface = Color(0xFF101012),
+        background = BrandInk,
+        surface = BrandInk,
         surfaceContainerLowest = DarkGray,
         surfaceContainerLow = Color(0xFF17171A),
         surfaceContainer = Color(0xFF1E1E21),
         surfaceContainerHigh = Color(0xFF252529),
         surfaceContainerHighest = Color(0xFF303035),
+        surfaceBright = BrandGraphite,
     )
 
-object WalletLayout {
-    val gap = 8.dp
-    val gutter = 16.dp
-    val section = 24.dp
-    val touch = 48.dp
-    val maxWidth = 680.dp
-}
+private val HighContrastLightColorScheme =
+    LightColorScheme.copy(
+        primary = Color(0xFF8A3500),
+        onPrimary = White,
+        secondary = Black,
+        onSecondary = White,
+        tertiary = Color(0xFF5C3800),
+        onTertiary = White,
+        onBackground = Black,
+        onSurface = Black,
+        onSurfaceVariant = Color(0xFF2B2B2B),
+        outline = Black,
+        outlineVariant = Color(0xFF5A5A5A),
+        error = Color(0xFF9B1C1C),
+        onError = White,
+    )
 
-private val WalletShapes =
-    Shapes(
-        extraSmall = RoundedCornerShape(4.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(20.dp),
+private val HighContrastDarkColorScheme =
+    DarkColorScheme.copy(
+        primary = Color(0xFFFFA05C),
+        onPrimary = Black,
+        secondary = White,
+        onSecondary = Black,
+        tertiary = Color(0xFFFFD08A),
+        onTertiary = Black,
+        onBackground = White,
+        onSurface = White,
+        onSurfaceVariant = White,
+        outline = White,
+        outlineVariant = Color(0xFF8A8A8E),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF3B0000),
     )
 
 val robotoMonoFamily =
@@ -142,24 +176,64 @@ val robotoMonoFamily =
         Font(R.font.robotomono_semi_bold, FontWeight.SemiBold),
     )
 
+/**
+ * Applies the ANONERO identity system.
+ *
+ * The project palette is always the default. [dynamicColor] is an explicit
+ * API 31+ opt-in and never overrides OLED's pure-black surfaces. [highContrast]
+ * strengthens Material text and outline roles in light and dark modes; OLED
+ * keeps its pure-black scheme. The UI does not expose these parameters today
+ * so ANON and NERO retain their recognizable identity.
+ */
 @Composable
 fun AnonNeroTheme(
     mode: ThemeMode = ThemeMode.DARK,
+    dynamicColor: Boolean = false,
+    highContrast: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors =
+    val context = LocalContext.current
+    val useLight =
         when (mode) {
-            ThemeMode.OLED -> OledColorScheme
-            ThemeMode.DARK -> DarkColorScheme
-            ThemeMode.LIGHT -> LightColorScheme
-            ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColorScheme else LightColorScheme
+            ThemeMode.LIGHT -> true
+            ThemeMode.SYSTEM -> !isSystemInDarkTheme()
+            ThemeMode.DARK, ThemeMode.OLED -> false
         }
-    MaterialTheme(
-        colorScheme = colors,
-        shapes = WalletShapes,
-        typography = Typography,
-        content = content,
-    )
+    val colors =
+        when {
+            mode == ThemeMode.OLED -> {
+                OledColorScheme
+            }
+
+            highContrast && useLight -> {
+                HighContrastLightColorScheme
+            }
+
+            highContrast -> {
+                HighContrastDarkColorScheme
+            }
+
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (useLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+            }
+
+            useLight -> {
+                LightColorScheme
+            }
+
+            else -> {
+                DarkColorScheme
+            }
+        }
+    val walletColors = if (useLight) LightWalletColors else DarkWalletColors
+    CompositionLocalProvider(LocalWalletColors provides walletColors) {
+        MaterialTheme(
+            colorScheme = colors,
+            shapes = WalletShapes,
+            typography = Typography,
+            content = content,
+        )
+    }
 }
 
 @Composable

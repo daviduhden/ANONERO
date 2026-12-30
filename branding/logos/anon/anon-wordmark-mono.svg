@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0.
+  See branding/guidelines.md and branding/licenses/provenance.md.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="204" height="80" viewBox="0 0 204 80"><title>ANON monochrome wordmark</title><g transform="translate(12 12) scale(1)" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<path transform="translate(0 0)" d="M0 56 L18 0 L36 56"/>
+<path transform="translate(0 0)" d="M8 38 H28"/>
+<path transform="translate(48 0)" d="M0 56 V0 L36 56 V0"/>
+<path transform="translate(96 0)" d="M18 0 C6 0 0 10 0 28 C0 46 6 56 18 56 C30 56 36 46 36 28 C36 10 30 0 18 0 Z"/>
+<path transform="translate(144 0)" d="M0 56 V0 L36 56 V0"/>
+</g></svg>

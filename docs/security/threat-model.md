@@ -7,11 +7,10 @@ private view key under a [saved profile approval](#native-lws-trust-and-recovery
 and recognize incoming payments even over Tor. Changing routes
 cannot take that key back.
 
-This model distinguishes the development source from the
-[released APKs](../reference/release-history.md). It describes design
-goals, code paths and known limits. The [wallet guides](../README.md#use-the-wallet)
-cover the controls in 2.4.0. An unreleased control cannot protect a
-wallet running an earlier APK.
+This model describes the 2.5.1 source and
+[released APKs](../reference/release-history.md): design goals, code paths
+and known limits. The [wallet guides](../README.md#use-the-wallet) cover the
+controls in 2.5.1. Controls described only in source cannot protect earlier APKs.
 
 A private transaction can still be linked to an exchange account, a payment
 request or a particular time. Someone controlling your unlocked device can
@@ -149,7 +148,7 @@ wallet password.
 
 In 2.4.0, `WalletState.enterBackgroundSync` returns before raising the
 overlay if no wallet is open; sensitive setup or restore forms can be
-visible in that state. The development source latches the lock request
+visible in that state. The 2.5.1 source latches the lock request
 before checking wallet visibility. When no persisted wallet exists and
 provisioning is not running, the activity clears focus and the IME,
 removes onboarding fields and dialogs from composition, clears the
@@ -180,7 +179,7 @@ distinguishes an overlay, native background sync and a closed wallet.
 - **ANON** can enter wallet2 background sync on a usable full-node
   route. After PIN verification, `stopBackgroundSync` uses the wrapped
   wallet secret or a legacy PIN. For LWS, offline operation or an
-  unapplied route, the development path attempts a close and requires
+  unapplied route, the 2.5.1 path attempts a close and requires
   a fresh authenticated open.
 - **Transition failure** can leave native keys or resources live.
   The UI must stay locked through a fresh open and main-thread
@@ -213,7 +212,7 @@ and failed close under CheckJNI. See [native ownership](../architecture/jni-boun
   In **2.4.0**, both forms can call `pending.commit(path, true)` with
   a nonempty cache path before review in either product. This file
   operation is separate from network submission. Protect the cache
-  even if review is canceled. The development path defers NERO's
+  even if review is canceled. The 2.5.1 path defers NERO's
   unsigned file creation until explicit export after review. QR import
   can change outputs, key images and history before the next submission.
 - Coin control uses key images for construction and output public keys for freeze/thaw.
@@ -247,7 +246,7 @@ output and the fee. If values are [hidden](../user/payments.md#if-review-hides-a
 leave without confirming. Recheck each row after
 scanning in [Pay to Many](../user/payments.md#pay-one-or-more-recipients).
 
-In the development path a process-only `ReviewRequest` holds the
+In the 2.5.1 path a process-only `ReviewRequest` holds the
 account, wallet, profile, draft kind, exact native pending or unsigned
 wrapper identity, ordered rows, single amount and payment ID. It never
 enters navigation arguments or saved state. Review initialization and
@@ -377,7 +376,7 @@ additional field.
 - `BackupHelper.createBackUp` targets transient files for cleanup.
   A document provider can retain exported copies or a partially written
   file. A successful picker result alone cannot establish readability.
-  The development path also checks the encrypted file limit of
+  The 2.5.1 path also checks the encrypted file limit of
   512 MiB plus 64 KiB and decrypted ZIP limit of 512 MiB plus 1 MiB.
   These limits are separate from extraction bounds. They do not bound
   the provider's buffering or the time it spends on an operation.
@@ -391,7 +390,7 @@ including saved RPC credentials, can be persisted after binding the
 wallet. Restore offline and check the actual endpoint, TLS, credentials
 and route before reconnecting. See the [backup guide](../user/backups.md).
 
-In the development source, restore clears active MAIN endpoint fields
+In the 2.5.1 source, restore clears active MAIN endpoint fields
 and LWS approval before installation. It checks the managed instance
 and wallet role. The address check uses the archive's primary address
 or its fallback address, and runs only if one is present. Verify the
@@ -444,7 +443,7 @@ TLS protects content in transit but leaves connection metadata visible.
 Verify certificate and hostname rejection on device. The
 [wallet HTTPS patch](../../external-libs/patches/0008-enforce-tls-for-https-daemon-address.patch) applies to wallet initialization.
 The separate manager-level RPC client retains autodetection and must
-stay out of these HTTPS and LWS paths. In the development source, JNI
+stay out of these HTTPS and LWS paths. In the 2.5.1 source, JNI
 authorizes manager-level RPC and DNS exports only for an explicitly
 configured plaintext clearnet RPC endpoint, never TLS, LWS, onion or
 I2P. Lock, route revocation, fault, wipe, wallet close and manager reset
@@ -469,7 +468,7 @@ without establishing that the operator is honest. Key images can link
 spent outputs to one another and to an RPC session. Only use a node
 you trust for this operation. Light sessions require untrusted state.
 
-The development path initializes both modes as untrusted. For a key
+The 2.5.1 path initializes both modes as untrusted. For a key
 image import, `KeyImageApproval` checks the displayed RPC target,
 current owner, live route and applied proxy state. One approval can be
 consumed once. Under the wallet network lock, the importer attempts
@@ -495,11 +494,11 @@ the next restart.
 In **2.4.0** a complete saved approval belongs to a profile slot.
 Successful removal normally clears that slot's settings. If settings
 survive partial removal, provisioning another wallet in that slot can
-send its view key to the earlier server. The development source adds
+send its view key to the earlier server. The 2.5.1 source adds
 a [reset before provisioning](../architecture/overview.md#creating-a-new-profile).
 Check each creation, restore and interrupted cleanup path separately.
 
-In the development source `LwsConfig.load` supplies editor values.
+In the 2.5.1 source `LwsConfig.load` supplies editor values.
 `loadForSession` reads a single preference snapshot. No saved LWS
 fields means the initial disabled choice. A complete, well-typed
 disabled record can also select full-node operation. Missing fields
@@ -557,9 +556,17 @@ ANON from NERO. Labels must never identify the profile or wallet.
 Stealth mode reduces what a nearby observer can see.
 
 - Redacted notification titles and messages
+- A neutral private small icon instead of the product glyph
 - Hidden amounts
 - Optional automatic lock on `onStop`
 - Suppression of new persistent log entries
+
+Stealth mode does not hide the package identity, launcher icon or label,
+recents label or notification channel name; treat those as observable on a
+nearby or shared device. Launcher identity is static per ANON or NERO package,
+and product notifications use the package glyph; Stealth Mode deliberately
+swaps the notification small icon to a neutral private glyph. Neither choice
+varies by hidden wallet profile.
 
 Stealth mode and automatic locking have separate preferences. If either
 has the wrong type, the app treats that setting as enabled. A malformed

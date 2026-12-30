@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright (c) 2026, David Uhden Collado
+  Original ANONERO brand artwork; Apache License 2.0. Generated from
+  branding/generate_assets.py; do not edit paths independently.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+  <path android:pathData="M12 4 L20 12 L12 20 L4 12 Z" android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.5" android:strokeLineJoin="round"/>
+  <path android:pathData="M12 10.2 L15 12 L12 13.8 L9 12 Z" android:fillColor="#FFFFFFFF"/>
+</vector>

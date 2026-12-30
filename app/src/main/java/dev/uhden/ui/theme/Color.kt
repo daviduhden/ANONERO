@@ -13,29 +13,71 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- *
  */
 
 package dev.uhden.ui.theme
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
-val Orange = Color(0xFFFF6601)
-val DarkOrange = Color(0xFFB34700)
-val Black = Color(0xFF000000)
+/** Core ANONERO brand tokens. Orange marks attention and primary action. */
+val BrandOrange = Color(0xFFFF6601)
+val BrandDarkOrange = Color(0xFFB34700)
+val BrandBlack = Color(0xFF000000)
+val BrandInk = Color(0xFF101012)
+val BrandGraphite = Color(0xFF262628)
+val BrandMuted = Color(0xFFA1A1AA)
+val BrandPaper = Color(0xFFF7F7F7)
+val BrandWhite = Color(0xFFFFFFFF)
+
+val Orange = BrandOrange
+val DarkOrange = BrandDarkOrange
+val Black = BrandBlack
 val DarkGray = Color(0xFF09090b)
 val Gray = Color(0xFF333333)
-val White = Color(0xFFFFFFFF)
+val White = BrandWhite
 
+/** Extended semantic roles not represented by Material 3's core ColorScheme. */
+@Immutable
+data class WalletColors(
+    val success: Color,
+    val onSuccess: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val information: Color,
+    val onInformation: Color,
+)
+
+internal val LightWalletColors =
+    WalletColors(
+        success = Color(0xFF146C38),
+        onSuccess = White,
+        warning = Color(0xFF8A5A00),
+        onWarning = White,
+        information = Color(0xFF1D5F8A),
+        onInformation = White,
+    )
+
+internal val DarkWalletColors =
+    WalletColors(
+        success = Color(0xFF81DDA1),
+        onSuccess = Color(0xFF00391B),
+        warning = Color(0xFFFFD08A),
+        onWarning = Color(0xFF4A2A00),
+        information = Color(0xFF9ED3FF),
+        onInformation = Color(0xFF00344F),
+    )
+
+val LocalWalletColors = staticCompositionLocalOf { LightWalletColors }
+
+/** Compatibility accessor; new code should prefer LocalWalletColors. */
 val SuccessColor: Color
-    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF81DDA1) else Color(0xFF146C38)
+    @Composable get() = LocalWalletColors.current.success
 
-// Danger colors (Red)
-val DangerColor = Color(0xFFC62828) // Light-theme error; dark theme uses errorDark
-
+// Error colors for light, dark and high-contrast surfaces.
+val DangerColor = Color(0xFFC62828)
 val ErrorDark = Color(0xFFFF8A80)
 val OnErrorDark = Color(0xFF690005)
 val ErrorContainerLight = Color(0xFFFFDAD6)

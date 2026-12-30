@@ -201,7 +201,7 @@ object AnonIcons {
                         path(
                             fill = null,
                             fillAlpha = 1.0f,
-                            stroke = SolidColor(Color(0xFF0F172A)),
+                            stroke = SolidColor(Color.Black),
                             strokeAlpha = 1.0f,
                             strokeLineWidth = 1.5f,
                             strokeLineCap = StrokeCap.Round,
@@ -714,7 +714,7 @@ object AnonIcons {
             return _ArrowDownLeft!!
         }
 
-    val Share_log: ImageVector
+    val ShareLog: ImageVector
         get() {
             if (_Share != null) {
                 return _Share!!
@@ -722,7 +722,7 @@ object AnonIcons {
             _Share =
                 ImageVector
                     .Builder(
-                        name = "Share_windows",
+                        name = "ShareLog",
                         defaultWidth = 24.dp,
                         defaultHeight = 24.dp,
                         viewportWidth = 960f,
@@ -771,15 +771,15 @@ object AnonIcons {
             return _Share!!
         }
 
-    val Clear_all: ImageVector
+    val ClearAll: ImageVector
         get() {
-            if (_Clear_all != null) {
-                return _Clear_all!!
+            if (_ClearAll != null) {
+                return _ClearAll!!
             }
-            _Clear_all =
+            _ClearAll =
                 ImageVector
                     .Builder(
-                        name = "Clear_all",
+                        name = "ClearAll",
                         defaultWidth = 24.dp,
                         defaultHeight = 24.dp,
                         viewportWidth = 960f,
@@ -813,154 +813,7 @@ object AnonIcons {
                             close()
                         }
                     }.build()
-            return _Clear_all!!
-        }
-
-    val FileEarmarkLock: ImageVector
-        get() {
-            if (_FileEarmarkLock != null) {
-                return _FileEarmarkLock!!
-            }
-            _FileEarmarkLock =
-                ImageVector
-                    .Builder(
-                        name = "FileEarmarkLock",
-                        defaultWidth = 16.dp,
-                        defaultHeight = 16.dp,
-                        viewportWidth = 16f,
-                        viewportHeight = 16f,
-                    ).apply {
-                        path(
-                            fill = SolidColor(Color(0xFF000000)),
-                            fillAlpha = 1.0f,
-                            stroke = null,
-                            strokeAlpha = 1.0f,
-                            strokeLineWidth = 1.0f,
-                            strokeLineCap = StrokeCap.Butt,
-                            strokeLineJoin = StrokeJoin.Miter,
-                            strokeLineMiter = 1.0f,
-                            pathFillType = PathFillType.NonZero,
-                        ) {
-                            moveTo(10f, 7f)
-                            verticalLineToRelative(1.076f)
-                            curveToRelative(0.54f, 0.166f, 1f, 0.597f, 1f, 1.224f)
-                            verticalLineToRelative(2.4f)
-                            curveToRelative(0f, 0.816f, -0.781f, 1.3f, -1.5f, 1.3f)
-                            horizontalLineToRelative(-3f)
-                            curveToRelative(-0.719f, 0f, -1.5f, -0.484f, -1.5f, -1.3f)
-                            verticalLineTo(9.3f)
-                            curveToRelative(0f, -0.627f, 0.46f, -1.058f, 1f, -1.224f)
-                            verticalLineTo(7f)
-                            arcToRelative(2f, 2f, 0f, isMoreThanHalf = true, isPositiveArc = true, 4f, 0f)
-                            moveTo(7f, 7f)
-                            verticalLineToRelative(1f)
-                            horizontalLineToRelative(2f)
-                            verticalLineTo(7f)
-                            arcToRelative(
-                                1f,
-                                1f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -2f,
-                                0f,
-                            )
-                            moveTo(6f, 9.3f)
-                            verticalLineToRelative(2.4f)
-                            curveToRelative(0f, 0.042f, 0.02f, 0.107f, 0.105f, 0.175f)
-                            arcTo(
-                                0.64f,
-                                0.64f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                6.5f,
-                                12f,
-                            )
-                            horizontalLineToRelative(3f)
-                            arcToRelative(
-                                0.64f,
-                                0.64f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                0.395f,
-                                -0.125f,
-                            )
-                            curveToRelative(0.085f, -0.068f, 0.105f, -0.133f, 0.105f, -0.175f)
-                            verticalLineTo(9.3f)
-                            curveToRelative(0f, -0.042f, -0.02f, -0.107f, -0.105f, -0.175f)
-                            arcTo(0.64f, 0.64f, 0f, isMoreThanHalf = false, isPositiveArc = false, 9.5f, 9f)
-                            horizontalLineToRelative(-3f)
-                            arcToRelative(
-                                0.64f,
-                                0.64f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -0.395f,
-                                0.125f,
-                            )
-                            curveTo(6.02f, 9.193f, 6f, 9.258f, 6f, 9.3f)
-                        }
-                        path(
-                            fill = SolidColor(Color(0xFF000000)),
-                            fillAlpha = 1.0f,
-                            stroke = null,
-                            strokeAlpha = 1.0f,
-                            strokeLineWidth = 1.0f,
-                            strokeLineCap = StrokeCap.Butt,
-                            strokeLineJoin = StrokeJoin.Miter,
-                            strokeLineMiter = 1.0f,
-                            pathFillType = PathFillType.NonZero,
-                        ) {
-                            moveTo(14f, 14f)
-                            verticalLineTo(4.5f)
-                            lineTo(9.5f, 0f)
-                            horizontalLineTo(4f)
-                            arcToRelative(
-                                2f,
-                                2f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -2f,
-                                2f,
-                            )
-                            verticalLineToRelative(12f)
-                            arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = false, 2f, 2f)
-                            horizontalLineToRelative(8f)
-                            arcToRelative(
-                                2f,
-                                2f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                2f,
-                                -2f,
-                            )
-                            moveTo(9.5f, 3f)
-                            arcTo(1.5f, 1.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, 11f, 4.5f)
-                            horizontalLineToRelative(2f)
-                            verticalLineTo(14f)
-                            arcToRelative(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, -1f, 1f)
-                            horizontalLineTo(4f)
-                            arcToRelative(
-                                1f,
-                                1f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -1f,
-                                -1f,
-                            )
-                            verticalLineTo(2f)
-                            arcToRelative(1f, 1f, 0f, isMoreThanHalf = false, isPositiveArc = true, 1f, -1f)
-                            horizontalLineToRelative(5.5f)
-                            close()
-                        }
-                    }.build()
-            return _FileEarmarkLock!!
+            return _ClearAll!!
         }
 
     val Scan: ImageVector
@@ -1053,226 +906,6 @@ object AnonIcons {
             return _Scan!!
         }
 
-    val ShieldCheck: ImageVector
-        get() {
-            if (_ShieldCheck != null) {
-                return _ShieldCheck!!
-            }
-            _ShieldCheck =
-                ImageVector
-                    .Builder(
-                        name = "ShieldCheck",
-                        defaultWidth = 16.dp,
-                        defaultHeight = 16.dp,
-                        viewportWidth = 16f,
-                        viewportHeight = 16f,
-                    ).apply {
-                        path(
-                            fill = SolidColor(Color(0xFF000000)),
-                            fillAlpha = 1.0f,
-                            stroke = null,
-                            strokeAlpha = 1.0f,
-                            strokeLineWidth = 1.0f,
-                            strokeLineCap = StrokeCap.Butt,
-                            strokeLineJoin = StrokeJoin.Miter,
-                            strokeLineMiter = 1.0f,
-                            pathFillType = PathFillType.NonZero,
-                        ) {
-                            moveTo(5.338f, 1.59f)
-                            arcToRelative(
-                                61f,
-                                61f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -2.837f,
-                                0.856f,
-                            )
-                            arcToRelative(
-                                0.48f,
-                                0.48f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -0.328f,
-                                0.39f,
-                            )
-                            curveToRelative(-0.554f, 4.157f, 0.726f, 7.19f, 2.253f, 9.188f)
-                            arcToRelative(
-                                10.7f,
-                                10.7f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                2.287f,
-                                2.233f,
-                            )
-                            curveToRelative(0.346f, 0.244f, 0.652f, 0.42f, 0.893f, 0.533f)
-                            quadToRelative(0.18f, 0.085f, 0.293f, 0.118f)
-                            arcToRelative(
-                                1f,
-                                1f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                0.101f,
-                                0.025f,
-                            )
-                            arcToRelative(
-                                1f,
-                                1f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                0.1f,
-                                -0.025f,
-                            )
-                            quadToRelative(0.114f, -0.034f, 0.294f, -0.118f)
-                            curveToRelative(0.24f, -0.113f, 0.547f, -0.29f, 0.893f, -0.533f)
-                            arcToRelative(
-                                10.7f,
-                                10.7f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                2.287f,
-                                -2.233f,
-                            )
-                            curveToRelative(1.527f, -1.997f, 2.807f, -5.031f, 2.253f, -9.188f)
-                            arcToRelative(
-                                0.48f,
-                                0.48f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = false,
-                                -0.328f,
-                                -0.39f,
-                            )
-                            curveToRelative(-0.651f, -0.213f, -1.75f, -0.56f, -2.837f, -0.855f)
-                            curveTo(9.552f, 1.29f, 8.531f, 1.067f, 8f, 1.067f)
-                            curveToRelative(-0.53f, 0f, -1.552f, 0.223f, -2.662f, 0.524f)
-                            close()
-                            moveTo(5.072f, 0.56f)
-                            curveTo(6.157f, 0.265f, 7.31f, 0f, 8f, 0f)
-                            reflectiveCurveToRelative(1.843f, 0.265f, 2.928f, 0.56f)
-                            curveToRelative(1.11f, 0.3f, 2.229f, 0.655f, 2.887f, 0.87f)
-                            arcToRelative(
-                                1.54f,
-                                1.54f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                1.044f,
-                                1.262f,
-                            )
-                            curveToRelative(0.596f, 4.477f, -0.787f, 7.795f, -2.465f, 9.99f)
-                            arcToRelative(
-                                11.8f,
-                                11.8f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -2.517f,
-                                2.453f,
-                            )
-                            arcToRelative(
-                                7f,
-                                7f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -1.048f,
-                                0.625f,
-                            )
-                            curveToRelative(-0.28f, 0.132f, -0.581f, 0.24f, -0.829f, 0.24f)
-                            reflectiveCurveToRelative(-0.548f, -0.108f, -0.829f, -0.24f)
-                            arcToRelative(
-                                7f,
-                                7f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -1.048f,
-                                -0.625f,
-                            )
-                            arcToRelative(
-                                11.8f,
-                                11.8f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -2.517f,
-                                -2.453f,
-                            )
-                            curveTo(1.928f, 10.487f, 0.545f, 7.169f, 1.141f, 2.692f)
-                            arcTo(
-                                1.54f,
-                                1.54f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                2.185f,
-                                1.43f,
-                            )
-                            arcTo(63f, 63f, 0f, isMoreThanHalf = false, isPositiveArc = true, 5.072f, 0.56f)
-                        }
-                        path(
-                            fill = SolidColor(Color(0xFF000000)),
-                            fillAlpha = 1.0f,
-                            stroke = null,
-                            strokeAlpha = 1.0f,
-                            strokeLineWidth = 1.0f,
-                            strokeLineCap = StrokeCap.Butt,
-                            strokeLineJoin = StrokeJoin.Miter,
-                            strokeLineMiter = 1.0f,
-                            pathFillType = PathFillType.NonZero,
-                        ) {
-                            moveTo(10.854f, 5.146f)
-                            arcToRelative(
-                                0.5f,
-                                0.5f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                0f,
-                                0.708f,
-                            )
-                            lineToRelative(-3f, 3f)
-                            arcToRelative(
-                                0.5f,
-                                0.5f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                -0.708f,
-                                0f,
-                            )
-                            lineToRelative(-1.5f, -1.5f)
-                            arcToRelative(
-                                0.5f,
-                                0.5f,
-                                0f,
-                                isMoreThanHalf = true,
-                                isPositiveArc = true,
-                                0.708f,
-                                -0.708f,
-                            )
-                            lineTo(7.5f, 7.793f)
-                            lineToRelative(2.646f, -2.647f)
-                            arcToRelative(
-                                0.5f,
-                                0.5f,
-                                0f,
-                                isMoreThanHalf = false,
-                                isPositiveArc = true,
-                                0.708f,
-                                0f,
-                            )
-                        }
-                    }.build()
-            return _ShieldCheck!!
-        }
-
     val Server: ImageVector
         get() {
             if (_Server != null) return _Server!!
@@ -1280,7 +913,7 @@ object AnonIcons {
             _Server =
                 ImageVector
                     .Builder(
-                        name = "NodeIcon",
+                        name = "Server",
                         defaultWidth = 24.dp,
                         defaultHeight = 24.dp,
                         viewportWidth = 24f,
@@ -1325,8 +958,6 @@ object AnonIcons {
 
 private var _Server: ImageVector? = null
 
-private var _ShieldCheck: ImageVector? = null
-
 private var _Backspace: ImageVector? = null
 
 private var _QrCode: ImageVector? = null
@@ -1341,9 +972,7 @@ private var _ArrowDownLeft: ImageVector? = null
 
 private var _Share: ImageVector? = null
 
-private var _Clear_all: ImageVector? = null
-
-private var _FileEarmarkLock: ImageVector? = null
+private var _ClearAll: ImageVector? = null
 
 private var _Scan: ImageVector? = null
 
