@@ -159,6 +159,7 @@ HARDCODED_ALLOWLIST = {
     "Test",
     "lws.example.onion",  # LWS host format example, not UI prose
     "animatedProgress",  # animation labels, not user-visible text
+    "wipe-progress",  # animation label, not user-visible text
     "blur-radius",
     "color",
     "error_anim",

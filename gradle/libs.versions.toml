@@ -40,7 +40,6 @@ accompanistVersion = "0.37.3"
 # together only after transport/device validation.
 kmpTor = "2.6.0"
 vKmpTorResource = "409.5.0"
-haze = "2.3.0"
 
 [libraries]
 # Versionless Compose entries are resolved by the Compose BOM above.
@@ -88,9 +87,6 @@ io-matthewnelson-kmp-tor-runtime = { group = "io.matthewnelson.kmp-tor", name = 
 io-matthewnelson-kmp-resource-exec-tor = { group = "io.matthewnelson.kmp-tor", name = "resource-exec-tor", version.ref = "vKmpTorResource" }
 
 com-sparrowwallet-hummingbird = { group = "com.sparrowwallet", name = "hummingbird", version = "1.8.0" }
-io-github-dokar3-sonner = { group = "io.github.dokar3", name = "sonner", version = "0.6.0" }
-dev-chrisbanes-haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
-dev-chrisbanes-haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
 
 org-boofcv-boofcv-core = { group = "org.boofcv", name = "boofcv-core", version = "1.6.0" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }

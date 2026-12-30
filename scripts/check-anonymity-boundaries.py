@@ -188,12 +188,19 @@ if (
     "WalletProfileStore.active" in export
     or "val profile = WalletProfile.MAIN" not in export
     or "manager.managedWalletAt(walletFile) === wallet" not in export
-    or "checkOwner() it.copyTo(" not in export
+    or "checkOwner() BackupArchive.copyEntry(it, File(tmpBackupDir, it.name), ::checkOwner)"
+    not in export
     or "EncryptUtil.encryptFile(archivePassword, backupFile, staged) "
+    "requireBackupSize(staged, MAX_ENCRYPTED_BACKUP_BYTES) "
     "checkOwner() check(staged.renameTo("
     not in export
 ):
     failures.append("Backup export must keep its MAIN owner through publication")
+if (
+    "WalletKey.state(context, walletName)" not in export
+    or "WrappedSecretState.CORRUPT -> throw IllegalStateException(" not in export
+):
+    failures.append("Backup export must classify corrupt wrapped secrets without PIN fallback")
 
 export_ui = (JAVA / "ui/home/settings/ExportBackUp.kt").read_text(encoding="utf-8")
 submit = export_ui[export_ui.index("fun createBackUp(") : export_ui.index("viewModelScope.launch")]
@@ -302,16 +309,16 @@ if not all(
         "consent.approved != effective",
         "!consent.transport.sameRoute(transport)",
         "appliedTransport = null",
-        "wallet.pauseRefresh()",
+        "walletState.revokeNetwork(wallet)",
         "LwsConfig.save(prefs, effective, profile)",
-        "if (LwsConfig.load(prefs, profile) != previous)",
+        "if (LwsConfig.load(prefs, profile) != previous || LwsConfig.loadForSession(prefs, profile) != previousSession)",
     )
 ):
     failures.append("Serialize LWS consent with wallet changes and pause the previous session")
 required_lws_order = (
     "manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) !== wallet",
     "check(wallet.isLightWallet)",
-    "LwsConfig.load(prefs, profile)",
+    "val lws = checkNotNull(LwsConfig.loadForSession(prefs, profile))",
     "applyProxy(wallet, profile)",
     "updateDaemon(wallet, node, lightWallet = true)",
     "requireLwsSession(wallet)",
@@ -411,7 +418,8 @@ if (
     not in wallet_model.split("fun createTransactionMultDest(", 1)[1].split(
         "disposePendingTransaction()", 1
     )[0]
-    or "ownsDraft() && pending.commit(it.path, true) && ownsDraft()" not in payment
+    or "wallet.getPendingTx() === pending" not in payment
+    or "form.recipients.toList().matchesPayment(request)" not in payment
 ):
     failures.append("Bind multi-recipient construction and export to the displayed owner and draft")
 if (
@@ -426,7 +434,10 @@ if (
     "acceptsUnsignedTransaction(loaded.status, loaded.txCount)" not in wallet_model
     or "importMutex.tryLock()" not in ur_scanner
     or "persistImportedData(wallet.importOutputs(" not in ur_scanner
-    or "persistImportedData(wallet.importKeyImages(" not in ur_scanner
+    or "target.importOnce(" not in ur_scanner
+    or "approve(target.endpoint)" not in ur_scanner
+    or "persistImportedData(status, { current() && target.isCurrent() }" not in ur_scanner
+    or "handler.keyImageTarget(wallet)" not in ur_scanner
     or "walletState.isTransportApplied(wallet)" not in ur_scanner
     or "wallet.refreshHistory()" not in ur_scanner
     or "wallet.refreshCoinsAfterImport()" not in ur_scanner
@@ -445,9 +456,9 @@ if (
     or "walletState.isCurrentAccount(owner)" not in prepare_send
     or "sendViewModel.prepareTransaction(" not in send
     or "selectedPaymentId" not in send
-    or "prepareUnsignedExport(cacheDir) {" not in send
-    or "walletState.isCurrentAccount(owner) &&" not in send
-    or "owner.wallet.getPendingTx() === pendingTx" not in send
+    or "currentOwner.wallet.getPendingTx() === pendingTx" not in send
+    or "input.atomicAmount()" not in prepare_send
+    or "sweepAll = input.sweep" not in prepare_send
     or "wallet.getPendingTx() !== pendingTx" not in prepare_send
     or "wallet.hasUnknownKeyImages()" not in send
 ):
@@ -477,12 +488,18 @@ if "catch (_: ClassCastException)" not in pin_throttle or pin_throttle.count("CO
     failures.append("Corrupt PIN throttle state must fail closed without throwing")
 
 lws_config = (JAVA / "util/PrivacySettings.kt").read_text(encoding="utf-8")
-lws_load = lws_config.split("fun load(", 1)[1].split("fun save(", 1)[0]
 if (
-    "catch (_: ClassCastException)" not in lws_load
-    or 'LwsConfig(enabled = false, host = "", port = DEFAULT_PORT, useTls = false)' not in lws_load
-    or "if (loaded.enabled && (!keys.all(prefs::contains) || validate(loaded.host, loaded.port, loaded.useTls) != null))"
-    not in lws_load
+    "private fun readSettings(" not in lws_config
+    or "val fields = prefs.all" not in lws_config
+    or 'LwsConfig(enabled = false, host = "", port = DEFAULT_PORT, useTls = false)'
+    not in lws_config
+    or "if ((enabled != null && enabled !is Boolean) || (host != null && host !is String) ||"
+    not in lws_config
+    or "return StoredSettings(defaults, usable = false)" not in lws_config
+    or "val complete = enabled is Boolean && host is String && port is Int && tls is Boolean"
+    not in lws_config
+    or "return StoredSettings(if (usable) loaded else loaded.copy(enabled = false), usable)"
+    not in lws_config
 ):
     failures.append(
         "Corrupt or invalid LWS preferences must disable the endpoint instead of crashing or authorizing"
@@ -512,10 +529,12 @@ if (
         "Disabling LWS must preserve the saved endpoint and enabled config must be revalidated"
     )
 if (
-    "clearTrustOrFault" not in handler
-    or "val cleared = runCatching { wallet.setTrustedDaemon(false) }.getOrDefault(false)"
-    not in handler
-    or re.search(r"(?m)^\s*runCatching \{ wallet\.setTrustedDaemon\(false\) \}\s*$", handler)
+    "walletState.revokeNetwork(wallet)" not in handler
+    or "setTrustedDaemon(true)" in handler
+    or "setTrustedDaemon(!" in handler
+    or "appliedTransport === applied && hasAppliedTransport(wallet)" not in handler
+    or "manager.getDaemonAddress() == url" not in handler
+    or "applied.transport.matchesAppliedProxy(" not in handler
 ):
     failures.append("LWS/full-node cleanup must check daemon trust clearing and fault on failure")
 if (
@@ -563,7 +582,8 @@ if (
     failures.append("HTTPS enforcement must be case-insensitive and pass explicit TLS to JNI")
 if (
     "previous.copy(enabled = false)" not in lws_settings
-    or "walletHandler.saveTransportConfig(config, profile)" not in network_settings
+    or "walletHandler.saveTransportConfig(config, profile, wallet, reapply = true)"
+    not in network_settings
     or "withContext(Dispatchers.IO)" not in network_settings
     or "withContext(NonCancellable + Dispatchers.IO)" in network_settings
 ):
@@ -590,6 +610,10 @@ for marker in (
         failures.append(f"WalletState mutation must be suspend and lock-serialized: {marker}")
 if (
     "walletNetworkMutex.withLock" not in wallet_state_kt
+    or "revokeNetworkAccess({ wallet.setOffline(true) }, wallet::pauseRefresh)"
+    not in wallet_state_kt
+    or "wallet.setTrustedDaemon(false)" not in wallet_state_kt
+    or "if (!stopped) {" not in wallet_state_kt
     or "Subaddress.normalizeLabel(label)" not in wallet_state_kt
     or "Output freeze rollback failed" not in wallet_state_kt
     or "manager.close(wallet) { WalletSession.reset() }" not in wallet_state_kt
@@ -652,7 +676,7 @@ if (
     "nodePreferenceKey(NodeFields.RPC_HOST, profile)" not in node_setup
     or "nodePreferenceKey(NodeFields.NODE_TLS, profile)" not in node_setup
     or "https" not in node_setup
-    or "Text(\n                        text = error" not in node_setup
+    or "error?.let { OnboardingError(stringResource(it)) }" not in node_setup
 ):
     failures.append("Onboarding node setup must use profile keys, preserve TLS and show errors")
 onboarding = (JAVA / "ui/onboard/graph/OnboardingGraph.kt").read_text(encoding="utf-8")
@@ -759,6 +783,20 @@ if (
 ):
     failures.append("UR imports must be serialized and disabled for per-recipient form scans")
 review_source = (JAVA / "ui/home/spend/ReviewTransaction.kt").read_text(encoding="utf-8")
+draft = (JAVA / "ui/home/PaymentDraft.kt").read_text(encoding="utf-8")
+if (
+    any(
+        marker in send + payment
+        for marker in ("rememberSaveable", "prepareUnsignedExport", ".commit(")
+    )
+    or "0L.takeIf { amount.isEmpty() }" not in draft
+    or "if (request.amount > 0L)" not in draft
+    or "wallet.getPendingTx() === tx" not in review_source
+    or "tx.commit(it.absolutePath, true) && isReviewedExportCurrent()" not in review_source
+    or "if (!visible)" not in review_source
+    or "!reviewVisible(walletState.hideAmountsFlow.value" not in review_source
+):
+    failures.append("Keep drafts in memory and require a visible owner-bound review before export")
 if (
     "walletState.walletNetworkMutex.withLock" not in review_source
     or "activeOwner?.wallet === wallet" not in review_source
@@ -816,7 +854,8 @@ if (
 handler = (JAVA / "services/AnonWalletHandler.kt").read_text(encoding="utf-8")
 if (
     "internal suspend fun saveTransportConfig" not in handler
-    or "walletHandler.saveTransportConfig(config, profile)" not in network_settings
+    or "walletHandler.saveTransportConfig(config, profile, wallet, reapply = true)"
+    not in network_settings
     or "transportController.config.value.sameRoute(transport)" not in handler
 ):
     failures.append("Transport and LWS preference writes must be serialized and revalidated")
@@ -853,9 +892,8 @@ if (
     failures.append(
         "LWS editor must use the controller transport state and non-cancelled persistence"
     )
-tor_splash = (JAVA / "ui/TorSplash.kt").read_text(encoding="utf-8")
 main_activity = (JAVA / "ui/MainActivity.kt").read_text(encoding="utf-8")
-if "enableTor" in tor_splash or "TransportConfig" in main_activity:
+if any(token in main_activity for token in ("enableTor", "TransportConfig", "torService.start")):
     failures.append("Pre-unlock UI must not derive or start transport behavior")
 node_policy = (JAVA / "network/NodeSelectionPolicy.kt").read_text(encoding="utf-8")
 node_model = (JAVA / "model/node/Node.kt").read_text(encoding="utf-8")
@@ -898,11 +936,20 @@ backup_policy = (JAVA / "util/backup/BackupNodePolicy.kt").read_text(encoding="u
 backup_helper_source = (JAVA / "util/backup/BackupHelper.kt").read_text(encoding="utf-8")
 if (
     "NodeSelectionPolicy.validHost(unbracketed)" not in backup_policy
-    or "NodeSelectionPolicy.accepts(transportController.config.value, it, expectedNetworkType)"
+    or "if (recordNetwork != null && recordNetwork != network) return null"
     not in backup_helper_source
-    or "nodePreferenceKey(NodeFields.RPC_HOST, WalletProfile.MAIN)" not in backup_helper_source
+    or "recordNetwork = node.networkType" not in backup_helper_source
+    or "trusted = false" not in backup_helper_source
+    or "restoredLegacyNodeCandidate(" not in backup_helper_source
+    or "WalletProfileStore.resetEndpointConsent(walletPrefs, WalletProfile.MAIN, keepOnboardingNode = false)"
+    not in backup_helper_source
+    or "NodeSelectionPolicy.accepts(transportController.config.value, it, expectedNetworkType)"
+    in backup_helper_source
+    or "nodePreferenceKey(NodeFields.RPC_HOST, WalletProfile.MAIN)" in backup_helper_source
 ):
-    failures.append("Restored nodes and legacy active endpoints must share transport/TLS policy")
+    failures.append(
+        "Restored nodes must stay optional untrusted candidates without network mismatch or active endpoints"
+    )
 if (
     "nodePreferenceKey(NodeFields.RPC_HOST, profile)" not in handler
     or "nodePreferenceKey(NodeFields.NODE_TLS, profile)" not in network_settings
@@ -1130,9 +1177,17 @@ keystore_source = (JAVA / "util/KeyStoreHelper.kt").read_text(encoding="utf-8")
 if "ciphertext.fill(0)" not in keystore_source:
     failures.append("Wrapped wallet secret ciphertext must be wiped after write")
 export_backup = (JAVA / "ui/home/settings/ExportBackUp.kt").read_text(encoding="utf-8")
-save_pos = export_backup.find("file.inputStream().use")
+save_pos = export_backup.find(
+    "Files.newInputStream(backup.file.toPath(), LinkOption.NOFOLLOW_LINKS).use"
+)
 output_pos = export_backup.find("openOutputStream(uri)")
-if save_pos == -1 or output_pos == -1 or save_pos > output_pos:
+if (
+    save_pos == -1
+    or output_pos == -1
+    or save_pos > output_pos
+    or "providerOpened = true" not in export_backup
+    or "R.string.backup_partial_save" not in export_backup
+):
     failures.append(
         "Backup export must open the validated source before truncating the destination"
     )
@@ -1203,7 +1258,11 @@ if remove_body.index("if (!referenceRemoved)") > remove_body.index(
     )
 main_activity_source = (JAVA / "ui/MainActivity.kt").read_text(encoding="utf-8")
 if (
-    "var walletExist by remember { mutableStateOf(false) }" not in main_activity_source
+    "setKeepOnScreenCondition { walletExist == null }" not in main_activity_source
+    or "savedInstanceState.takeIf { lastNonConfigurationInstance != null }"
+    not in main_activity_source
+    or "val hasWallet = walletExist ?: return@setContent" not in main_activity_source
+    or main_activity_source.index("val hasWallet =") > main_activity_source.index("NavHost(")
     or "Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&" not in main_activity_source
     or "walletHandler.scope.launch(Dispatchers.IO) {" not in main_activity_source
 ):
@@ -1215,7 +1274,9 @@ pay_many = (JAVA / "ui/home/PayToMany.kt").read_text(encoding="utf-8")
 if (
     "pendingForCleanup = pendingTx" not in send_source
     or "disposePending()" not in send_source
-    or "amountField =\n                    if (it.amount > 0L)" not in send_source
+    or "SendInput.from(request)" not in send_source
+    or "pendingForCleanup = pending" not in pay_many
+    or "disposePending()" not in pay_many
     or pay_many.index("try {\n                walletState.walletNetworkMutex.withLock")
     > pay_many.index("walletState.walletNetworkMutex.withLock")
 ):
@@ -1250,13 +1311,15 @@ if "imePadding()" not in dialog_source or "verticalScroll" not in dialog_source:
     failures.append("Centered dialogs must handle IME and bounded scrolling")
 pin_setup_source = (JAVA / "ui/onboard/PinSetup.kt").read_text(encoding="utf-8")
 lock_source = (JAVA / "ui/home/LockScreen.kt").read_text(encoding="utf-8")
+pin_pad_source = (JAVA / "ui/onboard/PinPad.kt").read_text(encoding="utf-8")
 if (
-    "R.string.a11y_backspace" not in pin_setup_source
-    or "R.string.a11y_backspace" not in lock_source
+    "PinPad(" not in pin_setup_source
+    or "PinPad(" not in lock_source
+    or "R.string.a11y_clear_pin" not in pin_pad_source
+    or "R.string.a11y_backspace" not in pin_pad_source
+    or "liveRegion = LiveRegionMode.Assertive" not in pin_pad_source
     or "R.string.pins_do_not_match" not in pin_setup_source
     or "R.string.incorrect_pin" not in lock_source
-    or "liveRegion" not in pin_setup_source
-    or "liveRegion" not in lock_source
 ):
     failures.append(
         "PIN screens must announce errors and distinguish backspace from long-press clear"
@@ -1309,6 +1372,54 @@ if (
     or "t.mempool ? !t.height" not in lws_reader
 ):
     failures.append("Bind LWS confirmations to the pending inputs and preserve confirmed spends")
+
+qr_scanner_source = (JAVA / "ui/home/spend/qr/QRScanner.kt").read_text(encoding="utf-8")
+if (
+    "internal fun importAllowed(" not in qr_scanner_source
+    or "if (!importAllowed(type, AnonConfig.viewOnly))" not in qr_scanner_source
+    or "R.string.qr_role_mismatch" not in qr_scanner_source
+):
+    failures.append("QR imports must enforce the ANON/NERO exchange direction")
+wallet_manager_source = (JAVA / "model/WalletManager.kt").read_text(encoding="utf-8")
+native_source = (ROOT / "app/src/main/cpp/anonero.cpp").read_text(encoding="utf-8")
+if (
+    "internal fun allowsManagerRpc(" not in wallet_manager_source
+    or "setDaemonAddressJ(address, allowsManagerRpc(node, lightWallet))"
+    not in wallet_manager_source
+    or "internal fun clearManagerRpcAuthorization()" not in wallet_manager_source
+    or "jboolean authorize_manager_rpc" not in native_source
+    or "authorize_manager_rpc == JNI_TRUE && plaintextHttp" not in native_source
+    or 'addressValue.rfind("http://", 0) == 0' not in native_source
+    or "WalletManager.instance?.clearManagerRpcAuthorization()" not in wallet_state_source
+):
+    failures.append("Manager RPC/DNS authorization must stay restricted and revocable")
+if (
+    "newerLockRequest()" not in wallet_state_source
+    or "Concurrent lock request closed unlocked session" not in wallet_state_source
+    or "WalletProfileStore.anyWalletExists(context.applicationContext, anonPrefs)"
+    not in main_activity_source
+    or "!persistedWallet && walletState.backgroundSync" not in main_activity_source
+):
+    failures.append("Lock transitions must preserve newer lock requests and configured wallets")
+wallet_profiles_source = (JAVA / "util/WalletProfiles.kt").read_text(encoding="utf-8")
+if (
+    "val previousValues = keysToClear.filter(previous::containsKey).associateWith { previous[it] }"
+    not in wallet_profiles_source
+    or "if (cleared) return" not in wallet_profiles_source
+    or 'check(restored) { "Cannot reset wallet endpoint consent; endpoint rollback failed" }'
+    not in wallet_profiles_source
+):
+    failures.append("Endpoint consent reset must restore previous values after a failed write")
+restore_preview_source = (JAVA / "ui/onboard/restore/RestorePreview.kt").read_text(encoding="utf-8")
+if (
+    "internal fun pinBackClearsCredential(" not in restore_preview_source
+    or "if (pinBackClearsCredential(payload.version))" not in restore_preview_source
+):
+    failures.append("Legacy backup passphrase must survive Back from PIN setup")
+home_source = (JAVA / "ui/home/Home.kt").read_text(encoding="utf-8")
+pay_to_many_nav = home_source.split("onPayToMany = {", 1)[-1].split("},", 1)[0]
+if "ProcessRoutePayloads.removeSend(token)" not in pay_to_many_nav:
+    failures.append("Leaving Send for Pay to Many must drop the Send route payload")
 
 if failures:
     raise SystemExit("\n".join(failures))

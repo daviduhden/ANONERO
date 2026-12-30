@@ -275,6 +275,11 @@ for owner, operation, call, sentinel in (
         failures.append(f"{owner}.{operation}: native call must stay inside a catch")
     elif not fixed_log:
         failures.append(f"{owner}.{operation}: native catch must emit a fixed diagnostic")
+    elif sentinel is None and (
+        "throwWalletOperationFailure(env," not in before_try
+        or "throwWalletOperationFailure(env," not in failure
+    ):
+        failures.append(f"{owner}.{operation}: unavailable controls must raise a fixed error")
     elif sentinel is None and re.search(r"\breturn\s+[^;]+;", failure):
         failures.append(f"{owner}.{operation}: void catch must not return a value")
     elif sentinel is not None and sentinel not in failure:
@@ -282,7 +287,8 @@ for owner, operation, call, sentinel in (
 
     if owner == "Wallet":
         handle_return = (
-            r"if\s*\(\s*wallet\s*==\s*nullptr\s*\)\s*(?:\{\s*)?return\s*;"
+            r"if\s*\(\s*wallet\s*==\s*nullptr\s*\)\s*\{\s*"
+            r'throwWalletOperationFailure\(env, "[^"]+"\);\s*return\s*;'
             if sentinel is None
             else r"if\s*\(\s*wallet\s*==\s*nullptr\s*\)\s*(?:\{\s*)?"
             + re.escape(sentinel).replace(r"\ ", r"\s+")
@@ -442,6 +448,14 @@ for owner, operations in (
         preamble, _, implementation = code[start:end].partition("try {")
         native, _, failure = implementation.partition("catch (...)")
         call = f"->{method}("
+        if (
+            operation not in {"getErrorString", "getTxCount"}
+            and not (owner == "PendingTransaction" and operation == "getFirstTxIdJ")
+            and not re.search(
+                r"if \(tx == nullptr\) \{\s*throwTransactionReviewFailure\(env\);", preamble
+            )
+        ):
+            failures.append(f"{owner}.{operation}: missing handle cannot yield a review value")
         if (
             call in preamble
             or call not in native
