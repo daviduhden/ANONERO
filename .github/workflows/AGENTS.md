@@ -119,8 +119,8 @@ Document approved policy changes in the
 
 ## 4. Release invariants
 
-The checked-in gate selects `main` and the release tag `v2.5.0`,
-Android code 13. Verify publication status in the release record.
+The checked-in gate selects `main` and the release tag `v2.5.1`,
+Android code 14. Verify publication status in the release record.
 Build and staging compare the annotated
 tag target with the dispatched commit. These checks do not pin a
 historical commit or authenticate a tag signature. Verify effective

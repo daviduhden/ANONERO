@@ -4,7 +4,7 @@ Entries describe changes in source. Check [published releases](https://github.co
 for available APKs. A tag or successful build alone does not establish
 public availability.
 
-## 2.5.0
+## 2.5.1
 
 - Organize the [wallet guides](docs/README.md#use-the-wallet) around
   installation, recovery, payments and private network use. Document
@@ -46,7 +46,9 @@ public availability.
 - Request JVM tests, Android Lint and native packaging checks for both products across
   debug, stageNet and release builds in the manual test suite.
 - Keep recoverable startup route/provider/LWS failures offline without locking out Settings or Secure Wipe; reload transport preferences after backup restore, persist a fail-closed LWS repair marker after double write failure, and verify account/label rollback.
-- Keep the existing ANON and NERO package IDs and signing identities. Android version code 13 replaces code 12.
+- Clear onboarding focus, IME, dialogs, local fields and ViewModel state on lock and return to the welcome step, while preserving active CREATE provisioning through seed display. Quarantine corrupt or negative PIN throttle records into a bounded five-minute wait before a counted attempt.
+- Fix the LWS repair-marker persistence test for its two fallback commits and remove redundant Kotlin compiler warnings before release.
+- Keep the existing ANON and NERO package IDs and signing identities. Android version code 14 replaces the published code 12.
 
 ## 2.4.0
 

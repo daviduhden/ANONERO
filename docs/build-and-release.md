@@ -317,7 +317,7 @@ the run. Verify publisher identity through the APK signing certificate.
 ## Prepare a release
 
 Check the [release record](reference/release-history.md) first. The
-workflow expects `v2.5.0` and code 13 for this release. Keep older
+workflow expects `v2.5.1` and code 14 for this release. Keep older
 published tags immutable. Use [Tests](#manual-ci) for later commits
 until a new version is prepared. Keep development, release candidates
 and stable releases on `main`. Do not create a release branch or publish
@@ -448,7 +448,7 @@ See [partial reruns](development/ci.md#missing-apks-after-a-partial-rerun).
 
    ```sh
    gh workflow run verify-release.yml --ref main \
-     -f tag=v2.5.0 -f version_code=13
+     -f tag=v2.5.1 -f version_code=14
    ```
 
    It downloads the public assets and rechecks checksums, signatures,

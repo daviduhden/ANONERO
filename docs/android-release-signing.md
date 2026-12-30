@@ -26,7 +26,7 @@ path. Open the download directory and replace the filename with the
 exact one you selected. Stop if any command fails.
 
 ```sh
-apk=ANON-2.5.0.apk
+apk=ANON-2.5.1.apk
 sha256sum "$apk"
 apksigner verify --verbose --print-certs "$apk"
 aapt2 dump badging "$apk"
@@ -40,7 +40,7 @@ aapt2 dump badging "$apk"
    public key digest and APK digest are different values.
 3. Check the package, version name, version code and architectures in
    the `aapt2` output. The example is ANON, package `dev.uhden.anon`,
-   version `2.5.0`, code `13`. Its universal APK includes `arm64-v8a`
+   version `2.5.1`, code `14`. Its universal APK includes `arm64-v8a`
    and `armeabi-v7a`. Check [release history](reference/release-history.md)
    when verifying an earlier version.
 

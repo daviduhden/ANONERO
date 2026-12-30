@@ -174,13 +174,13 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
 
     def test_stable_release_uses_the_exact_main_tag_and_version(self):
         gradle = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
-        self.assertIn('versionName = "2.5.0"', gradle)
-        self.assertRegex(gradle, r"(?m)^\s*versionCode = 13$")
+        self.assertIn('versionName = "2.5.1"', gradle)
+        self.assertRegex(gradle, r"(?m)^\s*versionCode = 14$")
         gate = self.release.split("  authorize:", 1)[1].split("  # BEGIN GENERATED TEST JOBS", 1)[0]
         self.assertIn('"$GITHUB_REF" != refs/heads/main', gate)
-        self.assertIn('"$REQUESTED_TAG" != v2.5.0', gate)
+        self.assertIn('"$REQUESTED_TAG" != v2.5.1', gate)
         self.assertIn(
-            '"$TAG" != "v$VERSION" || "$VERSION" != "2.5.0" || "$VERSION_CODE" != 13', self.release
+            '"$TAG" != "v$VERSION" || "$VERSION" != "2.5.1" || "$VERSION_CODE" != 14', self.release
         )
         self.assertIn(
             '"$HEAD_COMMIT" != "$TAG_COMMIT" ]] || [[ "$HEAD_COMMIT" != "$DISPATCH_SHA"',
@@ -194,9 +194,9 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         )
         self.assertIn("--draft --prerelease=false --latest=false", self.release)
         self.assertIn(
-            '.draft == true and .prerelease == false and .tag_name == "v2.5.0"', self.release
+            '.draft == true and .prerelease == false and .tag_name == "v2.5.1"', self.release
         )
-        self.assertIn('.name == "ANONERO 2.5.0"', self.release)
+        self.assertIn('.name == "ANONERO 2.5.1"', self.release)
 
     def test_mixed_flavor_artifacts_are_explicit(self):
         for workflow in (self.source, self.release):
@@ -622,8 +622,8 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
                 "tag checks",
             ),
             (
-                '[[ "$TAG" == v2.5.0 && "$IS_PRERELEASE" == false ]]',
-                '[[ "$TAG" == v2.5.0 ]]',
+                '[[ "$TAG" == v2.5.1 && "$IS_PRERELEASE" == false ]]',
+                '[[ "$TAG" == v2.5.1 ]]',
                 "tag checks",
             ),
             (
