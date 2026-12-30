@@ -8,6 +8,7 @@ establish availability separately.
 
 | Public release | Date (UTC) | Android code | Tagged commit | Build records |
 | --- | --- | ---: | --- | --- |
+| [2.5.1](https://github.com/daviduhden/ANONERO/releases/tag/v2.5.1) | 2026-12-30 | 14 | `3b76ada44d02fff303f60d263dcd985e35ee4b94` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/52775080948/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/52785891658/attempts/1), [Verify](https://github.com/daviduhden/ANONERO/actions/runs/52802743005/attempts/1) |
 | [2.4.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.4.0) | 2026-12-26 | 12 | `5cbb91ac1fd9e991875b1f33e0d62dde21feaf2d` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/51982923878/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/51990237167/attempts/1) |
 | [2.3.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.3.0) | 2026-12-23 | 11 | `6421684c689c8099069a24c422b46891e0cb1043` | [Release](https://github.com/daviduhden/ANONERO/actions/runs/51233020945/attempts/1) |
 | [2.2.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.2.0) | 2026-12-21 | 10 | `bc6a7ec56763c086444530b8ab54c94c1fa490b7` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50793937981/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50802847267/attempts/1) |
@@ -20,6 +21,7 @@ establish availability separately.
 | --- | --- | --- |
 | 2.0.0 through 2.2.0 | Eight APK names and `SHA256SUMS` | Detached signature `SHA256SUMS.asc` |
 | 2.3.0 and 2.4.0 | Ten APK names and `SHA256SUMS` | None |
+| 2.5.1 | Ten APK names and `SHA256SUMS` | Detached signature `SHA256SUMS.asc` |
 
 The detached signatures were separate from the earlier nine-file
 draft checks. The two additional APK names from 2.3.0 onward are
@@ -30,6 +32,12 @@ Asset counts and checksums alone cannot identify the publisher.
 
 ## Scope of the results
 
+- **2.5.1** passed all six JVM variants, all six lint variants, native
+  archives and LWS codec exercise, assembly and 48 API 35 instrumented
+  cases per app in [Release 52785891658](https://github.com/daviduhden/ANONERO/actions/runs/52785891658/attempts/1).
+  The signed release and detached checksum signature were verified
+  publicly by [Verify 52802743005](https://github.com/daviduhden/ANONERO/actions/runs/52802743005/attempts/1).
+  The 2.5.0 tag was never published as a stable release.
 - **2.4.0** passed 298 JVM and 41 API 35 instrumented cases per app.
   Those counts predate the expanded suite on main. The emulator and
   isolated codec fixture leave [device coverage](../development/validation.md#device-matrix) and

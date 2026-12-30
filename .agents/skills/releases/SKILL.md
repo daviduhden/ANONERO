@@ -32,12 +32,13 @@ dispatching, signing, approving a deployment, staging or publishing.
 Never distribute through Google Play.
 
 Start with the [release record](../../../docs/reference/release-history.md).
-The checked-in gate selects `v2.5.0`, code 13. Verify its publication
-status in the release record before dispatch. Later commits can carry
-these same Android version fields. Treat their source and CI evidence
-separately. Never dispatch Release to produce new binaries for an
-existing release. Check older inventories against the corresponding
-tag and release record.
+The checked-in gate selects `v2.5.1`, code 14. The earlier `v2.5.0`
+tag was never published as a release; do not reuse its tag or code.
+Verify publication status in the release record before dispatch. Later
+commits can carry these same Android version fields. Treat their source
+and CI evidence separately. Never dispatch Release to produce new
+binaries for an existing release. Check older inventories against the
+corresponding tag and release record.
 
 ## Procedure
 
@@ -77,10 +78,14 @@ tag and release record.
    byte for byte and independently verify the complete checksum list.
 6. Treat `publish=true` as a request to stage a private draft. Compare
    the draft body with the approved notes yourself. The workflow
-   rechecks the tag, title, flags and eleven uploaded file digests.
-   Follow the [draft checks](../../../docs/build-and-release.md#verify-and-publish-the-same-draft)
+   rechecks the tag, title, flags and eleven workflow-uploaded file
+   digests; an optional detached checksum signature is a separate
+   twelfth asset. Follow the [draft checks](../../../docs/build-and-release.md#verify-and-publish-the-same-draft)
    for independent downloads and any separately authorized detached
    checksum signature. Keep the same draft ID and producer evidence.
+   After publication, record the exact Tests, Release and public
+   Verify run links, tag object, asset inventory and detached signature
+   in the release record.
 7. Verify the [distribution checklist](../../../docs/development/validation.md#distribution-decision),
    including device, upgrade and legal requirements. Require separate
    public distribution authorization for this exact draft, even if
