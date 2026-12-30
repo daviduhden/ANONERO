@@ -39,6 +39,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -313,21 +314,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     if (showLockScreen) {
-                        // The overlay is the topmost pointer target. Consume the final
-                        // pass for taps that miss a keypad/button, and block Back via the
-                        // BackHandler in LockScreen. Underlying content is removed from
-                        // the semantics tree above.
-                        Box(
+                        // The overlay blocks Back via LockScreen's BackHandler and blocks
+                        // lower-layer traversal through semantics clearing above. Its pointer
+                        // guard is a sibling behind the unlock surface, never an ancestor that
+                        // would cancel keypad gestures when a touch emits a move event.
+                        LockOverlay(
                             modifier =
                                 androidx.compose.ui.Modifier
-                                    .fillMaxSize()
-                                    .pointerInput(Unit) {
-                                        awaitPointerEventScope {
-                                            while (true) {
-                                                awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
-                                            }
-                                        }
-                                    },
+                                    .fillMaxSize(),
                         ) {
                             LockScreen(
                                 mode = LockScreenMode.LOCK_SCREEN,
@@ -586,5 +580,35 @@ class MainActivity : ComponentActivity() {
                 Process.killProcess(Process.myPid())
             }
         super.onDestroy()
+    }
+}
+
+/**
+ * Hosts the unlock surface above a full-screen pointer guard.
+ *
+ * The guard must stay a sibling behind [content], not an ancestor of it. Compose reports a
+ * consumed final-pass change to descendant tap detectors, so an ancestor guard cancels a
+ * keypad press as soon as a touch emits a move event. As a sibling it receives points with
+ * no unlock-surface pointer target and keeps gaps from reaching covered content.
+ */
+@Composable
+internal fun LockOverlay(
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = modifier) {
+        Box(
+            modifier =
+                androidx.compose.ui.Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+        )
+        content()
     }
 }
