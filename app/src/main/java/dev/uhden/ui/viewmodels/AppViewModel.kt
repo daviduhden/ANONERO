@@ -20,24 +20,20 @@ package dev.uhden.ui.viewmodels
 
 import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dev.uhden.AnonConfig
 import dev.uhden.model.WalletManager
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.InvalidPin
 import dev.uhden.services.NOTIFICATION_ID
-import dev.uhden.services.TorService
+import dev.uhden.services.WalletStartupOutcome
 import dev.uhden.services.WalletState
 import dev.uhden.store.LogRepository
 import dev.uhden.util.PinThrottle
 import dev.uhden.util.SecureClipboard
-import dev.uhden.util.WalletProfileStore
 import dev.uhden.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -50,38 +46,15 @@ private const val TAG = "AppViewModel"
  * Activity-scoped coordinator for opening the wallet and starting its service.
  *
  * It does not implement wallet behavior: [openWallet] delegates profile/PIN resolution and
- * Keystore handling to [AnonWalletHandler], then resets session-scoped state (logs and
- * notifications). [startService] starts the wallet service asynchronously; callers must
- * wait for [WalletState] before assuming the wallet is synchronized.
+ * Keystore handling to [AnonWalletHandler], resets session-scoped state (logs and
+ * notifications), waits for the route and wallet startup outcome, and only then publishes
+ * readiness and invokes [onReady]. Failure keeps the session locked, offline and faulted.
  */
 class AppViewModel(
     private val walletState: WalletState,
-    private val torService: TorService,
     private val logRepository: LogRepository,
 ) : ViewModel() {
-    @Volatile
-    private var splashInit = false
-    private var walletExist: MutableSharedFlow<Boolean> = MutableSharedFlow(replay = 2)
-
-    val isReady get() = splashInit
-    val existWallet get() = walletExist as SharedFlow<Boolean>
-
     private val walletHandler: AnonWalletHandler by inject(AnonWalletHandler::class.java)
-
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            walletExist.emit(
-                WalletProfileStore.anyWalletExists(
-                    AnonConfig.context!!,
-                    AnonConfig.context!!.getSharedPreferences(
-                        AnonConfig.PREFS,
-                        android.content.Context.MODE_PRIVATE,
-                    ),
-                ),
-            )
-            splashInit = true
-        }
-    }
 
     private val openMutex = Mutex()
 
@@ -91,9 +64,10 @@ class AppViewModel(
         onReady: () -> Unit,
     ): Boolean =
         openMutex.withLock {
+            val lockGeneration = walletState.lockRequestGeneration
             val wallet =
                 try {
-                    walletHandler.openWallet(pin)
+                    withContext(Dispatchers.IO) { walletHandler.openWallet(pin) }
                 } catch (_: InvalidPin) {
                     return@withLock false
                 }
@@ -127,37 +101,49 @@ class AppViewModel(
                     }
                 }
                 PinThrottle.reset(prefs)
-                withContext(Dispatchers.Main) {
-                    check(WalletManager.instance?.wallet === wallet && WalletSession.profile == profile)
-                    startService()
-                    handedOff = true
-                    onReady()
-                    walletState.completeFreshUnlock(profile)
+                if (walletState.lockRequestGeneration != lockGeneration) {
+                    // A lock arrived while the PIN open was resolving. Keep the latch and
+                    // close the captured wallet in the cleanup path below.
+                    return@withLock false
                 }
-                true
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        walletHandler.startServiceWithOutcome()
+                    }
+                if (outcome == WalletStartupOutcome.FAILED) {
+                    return@withLock false
+                }
+                val ready =
+                    withContext(Dispatchers.Main) {
+                        check(WalletManager.instance?.wallet === wallet && WalletSession.profile == profile)
+                        if (!walletState.completeFreshUnlock(
+                                profile = profile,
+                                expectedLockEpoch = lockGeneration,
+                                expectOffline = outcome == WalletStartupOutcome.READY_OFFLINE,
+                            )
+                        ) {
+                            false
+                        } else {
+                            handedOff = true
+                            onReady()
+                            true
+                        }
+                    }
+                ready
             } finally {
                 // Cancellation can also arrive on the return trip from Main.
-                // Never close the wallet after the service has taken ownership.
+                // Never close the wallet after the ready state has been published.
                 if (!handedOff) {
-                    val closed =
+                    withContext(NonCancellable + Dispatchers.IO) {
                         try {
-                            WalletManager.instance?.close(wallet) { WalletSession.reset() } == true
+                            walletHandler.abandonFailedWallet(wallet)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (_: Exception) {
-                            false
+                            Timber.tag(TAG).e("Interrupted unlock cleanup failed")
                         }
-                    if (!closed) Timber.tag(TAG).e("Interrupted unlock cleanup failed")
+                    }
                 }
             }
         }
-
-    private fun startService() {
-        walletHandler.scope
-            .launch {
-                walletHandler.startService()
-            }.invokeOnCompletion {
-                if (it != null) {
-                    Timber.tag(TAG).e("Wallet service start failed")
-                }
-            }
-    }
 }

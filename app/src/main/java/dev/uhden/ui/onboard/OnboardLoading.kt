@@ -20,75 +20,45 @@ package dev.uhden.ui.onboard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import dev.uhden.R
-import dev.uhden.ui.onboard.graph.OnboardLoading
-import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.components.walletContentWidth
+import dev.uhden.ui.theme.WalletLayout
 
 @Composable
-fun OnboardLoadingComposable(
-    modifier: Modifier = Modifier,
-    loadingState: OnboardLoading =
-        OnboardLoading(
-            message = stringResource(R.string.loading),
-        ),
-) {
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth(0.9f)
-                .heightIn(min = 220.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-    ) {
+internal fun OnboardLoadingComposable(message: String) {
+    Scaffold { padding ->
         Column(
             modifier =
                 Modifier
+                    .padding(padding)
                     .fillMaxSize()
-                    .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+                    .walletContentWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(WalletLayout.section),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(
-                strokeCap = StrokeCap.Round,
-                modifier = Modifier.size(96.dp),
-            )
-            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator()
             Text(
-                loadingState.message,
-                style = MaterialTheme.typography.bodyMedium,
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-    }
-}
-
-@Preview(device = "id:pixel_8")
-@Composable
-private fun OnboardLoadingPrev() {
-    AnonNeroTheme {
-        OnboardLoadingComposable()
     }
 }

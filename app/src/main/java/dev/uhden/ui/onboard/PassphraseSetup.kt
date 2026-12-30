@@ -18,209 +18,109 @@
 
 package dev.uhden.ui.onboard
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import dev.uhden.R
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.AnonOutlineButton
 
+internal const val MIN_SEED_PASSPHRASE = 4
+
 @Composable
 fun SetupPassphrase(
     onBackPressed: () -> Unit = {},
+    restoring: Boolean = false,
     oNextPressed: (passphrase: String) -> Unit = {},
 ) {
     val passPhraseState = remember { TextFieldState() }
     val passPhraseConfirmState = remember { TextFieldState() }
+    var submitted by remember { mutableStateOf(false) }
 
     fun clearPassphrases() {
-        passPhraseState.clearText()
-        passPhraseState.undoState.clearHistory()
-        passPhraseConfirmState.clearText()
-        passPhraseConfirmState.undoState.clearHistory()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { clearPassphrases() }
-    }
-
-    val passPhraseMatched = passPhraseConfirmState.text.isNotEmpty() && passPhraseConfirmState.text.contentEquals(passPhraseState.text)
-
-    Scaffold { paddingValues ->
-        Column(
-            modifier =
-                Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                IconButton(
-                    onClick = {
-                        clearPassphrases()
-                        onBackPressed()
-                    },
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.ic_anon),
-                    contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                    modifier =
-                        Modifier
-                            .size(120.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.passphrase_encryption),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ListItem(
-                    content = {
-                        Text(
-                            text = stringResource(R.string.passphrase),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    },
-                    supportingContent = {
-                        OutlinedSecureTextField(
-                            state = passPhraseState,
-                            label = { Text(stringResource(R.string.passphrase)) },
-                            shape = MaterialTheme.shapes.medium,
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Next,
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                )
-                ListItem(
-                    content = {
-                        Text(
-                            text = stringResource(R.string.confirm_passphrase),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    },
-                    supportingContent = {
-                        OutlinedSecureTextField(
-                            state = passPhraseConfirmState,
-                            label = { Text(stringResource(R.string.confirm_passphrase)) },
-                            shape = MaterialTheme.shapes.medium,
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Done,
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                ),
-                            isError =
-                                passPhraseConfirmState.text.isNotEmpty() &&
-                                    !passPhraseConfirmState.text.contentEquals(passPhraseState.text),
-                            supportingText = {
-                                if (passPhraseConfirmState.text.isNotEmpty() &&
-                                    !passPhraseConfirmState.text.contentEquals(passPhraseState.text)
-                                ) {
-                                    Text(text = stringResource(R.string.passphrases_do_not_match))
-                                }
-                            },
-                        )
-                    },
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-            AnonOutlineButton(
-                enabled = passPhraseMatched && passPhraseState.text.length >= 4,
-                onClick = {
-                    val passphrase = passPhraseState.text.toString()
-                    clearPassphrases()
-                    oNextPressed(passphrase)
-                },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 12.dp,
-                        ),
-            ) {
-                Text(stringResource(R.string.next))
-            }
+        for (field in listOf(passPhraseState, passPhraseConfirmState)) {
+            field.clearText()
+            field.undoState.clearHistory()
         }
+    }
+    fun valid(): Boolean =
+        !submitted && passPhraseState.text.length >= MIN_SEED_PASSPHRASE &&
+            passPhraseState.text.contentEquals(passPhraseConfirmState.text)
+
+    DisposableEffect(Unit) { onDispose { clearPassphrases() } }
+    val mismatch = passPhraseConfirmState.text.isNotEmpty() && !passPhraseConfirmState.text.contentEquals(passPhraseState.text)
+    OnboardingForm(
+        title = stringResource(if (restoring) R.string.original_seed_passphrase else R.string.passphrase_encryption),
+        backEnabled = !submitted,
+        onBack = {
+            clearPassphrases()
+            onBackPressed()
+        },
+    ) {
+        Text(
+            text = stringResource(if (restoring) R.string.onboard_passphrase_restore else R.string.onboard_passphrase_create),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        OutlinedSecureTextField(
+            state = passPhraseState,
+            enabled = !submitted,
+            label = { Text(stringResource(R.string.passphrase)) },
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            keyboardOptions =
+                KeyboardOptions(
+                    imeAction = ImeAction.Next,
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+            supportingText = { Text(stringResource(R.string.onboard_passphrase_minimum, MIN_SEED_PASSPHRASE)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedSecureTextField(
+            state = passPhraseConfirmState,
+            enabled = !submitted,
+            label = { Text(stringResource(R.string.confirm_passphrase)) },
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            keyboardOptions =
+                KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+            isError = mismatch,
+            supportingText = { if (mismatch) OnboardingError(stringResource(R.string.passphrases_do_not_match)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AnonOutlineButton(
+            enabled = valid(),
+            onClick = {
+                if (!valid()) return@AnonOutlineButton
+                val candidate = passPhraseState.text.toString()
+                submitted = true
+                clearPassphrases()
+                oNextPressed(candidate)
+            },
+        ) { Text(stringResource(R.string.next)) }
     }
 }
 
-@Preview(showBackground = true, device = "id:pixel_8")
+@Preview(showBackground = true, widthDp = 320, heightDp = 520, fontScale = 1.5f)
 @Composable
-private fun SetupNodeComposablePreview() {
-    AnonNeroTheme {
-        SetupPassphrase()
-    }
+private fun PassphrasePreview() {
+    AnonNeroTheme { SetupPassphrase() }
 }

@@ -20,25 +20,32 @@ package dev.uhden.ui.onboard
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.core.content.edit
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dev.uhden.AnonConfig
 import dev.uhden.model.NeroKeyPayload
 import dev.uhden.model.NeroKeyPayloadCodec
 import dev.uhden.model.Wallet
 import dev.uhden.model.WalletManager
+import dev.uhden.services.WalletState
 import dev.uhden.util.KeyStoreHelper
 import dev.uhden.util.PREFS_PASSPHRASE_HASH
 import dev.uhden.util.PREFS_PIN_HASH
 import dev.uhden.util.PinHash
 import dev.uhden.util.RESTORE_HEIGHT
 import dev.uhden.util.RestoreTarget
+import dev.uhden.util.RestoreTargetNotEmptyException
 import dev.uhden.util.WalletKey
 import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletProfileStore
-import dev.uhden.util.safeString
+import dev.uhden.util.WalletSession
+import dev.uhden.util.commitEdit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -48,6 +55,21 @@ enum class Mode {
     RESTORE,
     CREATE,
 }
+
+internal enum class ProvisionStatus {
+    IDLE,
+    RUNNING,
+    COMPLETE,
+    FAILED,
+    TARGET_NOT_EMPTY,
+}
+
+/** Retained only until the initial seed has been acknowledged. Never put this in a navigation route. */
+private class ProvisionedMain(
+    val wallet: Wallet,
+    val address: String,
+    val credential: String,
+)
 
 private const val TAG = "OnboardViewModel"
 
@@ -68,7 +90,10 @@ class OnboardViewModel(
     private var passPhrase = ""
 
     @Volatile
-    private var walllet: Wallet? = null
+    private var provisioned: ProvisionedMain? = null
+
+    internal var status by mutableStateOf(ProvisionStatus.IDLE)
+        private set
 
     @Volatile
     private var neroKeyPayload: NeroKeyPayload? = null
@@ -76,28 +101,32 @@ class OnboardViewModel(
     @Volatile
     private var restorePayload: RestorePayload? = null
 
-    fun setMode(mode: Mode) = run { this.mode = mode }
+    fun setMode(mode: Mode) {
+        if (status != ProvisionStatus.IDLE) return
+        clearSensitiveState()
+        this.mode = mode
+    }
 
     // A new main PIN must never collide with a configured duress PIN.
     private fun requirePinNotDuress(pin: String) {
-        val duress = prefs.safeString(dev.uhden.util.PREFS_DURESS_PIN_HASH, "").orEmpty()
+        require(pin.length in NEW_PIN_MIN..PIN_MAX && pin.all { it in '0'..'9' })
+        val duress = prefs.getString(dev.uhden.util.PREFS_DURESS_PIN_HASH, "").orEmpty()
         if (duress.isNotEmpty() && PinHash.matches(pin, duress)) {
             throw IllegalArgumentException("PIN collides with the configured duress PIN")
         }
     }
 
     // The legitimate and decoy wallets must not share a seed passphrase.
-    private fun requirePassphraseNotDecoy(passphrase: String) {
-        val decoy = prefs.safeString(dev.uhden.util.PREFS_DECOY_PASSPHRASE_HASH, "").orEmpty()
+    private fun requirePassphraseNotDecoy(candidateHash: String) {
+        val decoy = prefs.getString(dev.uhden.util.PREFS_DECOY_PASSPHRASE_HASH, "").orEmpty()
         if (decoy.isEmpty()) return
-        val context = AnonConfig.context ?: return
-        val candidate = KeyStoreHelper.getCrazyPass(context, passphrase)
-        if (candidate == decoy) {
+        if (candidateHash == decoy) {
             throw IllegalArgumentException("Passphrase collides with the decoy wallet")
         }
     }
 
     private fun requireEmptyMainTarget(context: Context) {
+        check(WalletSession.profile == WalletProfile.MAIN)
         check(WalletManager.instance?.isManagedWalletIdle() == true) { "Managed wallet slot unavailable" }
         RestoreTarget.requireEmpty(
             directory = File(context.filesDir, "wallets"),
@@ -107,6 +136,7 @@ class OnboardViewModel(
                 prefs.contains(PREFS_PIN_HASH) ||
                     prefs.contains(PREFS_PASSPHRASE_HASH) || prefs.contains(RESTORE_HEIGHT),
         )
+        WalletProfileStore.resetEndpointConsent(prefs, WalletProfile.MAIN, keepOnboardingNode = true)
     }
 
     /*
@@ -132,150 +162,26 @@ class OnboardViewModel(
         }
     }
 
-    private fun commitCredentials(action: android.content.SharedPreferences.Editor.() -> Unit) {
-        val editor = prefs.edit()
-        editor.action()
-        if (!editor.commit()) throw IllegalStateException("credential commit failed")
-    }
-
     fun getMode() = mode
 
-    fun getSeed() = walllet?.getSeed(passPhrase) ?: ""
-
-    suspend fun create(pin: String) {
-        WalletProfileStore.provisioning.withLock {
-            withContext(Dispatchers.IO) {
-                requirePinNotDuress(pin)
-                requirePassphraseNotDecoy(passPhrase)
-                val context =
-                    AnonConfig.context?.applicationContext
-                        ?: throw IllegalStateException("Application context unavailable")
-                requireEmptyMainTarget(context)
-                val walletFile = AnonConfig.getDefaultWalletFile(context)
-                AnonConfig.getDefaultWalletDir(context).mkdirs()
-                // The wallet2 password is a random Keystore-wrapped secret, not the PIN.
-                // The PIN gates access to it (PinHash) but never encrypts the wallet.
-                val walletKey = WalletKey.newSecret()
-                // store the key and the hashes before the wallet is written
-                try {
-                    WalletKey.store(context, walletFile.name, walletKey)
-                    val crazyPass: String = KeyStoreHelper.getCrazyPass(context, passPhrase)
-                    commitCredentials {
-                        putString(PREFS_PASSPHRASE_HASH, crazyPass)
-                        putString(PREFS_PIN_HASH, PinHash.hash(pin))
-                    }
-                } catch (e: Exception) {
-                    cleanupFailedMain(context)
-                    throw e
-                }
-                val anonWallet =
-                    try {
-                        WalletManager.instance
-                            ?.createWallet(
-                                walletFile,
-                                walletKey,
-                                passPhrase,
-                                "English",
-                                0,
-                            )?.also {
-                                if (!it.store()) throw IllegalStateException("wallet store failed")
-                            }
-                    } catch (e: Exception) {
-                        cleanupFailedMain(context)
-                        throw e
-                    }
-                if (anonWallet?.status?.isOk != true) {
-                    cleanupFailedMain(context)
-                    throw IllegalStateException("Wallet creation failed")
-                }
-                walllet = anonWallet
-            }
-        }
+    fun setPassPhrase(value: String) {
+        if (status == ProvisionStatus.IDLE) passPhrase = value
     }
 
-    suspend fun createViewOnly(pin: String) {
-        WalletProfileStore.provisioning.withLock {
-            val payload =
-                neroKeyPayload
-                    ?: throw IllegalStateException("view-only key payload missing")
-            if (!NeroKeyPayloadCodec.validate(payload)) {
-                throw IllegalArgumentException("invalid view-only key payload")
-            }
-            withContext(Dispatchers.IO) {
-                if (!Wallet.isAddressValid(payload.primaryAddress, AnonConfig.getNetworkType().value)) {
-                    throw IllegalArgumentException("invalid view-only key payload")
-                }
-                requirePinNotDuress(pin)
-                requirePassphraseNotDecoy(passPhrase)
-                val context =
-                    AnonConfig.context?.applicationContext
-                        ?: throw IllegalStateException("Application context unavailable")
-                requireEmptyMainTarget(context)
-                val walletFile = AnonConfig.getDefaultWalletFile(context)
-                AnonConfig.getDefaultWalletDir(context).mkdirs()
-                val walletKey = WalletKey.newSecret()
-                // store the key and the hashes before the wallet is written
-                try {
-                    WalletKey.store(context, walletFile.name, walletKey)
-                    val crazyPass: String = KeyStoreHelper.getCrazyPass(context, passPhrase)
-                    commitCredentials {
-                        putString(PREFS_PASSPHRASE_HASH, crazyPass)
-                        putString(PREFS_PIN_HASH, PinHash.hash(pin))
-                        putLong(RESTORE_HEIGHT, payload.restoreHeight)
-                    }
-                } catch (e: Exception) {
-                    cleanupFailedMain(context)
-                    throw e
-                }
-                val anonWallet =
-                    try {
-                        WalletManager.instance
-                            ?.createWalletWithKeys(
-                                walletFile,
-                                walletKey,
-                                language = "English",
-                                restoreHeight = payload.restoreHeight,
-                                viewKeyString = payload.privateViewKey,
-                                addressString = payload.primaryAddress,
-                                spendKeyString = "",
-                            )?.also {
-                                check(it.status.isOk && it.isWatchOnly()) { "View-only wallet creation failed" }
-                                if (!it.store()) throw IllegalStateException("wallet store failed")
-                            }
-                    } catch (e: Exception) {
-                        cleanupFailedMain(context)
-                        throw e
-                    }
-                if (anonWallet?.status?.isOk != true) {
-                    cleanupFailedMain(context)
-                    throw IllegalStateException("Wallet creation failed")
-                }
-                walllet = anonWallet
-            }
-        }
+    fun setNeroPayload(payload: NeroKeyPayload) {
+        if (status == ProvisionStatus.IDLE) neroKeyPayload = payload
     }
 
-    fun setPassPhrase(it: String) {
-        this.passPhrase = it
-    }
-
-    fun setNeroPayload(it: NeroKeyPayload) {
-        neroKeyPayload = it
-    }
-
-    fun setRestorePayload(it: RestorePayload) {
-        restorePayload = it
+    fun setRestorePayload(payload: RestorePayload) {
+        if (status == ProvisionStatus.IDLE) restorePayload = payload
     }
 
     fun getRestorePayload(): RestorePayload? = restorePayload
 
-    /**
-     * Drop setup secrets after onboarding completes or the owner is cleared. The seed
-     * display screen clears this only after the user explicitly leaves that screen.
-     */
     fun clearSensitiveState() {
+        if (status != ProvisionStatus.RUNNING) status = ProvisionStatus.IDLE
         passPhrase = ""
-        walllet = null
+        provisioned = null
         neroKeyPayload = null
         restorePayload = null
     }
@@ -284,88 +190,149 @@ class OnboardViewModel(
         clearSensitiveState()
     }
 
-    suspend fun restoreFromSeed(pin: String) {
-        WalletProfileStore.provisioning.withLock {
-            withContext(Dispatchers.IO) {
-                val payload =
-                    restorePayload
-                        ?: throw IllegalStateException("restore payload missing")
-                // Reject structural input errors before replacing MAIN files or credentials.
-                // wallet2 remains responsible for mnemonic language and checksum validation.
-                val seedWords = SeedRestoreInput.requireValid(payload.seed, payload.restoreHeight)
+    internal fun dismissFailure() {
+        if (status == ProvisionStatus.FAILED || status == ProvisionStatus.TARGET_NOT_EMPTY) {
+            status = ProvisionStatus.IDLE
+        }
+    }
 
-                requirePinNotDuress(pin)
-                requirePassphraseNotDecoy(passPhrase)
-                val context =
-                    AnonConfig.context?.applicationContext
-                        ?: throw IllegalStateException("Application context unavailable")
-                requireEmptyMainTarget(context)
-                val walletFile = AnonConfig.getDefaultWalletFile(context)
-                AnonConfig.getDefaultWalletDir(context).mkdirs()
-                // wallet2 password is a Keystore-wrapped random secret, not the PIN
-                val walletKey = WalletKey.newSecret()
-                // store the key and the hashes before the wallet is written
-                try {
-                    WalletKey.store(context, walletFile.name, walletKey)
-                    val crazyPass: String = KeyStoreHelper.getCrazyPass(context, passPhrase)
-                    commitCredentials {
-                        putString(PREFS_PASSPHRASE_HASH, crazyPass)
-                        putString(PREFS_PIN_HASH, PinHash.hash(pin))
-                        payload.restoreHeight?.let {
-                            putLong(RESTORE_HEIGHT, it)
+    /** Latch the submission before dispatch. Neither Activity nor navigation survives in this job. */
+    internal fun submitPin(pin: String, walletState: WalletState) {
+        if (status != ProvisionStatus.IDLE) return
+        status = ProvisionStatus.RUNNING
+        val requestedMode = mode
+        val passphrase = passPhrase
+        val viewKeys = neroKeyPayload
+        val recovery = restorePayload
+        viewModelScope.launch {
+            try {
+                provisioned =
+                    withContext(Dispatchers.IO) {
+                        walletState.walletNetworkMutex.withLock {
+                            check(!walletState.backgroundSync && !walletState.backgroundSyncRunning)
+                            WalletProfileStore.tryProfileMutation(onBusy = { throw IllegalStateException("Profile busy") }) {
+                                provision(requestedMode, pin, passphrase, viewKeys, recovery)
+                            }
                         }
                     }
-                } catch (e: Exception) {
-                    cleanupFailedMain(context)
-                    throw e
-                }
-                val anonWallet =
-                    try {
-                        if (seedWords.size == 25) {
-                            WalletManager.instance?.recoveryWallet(
-                                walletFile,
-                                walletKey,
-                                seedWords.joinToString(" "),
-                                passPhrase,
-                                payload.restoreHeight ?: 0,
-                            )
-                        } else if (seedWords.size == 16) {
-                            WalletManager.instance?.recoveryWalletPolyseed(
-                                walletFile,
-                                walletKey,
-                                seedWords.joinToString(" "),
-                                passPhrase,
-                            )
-                        } else {
-                            null
-                        }
-                    } catch (e: Exception) {
-                        cleanupFailedMain(context)
-                        throw e
-                    }
-                if (anonWallet == null) {
-                    cleanupFailedMain(context)
-                    throw Exception("unable to create wallet from seed, invalid seed length ${seedWords.size}")
-                }
-                try {
-                    check(anonWallet.status.isOk) { "Wallet recovery failed" }
-                    payload.restoreHeight?.let {
-                        anonWallet.setRestoreHeight(it)
-                    }
-                    if (!anonWallet.store()) throw IllegalStateException("wallet store failed")
-                    if (!anonWallet.store(walletFile.path)) throw IllegalStateException("wallet store failed")
-                    if (anonWallet.status.isOk != true) {
-                        cleanupFailedMain(context)
-                        throw IllegalStateException("Wallet recovery failed")
-                    }
-                } catch (e: Exception) {
-                    cleanupFailedMain(context)
-                    throw e
-                }
-                // Keep the restored wallet managed; the onboarding flow starts the sync service
-                // immediately after this returns. Closing it here left Home without a wallet.
-                walllet = anonWallet
+                neroKeyPayload = null
+                restorePayload = null
+                if (requestedMode == Mode.RESTORE) passPhrase = ""
+                status = ProvisionStatus.COMPLETE
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RestoreTargetNotEmptyException) {
+                status = ProvisionStatus.TARGET_NOT_EMPTY
+            } catch (_: Exception) {
+                status = ProvisionStatus.FAILED
             }
+        }
+    }
+
+    internal fun ownsInitialSession(): Boolean {
+        val created = provisioned ?: return false
+        return WalletSession.profile == WalletProfile.MAIN && WalletManager.instance?.wallet === created.wallet
+    }
+
+    /**
+     * A lock can replace the native handle. Rebind only to the same provisioned MAIN
+     * account after a fresh unlock, with its backing file and credential still intact.
+     */
+    internal suspend fun seedWords(walletState: WalletState, wallet: Wallet): List<String> =
+        withContext(Dispatchers.IO) {
+            walletState.walletNetworkMutex.withLock {
+                val created = checkNotNull(provisioned)
+                val context = checkNotNull(AnonConfig.context)
+                val file = WalletProfileStore.walletFile(context, WalletProfile.MAIN)
+                val passphrase = passPhrase
+                fun current(): Boolean =
+                    !AnonConfig.viewOnly && mode == Mode.CREATE && provisioned === created &&
+                        !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
+                        WalletSession.profile == WalletProfile.MAIN &&
+                        WalletManager.instance?.managedWalletAt(file) === wallet &&
+                        prefs.getString(PREFS_PIN_HASH, null) == created.credential
+
+                check(current() && wallet.getAddress(0) == created.address && !wallet.isWatchOnly())
+                check(KeyStoreHelper.getCrazyPass(context, passphrase) == prefs.getString(PREFS_PASSPHRASE_HASH, null))
+                check(current())
+                val words = SeedRestoreInput.words(checkNotNull(wallet.getSeed(passphrase)))
+                check(SeedRestoreInput.hasSupportedCount(words) && current())
+                words
+            }
+        }
+
+    /** The caller holds the network and profile guards throughout the native operation. */
+    private fun provision(
+        requestedMode: Mode,
+        pin: String,
+        passphrase: String,
+        viewKeys: NeroKeyPayload?,
+        recovery: RestorePayload?,
+    ): ProvisionedMain {
+        val context = checkNotNull(AnonConfig.context?.applicationContext)
+        val manager = checkNotNull(WalletManager.instance)
+        val restoring = requestedMode == Mode.RESTORE
+        val payload = if (AnonConfig.viewOnly) checkNotNull(viewKeys) else null
+        val seed = if (restoring && payload == null) checkNotNull(recovery) else null
+        if (payload != null) {
+            require(restoring && passphrase.isEmpty())
+            require(NeroKeyPayloadCodec.validate(payload))
+            require(Wallet.isAddressValid(payload.primaryAddress, AnonConfig.getNetworkType().value))
+        } else {
+            require(passphrase.length >= MIN_SEED_PASSPHRASE)
+        }
+        // wallet2 validates language and checksum after structural validation.
+        val words = seed?.let { SeedRestoreInput.requireValid(it.seed, it.restoreHeight) }
+        val height = payload?.restoreHeight ?: seed?.restoreHeight
+        requirePinNotDuress(pin)
+        val passphraseHash = KeyStoreHelper.getCrazyPass(context, passphrase)
+        requirePassphraseNotDecoy(passphraseHash)
+        val credential = PinHash.hash(pin)
+        requireEmptyMainTarget(context)
+        val file = AnonConfig.getDefaultWalletFile(context)
+        AnonConfig.getDefaultWalletDir(context).mkdirs()
+        val walletKey = WalletKey.newSecret()
+        try {
+            // Commit the wrapped wallet2 password and both gates before creating files.
+            WalletKey.store(context, file.name, walletKey)
+            check(
+                prefs.commitEdit {
+                    putString(PREFS_PASSPHRASE_HASH, passphraseHash)
+                    putString(PREFS_PIN_HASH, credential)
+                    if (height != null) putLong(RESTORE_HEIGHT, height)
+                },
+            ) { "Credential commit failed" }
+            val wallet =
+                when {
+                    payload != null ->
+                        manager.createWalletWithKeys(
+                            file,
+                            walletKey,
+                            language = "English",
+                            restoreHeight = payload.restoreHeight,
+                            viewKeyString = payload.privateViewKey,
+                            addressString = payload.primaryAddress,
+                            spendKeyString = "",
+                        )
+                    words == null -> manager.createWallet(file, walletKey, passphrase, "English", 0)
+                    words.size == 25 ->
+                        manager.recoveryWallet(file, walletKey, words.joinToString(" "), passphrase, checkNotNull(height))
+                    else -> manager.recoveryWalletPolyseed(file, walletKey, words.joinToString(" "), passphrase)
+                }
+            check(manager.managedWalletAt(file) === wallet && wallet.status.isOk && wallet.isWatchOnly() == AnonConfig.viewOnly)
+            val address = wallet.getAddress(0)
+            check(address.isNotEmpty() && (payload == null || address == payload.primaryAddress))
+            if (seed != null && height != null) wallet.setRestoreHeight(height)
+            check(wallet.store())
+            if (seed != null) check(wallet.store(file.path))
+            check(wallet.status.isOk)
+            return ProvisionedMain(wallet, address, credential)
+        } catch (cancelled: CancellationException) {
+            cleanupFailedMain(context)
+            throw cancelled
+        } catch (failure: Exception) {
+            cleanupFailedMain(context)
+            throw failure
         }
     }
 }

@@ -18,19 +18,16 @@
 
 package dev.uhden.ui.onboard
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,9 +38,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,25 +52,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import dev.uhden.ui.components.walletContentWidth
 import dev.uhden.ui.theme.AnonNeroTheme
-import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OnboardingWelcome(
     onCreateClick: () -> Unit = {},
@@ -83,18 +78,11 @@ fun OnboardingWelcome(
     onLogsScreen: () -> Unit = {},
 ) {
     var restoreOptions by remember { mutableStateOf(false) }
-    val logsLabel = stringResource(R.string.logs)
-
-    val launcher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocument(),
-        ) {
-            restoreOptions = false
-            if (it == null) {
-                return@rememberLauncherForActivityResult
-            }
-            onRestoreClick(it.toString())
-        }
+    var pickerFailed by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        restoreOptions = false
+        if (uri != null) onRestoreClick(uri.toString())
+    }
 
     if (restoreOptions) {
         RestoreOptionsDialog(
@@ -105,84 +93,77 @@ fun OnboardingWelcome(
             },
             onBackup = {
                 restoreOptions = false
-                launcher.launch(arrayOf("*/*"))
+                try {
+                    launcher.launch(arrayOf("*/*"))
+                } catch (_: ActivityNotFoundException) {
+                    pickerFailed = true
+                } catch (_: SecurityException) {
+                    pickerFailed = true
+                }
             },
         )
     }
 
-    Scaffold { paddingValues ->
+    Scaffold { padding ->
         Column(
             modifier =
                 Modifier
-                    .padding(paddingValues)
-                    .padding(16.dp)
-                    .fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
+                    .padding(padding)
+                    .fillMaxSize()
+                    .walletContentWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(WalletLayout.section),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.size(24.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.ic_anon),
-                    contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                    modifier =
-                        Modifier
-                            .size(120.dp)
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onLongPress = { onLogsScreen() },
-                                )
-                            }.semantics {
-                                customActions =
-                                    listOf(
-                                        androidx.compose.ui.semantics.CustomAccessibilityAction(
-                                            logsLabel,
-                                        ) {
-                                            onLogsScreen()
-                                            true
-                                        },
-                                    )
-                            },
-                )
-            }
-            Column(
+            // The adjacent heading names the product.
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
                 modifier =
                     Modifier
-                        .fillMaxHeight(0.5f)
-                        .weight(1.2f),
-                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Bottom),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (!AnonConfig.viewOnly) {
-                    AnonOutlineButton(
-                        onClick = onCreateClick,
-                        modifier = Modifier.width(220.dp),
-                    ) {
-                        Text(stringResource(R.string.create_wallet))
-                    }
+                        .size(104.dp)
+                        .background(colorResource(R.color.ic_launcher_background), MaterialTheme.shapes.extraLarge),
+            )
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(if (AnonConfig.viewOnly) R.string.onboard_nero_intro else R.string.onboard_anon_intro),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            val action = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = WalletLayout.touch)
+            if (AnonConfig.viewOnly) {
+                Button(onClick = onRestoreFromKeys, modifier = action) {
+                    Text(stringResource(R.string.import_view_keys), textAlign = TextAlign.Center)
                 }
-                AnonOutlineButton(
+            } else {
+                Button(onClick = onCreateClick, modifier = action) {
+                    Text(stringResource(R.string.create_wallet), textAlign = TextAlign.Center)
+                }
+                OutlinedButton(
                     onClick = {
-                        if (AnonConfig.viewOnly) {
-                            onRestoreFromKeys()
-                        } else {
-                            restoreOptions = true
-                        }
+                        pickerFailed = false
+                        restoreOptions = true
                     },
-                    modifier = Modifier.width(220.dp),
+                    modifier = action,
                 ) {
-                    Text(stringResource(R.string.restore_wallet), color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.restore_wallet), textAlign = TextAlign.Center)
                 }
-                TextButton(
-                    onClick = onProxySettings,
-                    modifier = Modifier.width(220.dp),
-                ) {
-                    // The adjacent label already describes the action.
-                    Icon(Icons.Default.Settings, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.proxy), textAlign = TextAlign.Center)
-                }
-                Spacer(modifier = Modifier.height(32.dp))
+                if (pickerFailed) OnboardingError(stringResource(R.string.onboard_picker_failed))
+            }
+            TextButton(onClick = onProxySettings, modifier = action) {
+                // The adjacent label already describes the action.
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Spacer(Modifier.width(WalletLayout.gap))
+                Text(stringResource(R.string.proxy), textAlign = TextAlign.Center)
+            }
+            TextButton(onClick = onLogsScreen, modifier = action) {
+                Text(stringResource(R.string.view_logs), textAlign = TextAlign.Center)
             }
         }
     }
@@ -199,47 +180,31 @@ internal fun RestoreOptionsDialog(
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
-            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(WalletLayout.section),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
             ) {
                 Text(
                     text = stringResource(R.string.restore_options),
                     modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleLarge,
                     textAlign = TextAlign.Center,
                 )
-                val buttonModifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                Button(
-                    onClick = onSeed,
-                    modifier = buttonModifier,
-                    shape = MaterialTheme.shapes.small,
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                            contentColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
+                Text(
+                    text = stringResource(R.string.onboard_restore_options_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                val action = Modifier.fillMaxWidth().heightIn(min = WalletLayout.touch)
+                Button(onClick = onSeed, modifier = action) {
                     Text(stringResource(R.string.restore_from_seed), textAlign = TextAlign.Center)
                 }
-                Button(
-                    onClick = onBackup,
-                    modifier = buttonModifier,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            contentColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                ) {
+                OutlinedButton(onClick = onBackup, modifier = action) {
                     Text(stringResource(R.string.restore_from_backup), textAlign = TextAlign.Center)
                 }
             }
@@ -247,10 +212,8 @@ internal fun RestoreOptionsDialog(
     }
 }
 
-@Preview(heightDp = 640, widthDp = 380)
+@Preview(heightDp = 360, widthDp = 640, fontScale = 1.5f)
 @Composable
 private fun OnboardingWelcomePreview() {
-    AnonNeroTheme {
-        OnboardingWelcome()
-    }
+    AnonNeroTheme { OnboardingWelcome() }
 }

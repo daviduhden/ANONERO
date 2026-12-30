@@ -18,52 +18,31 @@
 
 package dev.uhden.ui.onboard.viewonly
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.sparrowwallet.hummingbird.ResultType
 import dev.uhden.AnonConfig
 import dev.uhden.R
@@ -71,9 +50,26 @@ import dev.uhden.icons.AnonIcons
 import dev.uhden.model.NeroKeyPayload
 import dev.uhden.model.NeroKeyPayloadCodec
 import dev.uhden.ui.components.scanner.QRScannerDialog
+import dev.uhden.ui.onboard.OnboardingError
+import dev.uhden.ui.onboard.OnboardingForm
 import dev.uhden.ui.onboard.SeedRestoreInput
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
+import kotlinx.coroutines.CancellationException
+
+// A versioned view-only payload contains only an address, view key, height and version.
+private const val MAX_VIEW_KEY_INPUT = 16 * 1024
+
+internal fun replaceViewKeyScan(
+    raw: String?,
+    clear: () -> Unit,
+): NeroKeyPayload? {
+    // Even a malformed scan supersedes the previous wallet. Never leave it submittable.
+    clear()
+    if (raw == null || raw.length > MAX_VIEW_KEY_INPUT) return null
+    return NeroKeyPayloadCodec.decode(raw)
+}
 
 @Composable
 fun RestoreFromKeys(
@@ -83,9 +79,9 @@ fun RestoreFromKeys(
     val viewKey = remember { TextFieldState() }
     var primaryAddress by remember { mutableStateOf("") }
     var restoreHeight by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<Int?>(null) }
     var showScanner by remember { mutableStateOf(false) }
-    val resources = LocalResources.current
+    var submitted by remember { mutableStateOf(false) }
 
     fun clearKeyInputs() {
         viewKey.clearText()
@@ -93,251 +89,141 @@ fun RestoreFromKeys(
         primaryAddress = ""
         restoreHeight = ""
     }
-
-    fun applyScannedPayload(raw: String) {
-        error = ""
-        try {
-            val payload =
-                NeroKeyPayloadCodec.decode(raw)
-                    ?: throw IllegalArgumentException("invalid view-only payload")
-            primaryAddress = payload.primaryAddress
-            viewKey.edit {
-                replace(0, length, payload.privateViewKey)
-            }
-            restoreHeight = payload.restoreHeight.toString()
-        } catch (_: Exception) {
-            error = resources.getString(R.string.invalid_qr_code)
-        }
+    fun applyScannedPayload(raw: String?) {
+        if (!showScanner || submitted) return
         showScanner = false
+        val payload = replaceViewKeyScan(raw, ::clearKeyInputs)
+        if (payload == null) {
+            error = R.string.invalid_qr_code
+            return
+        }
+        error = null
+        primaryAddress = payload.primaryAddress
+        viewKey.edit { replace(0, length, payload.privateViewKey) }
+        viewKey.undoState.clearHistory()
+        restoreHeight = payload.restoreHeight.toString()
     }
 
     DisposableEffect(Unit) {
         onDispose { clearKeyInputs() }
     }
+    LaunchedEffect(viewKey.text) {
+        if (viewKey.text.isNotEmpty() || error != R.string.invalid_qr_code) error = null
+    }
 
     QRScannerDialog(
         show = showScanner,
-        onQRCodeScanned = { applyScannedPayload(it) },
+        onQRCodeScanned = ::applyScannedPayload,
         onUrRusult = { result ->
             val raw =
                 if (result.type == ResultType.SUCCESS) {
                     try {
-                        result.ur?.toBytes()?.decodeToString()
+                        result.ur?.toBytes()?.takeIf { it.size <= MAX_VIEW_KEY_INPUT }?.decodeToString(throwOnInvalidSequence = true)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (_: Exception) {
                         null
                     }
                 } else {
                     null
                 }
-            if (raw == null) {
-                error = resources.getString(R.string.invalid_qr_code)
-                showScanner = false
-            } else {
-                applyScannedPayload(raw)
-            }
+            applyScannedPayload(raw)
         },
-        onDismiss = {
-            showScanner = false
-        },
+        onDismiss = { showScanner = false },
     )
-
-    BackHandler { onBackPressed() }
-
-    Scaffold { paddingValues ->
-        Column(
-            modifier =
-                Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+    val editable = !submitted && !showScanner
+    val heightValid = restoreHeight.isNotBlank() && SeedRestoreInput.isValidHeightInput(restoreHeight)
+    OnboardingForm(
+        title = stringResource(R.string.import_view_keys),
+        backEnabled = !submitted,
+        onBack = {
+            clearKeyInputs()
+            onBackPressed()
+        },
+    ) {
+        Text(stringResource(R.string.onboard_view_only_warning), style = MaterialTheme.typography.bodyLarge)
+        AnonOutlineButton(enabled = editable, onClick = { showScanner = true }) {
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
-                    onClick = {
-                        clearKeyInputs()
-                        onBackPressed()
-                    },
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.ic_anon),
-                    contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                    modifier =
-                        Modifier
-                            .size(120.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.import_view_keys),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ListItem(
-                    content = {
-                        Text(
-                            text = stringResource(R.string.primary_address),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    },
-                    supportingContent = {
-                        OutlinedTextField(
-                            value = primaryAddress,
-                            label = { Text(stringResource(R.string.primary_address)) },
-                            shape = MaterialTheme.shapes.medium,
-                            onValueChange = {
-                                primaryAddress = it
-                            },
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Next,
-                                ),
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .focusable(),
-                        )
-                    },
-                )
-
-                ListItem(
-                    content = {
-                        Text(
-                            text = stringResource(R.string.private_view_key),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    },
-                    supportingContent = {
-                        OutlinedSecureTextField(
-                            state = viewKey,
-                            label = { Text(stringResource(R.string.private_view_key)) },
-                            shape = MaterialTheme.shapes.medium,
-                            textObfuscationMode = TextObfuscationMode.Hidden,
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Next,
-                                    keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false,
-                                ),
-                        )
-                    },
-                )
-                ListItem(
-                    content = {
-                        Text(
-                            text = stringResource(R.string.restore_height),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    },
-                    supportingContent = {
-                        OutlinedTextField(
-                            value = restoreHeight,
-                            label = { Text(stringResource(R.string.restore_height)) },
-                            shape = MaterialTheme.shapes.medium,
-                            onValueChange = {
-                                restoreHeight = it
-                            },
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = ImeAction.Done,
-                                    keyboardType = KeyboardType.Number,
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                )
-                IconButton(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    onClick = {
-                        showScanner = true
-                    },
-                ) {
-                    Icon(AnonIcons.Scan, contentDescription = stringResource(R.string.scan))
-                }
-                if (error.isNotEmpty()) {
-                    Text(
-                        text = error,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier =
-                            Modifier
-                                .padding(top = 8.dp)
-                                .fillMaxWidth(),
-                    )
-                }
-            }
-            val enabled =
-                primaryAddress.isNotEmpty() && viewKey.text.isNotEmpty() && restoreHeight.isNotEmpty()
-            Spacer(Modifier.height(16.dp))
-            AnonOutlineButton(
-                onClick = {
-                    if (enabled) {
-                        val trimmedHeight = restoreHeight.trim()
-                        val height = trimmedHeight.toLongOrNull()
-                        if (height == null || !SeedRestoreInput.isValidHeightInput(trimmedHeight)) {
-                            error = resources.getString(R.string.invalid_restore_height)
-                        } else {
-                            val payload =
-                                NeroKeyPayload(
-                                    primaryAddress = primaryAddress,
-                                    privateViewKey = viewKey.text.toString(),
-                                    restoreHeight = height,
-                                    version = AnonConfig.NERO_KEY_PAYLOAD_VERSION,
-                                )
-                            if (!NeroKeyPayloadCodec.validate(payload)) {
-                                error = resources.getString(R.string.invalid_qr_code)
-                            } else {
-                                clearKeyInputs()
-                                oNextPressed(payload)
-                            }
-                        }
-                    }
-                },
-                enabled = enabled,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 12.dp,
-                        ),
-            ) {
-                Text(stringResource(R.string.next))
+                // The adjacent label already names the scan action.
+                Icon(AnonIcons.Scan, contentDescription = null)
+                Text(stringResource(R.string.scan))
             }
         }
+        if (error == R.string.invalid_qr_code) OnboardingError(stringResource(R.string.invalid_qr_code))
+        OutlinedTextField(
+            value = primaryAddress,
+            label = { Text(stringResource(R.string.primary_address)) },
+            enabled = editable,
+            onValueChange = {
+                primaryAddress = it
+                error = null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedSecureTextField(
+            state = viewKey,
+            enabled = editable,
+            label = { Text(stringResource(R.string.private_view_key)) },
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            keyboardOptions =
+                KeyboardOptions(
+                    imeAction = ImeAction.Next,
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = restoreHeight,
+            label = { Text(stringResource(R.string.restore_height)) },
+            enabled = editable,
+            singleLine = true,
+            onValueChange = {
+                restoreHeight = it
+                error = null
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Number),
+            isError = restoreHeight.isNotEmpty() && !heightValid,
+            supportingText = {
+                if (restoreHeight.isNotEmpty() && !heightValid) {
+                    OnboardingError(stringResource(R.string.invalid_restore_height))
+                } else {
+                    Text(stringResource(R.string.onboard_restore_height_hint))
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (error == R.string.onboard_invalid_view_keys) OnboardingError(stringResource(R.string.onboard_invalid_view_keys))
+        AnonOutlineButton(
+            enabled = editable && primaryAddress.isNotBlank() && viewKey.text.isNotEmpty() && heightValid,
+            onClick = {
+                if (submitted || showScanner || !SeedRestoreInput.isValidHeightInput(restoreHeight)) return@AnonOutlineButton
+                val height = restoreHeight.trim().toLongOrNull() ?: return@AnonOutlineButton
+                val payload =
+                    NeroKeyPayload(
+                        primaryAddress = primaryAddress,
+                        privateViewKey = viewKey.text.toString(),
+                        restoreHeight = height,
+                        version = AnonConfig.NERO_KEY_PAYLOAD_VERSION,
+                    )
+                if (!NeroKeyPayloadCodec.validate(payload)) {
+                    error = R.string.onboard_invalid_view_keys
+                    return@AnonOutlineButton
+                }
+                submitted = true
+                clearKeyInputs()
+                oNextPressed(payload)
+            },
+        ) { Text(stringResource(R.string.next)) }
     }
 }
 
-@Preview(showBackground = true, device = "id:pixel_5")
+@Preview(showBackground = true, widthDp = 320, heightDp = 520)
 @Composable
-private fun SetupNodeComposablePreview() {
-    AnonNeroTheme {
-        RestoreFromKeys()
-    }
+private fun RestoreFromKeysPreview() {
+    AnonNeroTheme { RestoreFromKeys() }
 }

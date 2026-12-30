@@ -39,7 +39,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,7 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import dev.uhden.AnonApplication
@@ -71,6 +70,8 @@ import dev.uhden.ui.home.LockScreenMode
 import dev.uhden.ui.home.LockScreenShortCut
 import dev.uhden.ui.home.graph.homeGraph
 import dev.uhden.ui.home.graph.routes.Home
+import dev.uhden.ui.home.graph.routes.HomeScreenRoute
+import dev.uhden.ui.home.graph.routes.LockScreenRoute
 import dev.uhden.ui.onboard.OnboardViewModel
 import dev.uhden.ui.onboard.graph.LandingScreenRoute
 import dev.uhden.ui.onboard.graph.onboardingGraph
@@ -94,6 +95,7 @@ import org.koin.android.ext.android.inject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.qualifier.named
 import timber.log.Timber
+import java.lang.ref.WeakReference
 
 private const val TAG = "MainActivity"
 
@@ -114,6 +116,55 @@ private const val TAG = "MainActivity"
  * survives configuration changes without closing the wallet.
  */
 class MainActivity : ComponentActivity() {
+    companion object {
+        private val activityLock = Any()
+        private var activeActivity: WeakReference<MainActivity>? = null
+        private var pendingNotificationServiceStart = false
+
+        private fun onMain(block: () -> Unit) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                block()
+            } else {
+                Handler(Looper.getMainLooper()).post(block)
+            }
+        }
+
+        /**
+         * Starts the foreground wallet service from the latest live activity. If rotation
+         * leaves no live owner yet, the request is retained for the next resumed activity.
+         */
+        internal fun requestNotificationServiceStart() {
+            onMain {
+                val activity =
+                    synchronized(activityLock) {
+                        activeActivity?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+                    }
+                if (activity != null) {
+                    activity.startNotificationService()
+                } else {
+                    synchronized(activityLock) { pendingNotificationServiceStart = true }
+                }
+            }
+        }
+
+        private fun registerActiveActivity(activity: MainActivity) {
+            synchronized(activityLock) { activeActivity = WeakReference(activity) }
+        }
+
+        private fun unregisterActiveActivity(activity: MainActivity) {
+            synchronized(activityLock) {
+                if (activeActivity?.get() === activity) activeActivity = null
+            }
+        }
+
+        private fun consumePendingNotificationServiceStart(): Boolean =
+            synchronized(activityLock) {
+                val pending = pendingNotificationServiceStart
+                pendingNotificationServiceStart = false
+                pending
+            }
+    }
+
     private val walletState: WalletState by inject()
     private val walletHandler: AnonWalletHandler by inject()
     private val torService: TorService by inject()
@@ -125,8 +176,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashscreen = installSplashScreen()
-        var isAppReady by mutableStateOf(false)
-        super.onCreate(savedInstanceState)
+        // Only a live configuration change has the retained owners for restored routes.
+        // After process death, restart from wallet discovery and require authentication.
+        super.onCreate(savedInstanceState.takeIf { lastNonConfigurationInstance != null })
+        var walletExist by mutableStateOf<Boolean?>(null)
         // The per-app locale can change without a process restart; re-create the
         // channels so their user-visible names follow the selected language.
         (application as? AnonApplication)?.initNotificationChannels()
@@ -165,142 +218,170 @@ class MainActivity : ComponentActivity() {
             when (ThemeStore.mode.value) {
                 ThemeMode.LIGHT -> true
                 ThemeMode.SYSTEM -> !systemDark
-                ThemeMode.DARK -> false
+                ThemeMode.DARK, ThemeMode.OLED -> false
             }
-        splashscreen.setKeepOnScreenCondition { isAppReady }
+        splashscreen.setKeepOnScreenCondition { walletExist == null }
         applySystemBars(initialLightBars)
         setContent {
             val context = LocalContext.current
-            var walletExist by remember { mutableStateOf(false) }
             val onboardViewModel = koinViewModel<OnboardViewModel>()
 
-            LaunchedEffect(key1 = true) {
+            LaunchedEffect(Unit) {
                 walletExist =
                     withContext(Dispatchers.IO) {
-                        WalletProfileStore.anyWalletExists(context, anonPrefs)
-                    }
-                isAppReady = true
-            }
-            TorSplash {
-                val themeMode by ThemeStore.mode.collectAsState()
-                val systemDarkMode = isSystemInDarkTheme()
-                val lightBars =
-                    when (themeMode) {
-                        ThemeMode.LIGHT -> true
-                        ThemeMode.SYSTEM -> !systemDarkMode
-                        ThemeMode.DARK -> false
-                    }
-                LaunchedEffect(lightBars) { applySystemBars(lightBars) }
-                val startAtHome =
-                    remember {
-                        WalletManager.instance?.wallet != null
-                    }
-                AnonNeroTheme(mode = themeMode) {
-                    val navController = rememberNavController()
-                    DisposableEffect(navController) {
-                        val listener =
-                            NavController.OnDestinationChangedListener { _, destination, _ ->
-                                Timber.tag(TAG).d("destination changed to ${destination.route}")
-                            }
-                        navController.addOnDestinationChangedListener(listener)
-                        onDispose {
-                            navController.removeOnDestinationChangedListener(listener)
+                        try {
+                            WalletProfileStore.anyWalletExists(context.applicationContext, anonPrefs)
+                        } catch (_: SecurityException) {
+                            // Inaccessible storage must never authorize new wallet setup.
+                            true
                         }
                     }
-                    val showLockScreen by
-                        walletState.backgroundSyncFlow.collectAsState(initial = walletState.backgroundSync)
+            }
+            val hasWallet = walletExist ?: return@setContent
+            val themeMode by ThemeStore.mode.collectAsState()
+            val systemDarkMode = isSystemInDarkTheme()
+            val lightBars =
+                when (themeMode) {
+                    ThemeMode.LIGHT -> true
+                    ThemeMode.SYSTEM -> !systemDarkMode
+                    ThemeMode.DARK, ThemeMode.OLED -> false
+                }
+            LaunchedEffect(lightBars) { applySystemBars(lightBars) }
+            val startAtHome =
+                remember {
+                    WalletManager.instance?.wallet != null
+                }
+            AnonNeroTheme(mode = themeMode) {
+                val navController = rememberNavController()
+                val showLockScreen by
+                    walletState.backgroundSyncFlow.collectAsState(initial = walletState.backgroundSync)
+                LaunchedEffect(showLockScreen) {
+                    if (!showLockScreen) return@LaunchedEffect
+                    val persistedWallet =
+                        withContext(Dispatchers.IO) {
+                            try {
+                                WalletProfileStore.anyWalletExists(context.applicationContext, anonPrefs)
+                            } catch (_: SecurityException) {
+                                // Inaccessible storage must not authorize dismissing the lock.
+                                true
+                            }
+                        }
+                    if (!persistedWallet && walletState.backgroundSync && WalletManager.instance?.wallet == null) {
+                        // No configured wallet credential can unlock this overlay. Sensitive
+                        // onboarding state was cleared on lock; resume onboarding without a
+                        // deadlocked PIN gate. A configured wallet whose managed slot is closed
+                        // for a fresh unlock must keep the overlay.
+                        onboardViewModel.clearSensitiveState()
+                        walletState.dismissLockWithoutWallet()
+                    }
+                }
+                Box(
+                    modifier =
+                        androidx.compose.ui.Modifier
+                            .fillMaxSize(),
+                ) {
                     Box(
                         modifier =
                             androidx.compose.ui.Modifier
-                                .fillMaxSize(),
+                                .fillMaxSize()
+                                .then(
+                                    if (showLockScreen) {
+                                        androidx.compose.ui.Modifier
+                                            .clearAndSetSemantics { }
+                                    } else {
+                                        androidx.compose.ui.Modifier
+                                    },
+                                ),
                     ) {
+                        NavHost(
+                            navController = navController,
+                            popExitTransition = {
+                                ExitTransition.None
+                            },
+                            popEnterTransition = {
+                                EnterTransition.None
+                            },
+                            startDestination = if (hasWallet) Home else LandingScreenRoute,
+                        ) {
+                            // landing screen and onboarding screens
+                            onboardingGraph(navController, onboardViewModel)
+                            // home bottom navigation
+                            homeGraph(
+                                navController,
+                                startAtHome = startAtHome,
+                            )
+                        }
+                    }
+                    if (showLockScreen) {
+                        // The overlay is the topmost pointer target. Consume the final
+                        // pass for taps that miss a keypad/button, and block Back via the
+                        // BackHandler in LockScreen. Underlying content is removed from
+                        // the semantics tree above.
                         Box(
                             modifier =
                                 androidx.compose.ui.Modifier
                                     .fillMaxSize()
-                                    .then(
-                                        if (showLockScreen) {
-                                            androidx.compose.ui.Modifier
-                                                .clearAndSetSemantics { }
-                                        } else {
-                                            androidx.compose.ui.Modifier
-                                        },
-                                    ),
-                        ) {
-                            NavHost(
-                                navController = navController,
-                                popExitTransition = {
-                                    ExitTransition.None
-                                },
-                                popEnterTransition = {
-                                    EnterTransition.None
-                                },
-                                startDestination = if (walletExist) Home else LandingScreenRoute,
-                            ) {
-                                // landing screen and onboarding screens
-                                onboardingGraph(navController, onboardViewModel)
-                                // home bottom navigation
-                                homeGraph(
-                                    navController,
-                                    startAtHome = startAtHome,
-                                )
-                            }
-                        }
-                        if (showLockScreen) {
-                            // The overlay is the topmost pointer target. Consume the final
-                            // pass for taps that miss a keypad/button, and block Back via the
-                            // BackHandler in LockScreen. Underlying content is removed from
-                            // the semantics tree above.
-                            Box(
-                                modifier =
-                                    androidx.compose.ui.Modifier
-                                        .fillMaxSize()
-                                        .pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) {
-                                                    awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
-                                                }
-                                            }
-                                        },
-                            ) {
-                                LockScreen(
-                                    mode = LockScreenMode.LOCK_SCREEN,
-                                    modifier =
-                                        androidx.compose.ui.Modifier
-                                            .fillMaxSize(),
-                                    onVerified = { owner, pin, shortCut ->
-                                        // The lock screen stays up until wallet2 has actually left
-                                        // background sync; hiding it first showed a wallet that
-                                        // looked unlocked but had no spend key. Use the process
-                                        // scope so rotation does not cancel the security transition.
-                                        val profile = owner.profile
-                                        val appContext = context.applicationContext
-                                        walletHandler.scope.launch(Dispatchers.IO) {
-                                            val exited =
-                                                try {
-                                                    walletState.exitBackgroundSync(pin, owner)
-                                                } catch (cancelled: CancellationException) {
-                                                    throw cancelled
-                                                } catch (_: Exception) {
-                                                    Timber.tag(TAG).w("Unlock transition failed")
-                                                    false
-                                                }
-                                            withContext(Dispatchers.Main) {
-                                                if (!exited) {
-                                                    android.widget.Toast
-                                                        .makeText(
-                                                            appContext,
-                                                            appContext.getString(R.string.could_not_unlock_wallet),
-                                                            android.widget.Toast.LENGTH_LONG,
-                                                        ).show()
-                                                } else if (WalletSession.profile == profile && shortCut != LockScreenShortCut.HOME) {
-                                                    walletState.emitUnlockShortcut(shortCut)
-                                                }
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
                                             }
                                         }
                                     },
-                                )
-                            }
+                        ) {
+                            LockScreen(
+                                mode = LockScreenMode.LOCK_SCREEN,
+                                modifier =
+                                    androidx.compose.ui.Modifier
+                                        .fillMaxSize(),
+                                onUnLocked = { _, shortCut ->
+                                    // A fresh unlock opened a wallet from underneath the
+                                    // overlay. Replace a lingering cold-start PIN route and
+                                    // publish the requested destination action.
+                                    if (
+                                        navController.currentBackStackEntry?.destination?.hasRoute<LockScreenRoute>() == true
+                                    ) {
+                                        navController.navigate(HomeScreenRoute()) {
+                                            popUpTo(LockScreenRoute) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    if (shortCut != LockScreenShortCut.HOME) {
+                                        walletState.emitUnlockShortcut(shortCut)
+                                    }
+                                },
+                                onVerified = { owner, pin, shortCut ->
+                                    // The lock screen stays up until wallet2 has actually left
+                                    // background sync; hiding it first showed a wallet that
+                                    // looked unlocked but had no spend key. Use the process
+                                    // scope so rotation does not cancel the security transition.
+                                    val profile = owner.profile
+                                    val appContext = context.applicationContext
+                                    walletHandler.scope.launch(Dispatchers.IO) {
+                                        val exited =
+                                            try {
+                                                walletState.exitBackgroundSync(pin, owner)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) {
+                                                Timber.tag(TAG).w("Unlock transition failed")
+                                                false
+                                            }
+                                        withContext(Dispatchers.Main) {
+                                            if (!exited) {
+                                                android.widget.Toast
+                                                    .makeText(
+                                                        appContext,
+                                                        appContext.getString(R.string.could_not_unlock_wallet),
+                                                        android.widget.Toast.LENGTH_LONG,
+                                                    ).show()
+                                            } else if (WalletSession.profile == profile && shortCut != LockScreenShortCut.HOME) {
+                                                walletState.emitUnlockShortcut(shortCut)
+                                            }
+                                        }
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -368,7 +449,16 @@ class MainActivity : ComponentActivity() {
         // that the process is foregrounded.
         endPermissionPrompt()
         externalActivityInFlight = false
+        registerActiveActivity(this)
+        if (consumePendingNotificationServiceStart() && WalletManager.instance?.wallet != null) {
+            startNotificationService()
+        }
         SecureClipboard.recoverPending(this)
+    }
+
+    override fun onPause() {
+        unregisterActiveActivity(this)
+        super.onPause()
     }
 
     override fun onUserLeaveHint() {
@@ -440,6 +530,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        unregisterActiveActivity(this)
         endPermissionPrompt()
         externalActivityInFlight = false
         // A language change recreates the activity. Do not close the wallet, stop Tor
@@ -456,12 +547,15 @@ class MainActivity : ComponentActivity() {
             .launch {
                 try {
                     withTimeoutOrNull(5_000) {
+                        // Lock order: walletNetworkMutex then transportApplyMutex, matching
+                        // route changes and background-sync transitions so transport loss
+                        // cannot revoke the route while the wallet is storing or closing.
                         walletState.walletNetworkMutex.withLock {
-                            WalletManager.instance?.wallet?.let {
-                                val stored = it.store()
-                                val closed = it.close()
-                                if (!stored || !closed) {
-                                    Timber.tag(TAG).w("Wallet teardown incomplete")
+                            walletState.transportApplyMutex.withLock {
+                                WalletManager.instance?.wallet?.let { wallet ->
+                                    if (!walletHandler.teardownWalletLocked(wallet)) {
+                                        Timber.tag(TAG).w("Wallet teardown incomplete")
+                                    }
                                 }
                             }
                         }

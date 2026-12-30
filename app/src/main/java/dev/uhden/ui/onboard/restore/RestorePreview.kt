@@ -98,6 +98,9 @@ import timber.log.Timber
 
 private const val TAG = "RestorePreview"
 
+/** Legacy backups reuse the archive passphrase as the seed credential; keep it on Back. */
+internal fun pinBackClearsCredential(payloadVersion: Int): Boolean = payloadVersion == 4
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RestorePreview(
@@ -124,12 +127,16 @@ fun RestorePreview(
     val errorShake = rememberShakeController()
     val view = LocalView.current
 
+    fun clearRestoreCredentials() {
+        passPhraseState.clearText()
+        passPhraseState.undoState.clearHistory()
+        seedState.clearText()
+        seedState.undoState.clearHistory()
+    }
+
     DisposableEffect(previewOwner) {
         onDispose {
-            passPhraseState.clearText()
-            passPhraseState.undoState.clearHistory()
-            seedState.clearText()
-            seedState.undoState.clearHistory()
+            clearRestoreCredentials()
             previewOwner.cancel()
             // Wait for any active operation. Cleanup needs to outlive the screen
             // composition, but the helper scope is explicitly completed and cancelled
@@ -151,6 +158,7 @@ fun RestorePreview(
 
     LaunchedEffect(backUpPath) {
         if (backUpPath == null) {
+            clearRestoreCredentials()
             passphraseDialog = false
             showPinSetup = false
             loading = false
@@ -291,15 +299,6 @@ fun RestorePreview(
             confirmButton = {
                 Button(
                     shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                        ),
                     onClick = {
                         restoreFromBackup()
                     },
@@ -340,6 +339,78 @@ fun RestorePreview(
     if (passphraseDialog) {
         return Box {
         }
+    }
+
+    if (showPinSetup) {
+        val payload = checkNotNull(backupPayload)
+        dev.uhden.ui.onboard.PinSetup(
+            onBackPress = {
+                if (!busy) {
+                    if (pinBackClearsCredential(payload.version)) {
+                        seedState.clearText()
+                        seedState.undoState.clearHistory()
+                    }
+                    showPinSetup = false
+                }
+            },
+            legacyBackupPin = payload.needsOriginalPin,
+            changePin = false,
+            enterLabel =
+                if (payload.needsOriginalPin) {
+                    stringResource(R.string.entering_backup_pin)
+                } else {
+                    null
+                },
+            onNext = { pin ->
+                if (!busy) {
+                    busy = true
+                    showPinSetup = false
+                    errorMessage = null
+                    loading = true
+                    loadingMessage = R.string.restoring_wallet
+                    val credential = if (payload.version == 4) seedState else passPhraseState
+                    val seedPassphrase = credential.text.toString()
+                    clearRestoreCredentials()
+                    scope.launch {
+                        try {
+                            val success =
+                                withContext(Dispatchers.IO) {
+                                    BackupHelper.restoreBackUp(payload, seedPassphrase, pin)
+                                }
+                            if (success) {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        BackupHelper.discardRestorePreview(previewOwner)
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    Timber.tag(TAG).w("Restore cache cleanup deferred")
+                                }
+                                delay(1000)
+                                oNextPressed()
+                            } else {
+                                errorMessage = R.string.restore_failed
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (e: Exception) {
+                            Timber.tag(TAG).e("Backup restore failed")
+                            errorMessage =
+                                if (e is RestoreTargetNotEmptyException) {
+                                    R.string.wallet_target_not_empty
+                                } else {
+                                    R.string.restore_failed
+                                }
+                        } finally {
+                            loading = false
+                            busy = false
+                        }
+                    }
+                }
+            },
+        )
+        return
     }
 
     Scaffold(
@@ -638,70 +709,6 @@ fun RestorePreview(
                 }
             }
         }
-    }
-
-    if (showPinSetup) {
-        val payload = checkNotNull(backupPayload)
-        dev.uhden.ui.onboard.PinSetup(
-            onBackPress = { if (!busy) showPinSetup = false },
-            legacyBackupPin = payload.needsOriginalPin,
-            changePin = false,
-            enterLabel =
-                if (payload.needsOriginalPin) {
-                    stringResource(R.string.entering_backup_pin)
-                } else {
-                    null
-                },
-            onNext = { pin ->
-                if (!busy) {
-                    busy = true
-                    showPinSetup = false
-                    errorMessage = null
-                    loading = true
-                    loadingMessage = R.string.restoring_wallet
-                    val credential = if (payload.version == 4) seedState else passPhraseState
-                    val seedPassphrase = credential.text.toString()
-                    credential.clearText()
-                    credential.undoState.clearHistory()
-                    scope.launch {
-                        try {
-                            val success =
-                                withContext(Dispatchers.IO) {
-                                    BackupHelper.restoreBackUp(payload, seedPassphrase, pin)
-                                }
-                            if (success) {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        BackupHelper.discardRestorePreview(previewOwner)
-                                    }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    Timber.tag(TAG).w("Restore cache cleanup deferred")
-                                }
-                                delay(1000)
-                                oNextPressed()
-                            } else {
-                                errorMessage = R.string.restore_failed
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (e: Exception) {
-                            Timber.tag(TAG).e("Backup restore failed")
-                            errorMessage =
-                                if (e is RestoreTargetNotEmptyException) {
-                                    R.string.wallet_target_not_empty
-                                } else {
-                                    R.string.restore_failed
-                                }
-                        } finally {
-                            loading = false
-                            busy = false
-                        }
-                    }
-                }
-            },
-        )
     }
 }
 

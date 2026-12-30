@@ -19,33 +19,43 @@
 package dev.uhden.ui.onboard
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.uhden.R
+import dev.uhden.ui.components.walletContentWidth
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 
 @Composable
 fun SeedSetup(
@@ -55,103 +65,93 @@ fun SeedSetup(
     seedLoadFailed: Boolean = false,
     onRetry: (() -> Unit)? = null,
 ) {
-    BackHandler(true) {
-        onBackPressed.invoke()
-    }
-
-    Scaffold { paddingValues ->
+    BackHandler { onBackPressed() }
+    var acknowledged by remember(seed, seedLoadFailed) { mutableStateOf(false) }
+    val complete = SeedRestoreInput.hasSupportedCount(seed) && seed.none { it.isBlank() }
+    Scaffold { padding ->
         Column(
             modifier =
                 Modifier
-                    .padding(paddingValues)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(padding)
+                    .fillMaxSize()
+                    .walletContentWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(WalletLayout.gutter),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
-            Spacer(Modifier.size(24.dp))
-            Column(
-                modifier = Modifier.weight(.25f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_anon),
-                    contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                    modifier =
-                        Modifier
-                            .size(120.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = stringResource(R.string.polyseed_mnemonic),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (seedLoadFailed) {
-                Text(stringResource(R.string.wallet_operation_failed))
-                onRetry?.let { retry ->
-                    AnonOutlineButton(
-                        onClick = retry,
+            Text(
+                stringResource(if (seed.size == 25) R.string.legacy_seed else R.string.polyseed_mnemonic),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            when {
+                seedLoadFailed || (seed.isNotEmpty() && !complete) -> {
+                    OnboardingError(stringResource(R.string.wallet_operation_failed))
+                    onRetry?.let { retry ->
+                        AnonOutlineButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+                !complete -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                else -> {
+                    Text(stringResource(R.string.onboard_save_seed), style = MaterialTheme.typography.bodyLarge)
+                    RecoveryWords(seed)
+                    Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .heightIn(min = WalletLayout.touch)
+                                .toggleable(value = acknowledged, role = Role.Checkbox, onValueChange = { acknowledged = it }),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap),
                     ) {
-                        Text(stringResource(R.string.retry))
+                        Checkbox(checked = acknowledged, onCheckedChange = null)
+                        Text(stringResource(R.string.onboard_confirm_seed), style = MaterialTheme.typography.bodyMedium)
                     }
+                    AnonOutlineButton(
+                        enabled = acknowledged,
+                        onClick = {
+                            if (acknowledged) {
+                                acknowledged = false
+                                oNextPressed()
+                            }
+                        },
+                    ) { Text(stringResource(R.string.next)) }
                 }
-            }
-            LazyVerticalGrid(
-                modifier =
-                    Modifier
-                        .weight(.8f)
-                        .padding(horizontal = 16.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 34.dp),
-                columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                contentPadding =
-                    PaddingValues(
-                        horizontal = 24.dp,
-                    ),
-            ) {
-                items(seed.size) { index ->
-                    Text(
-                        text = "${index + 1}. ${seed[index]}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            val canContinue = !seedLoadFailed && seed.isNotEmpty()
-            AnonOutlineButton(
-                enabled = canContinue,
-                onClick = {
-                    if (canContinue) oNextPressed()
-                },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 12.dp,
-                        ),
-            ) {
-                Text(stringResource(R.string.next))
             }
         }
     }
 }
 
-@Preview(showBackground = true, device = "id:pixel_8")
+/** Keep numbers attached to words and preserve reading order as the window changes. */
 @Composable
-private fun SetupNodeComposablePreview() {
-    AnonNeroTheme {
-        SeedSetup(
-            seed = (1..16).map { "word$it" },
-        )
+internal fun RecoveryWords(words: List<String>) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 304.dp * LocalDensity.current.fontScale) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+            words.chunked(columns).forEachIndexed { row, group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                    group.forEachIndexed { column, word ->
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = "${row * columns + column + 1}. $word",
+                                modifier = Modifier.padding(WalletLayout.gap),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontFamily = robotoMonoFamily,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+@Preview(showBackground = true, widthDp = 320, heightDp = 480, fontScale = 1.5f)
+@Composable
+private fun SeedSetupErrorPreview() {
+    AnonNeroTheme { SeedSetup(seedLoadFailed = true, onRetry = {}) }
 }

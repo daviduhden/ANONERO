@@ -20,35 +20,29 @@ package dev.uhden.ui.onboard.graph
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
-import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.dialog
 import androidx.navigation.compose.navigation
-import androidx.navigation.toRoute
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import dev.uhden.model.WalletManager
 import dev.uhden.model.node.NodeFields
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletState
@@ -61,23 +55,22 @@ import dev.uhden.ui.home.settings.ProxySettings
 import dev.uhden.ui.onboard.Mode
 import dev.uhden.ui.onboard.OnboardLoadingComposable
 import dev.uhden.ui.onboard.OnboardViewModel
+import dev.uhden.ui.onboard.OnboardingError
 import dev.uhden.ui.onboard.OnboardingWelcome
 import dev.uhden.ui.onboard.PinSetup
+import dev.uhden.ui.onboard.ProvisionStatus
 import dev.uhden.ui.onboard.RestoreWallet
 import dev.uhden.ui.onboard.SeedSetup
 import dev.uhden.ui.onboard.SetupNodeComposable
 import dev.uhden.ui.onboard.SetupPassphrase
 import dev.uhden.ui.onboard.restore.RestorePreview
 import dev.uhden.ui.onboard.viewonly.RestoreFromKeys
-import dev.uhden.util.RestoreTargetNotEmptyException
+import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletSession
 import dev.uhden.util.nodePreferenceKey
 import dev.uhden.util.safeString
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import timber.log.Timber
@@ -96,11 +89,6 @@ data object OnboardPassPhraseScreen
 
 @Serializable
 data object OnboardLogsScreen
-
-@Serializable
-data class OnboardLoading(
-    val message: String,
-)
 
 @Serializable
 data object OnboardSeedScreen
@@ -136,16 +124,6 @@ fun NavGraphBuilder.onboardingGraph(
     navigation<LandingScreenRoute>(
         startDestination = OnboardingWelcomeScreen,
     ) {
-        dialog<OnboardLoading>(
-            dialogProperties =
-                DialogProperties(
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                ),
-        ) {
-            OnboardLoadingComposable(loadingState = it.toRoute())
-        }
         composable<OnboardingWelcomeScreen> {
             OnboardingWelcome(
                 onRestoreClick = {
@@ -213,7 +191,6 @@ fun NavGraphBuilder.onboardingGraph(
         composable<OnboardRestorePreviewScreen> {
             val backUpPath = ProcessRoutePayloads.restoreUri()
             val context = LocalContext.current
-            val resources = LocalResources.current
             val walletState = koinInject<WalletState>()
             val walletHandler = koinInject<AnonWalletHandler>()
             RestorePreview(
@@ -234,7 +211,7 @@ fun NavGraphBuilder.onboardingGraph(
                     val profile = WalletSession.profile
                     walletState.setProfile(profile)
                     val prefs = AnonConfig.context?.getSharedPreferences(AnonConfig.PREFS, Context.MODE_PRIVATE)
-                    // a backup of an offline signer has no node
+                    // A backup of an offline signer has no node.
                     if (prefs?.safeString(nodePreferenceKey(NodeFields.RPC_HOST, profile), "").isNullOrEmpty()) {
                         navController.navigate(OnboardRestoreNodeScreen)
                     } else {
@@ -272,20 +249,16 @@ fun NavGraphBuilder.onboardingGraph(
                     popUpTo(LandingScreenRoute) { inclusive = true }
                 }
             }
-            BackHandler { finishRestore() }
             SetupNodeComposable(
                 onBackPressed = finishRestore,
                 oNextPressed = finishRestore,
             )
         }
         composable<OnboardPassPhraseScreen> {
-            BackHandler {
-                onboardViewModel.clearSensitiveState()
-                navController.navigateUp()
-            }
             SetupPassphrase(
+                restoring = onboardViewModel.getMode() == Mode.RESTORE,
                 onBackPressed = {
-                    onboardViewModel.clearSensitiveState()
+                    onboardViewModel.setPassPhrase("")
                     navController.navigateUp()
                 },
                 oNextPressed = {
@@ -304,119 +277,112 @@ fun NavGraphBuilder.onboardingGraph(
         }
 
         composable<OnboardPinScreen> {
-            var showErrorMessage by remember { mutableStateOf<String?>(null) }
-            var submitting by remember { mutableStateOf(false) }
-            val context = LocalContext.current
-            val resources = LocalResources.current
+            val context = LocalContext.current.applicationContext
             val walletState = koinInject<WalletState>()
             val walletHandler = koinInject<AnonWalletHandler>()
-            OnboardErrorDialog(
-                showErrorMessage = showErrorMessage,
-                isRestoreMode = onboardViewModel.getMode() == Mode.RESTORE,
-                onClose = {
-                    showErrorMessage = null
-                },
-                onShowLogs = {
-                    showErrorMessage = null
-                    navController.navigate(OnboardLogsScreen)
-                },
-            )
-            PinSetup(
-                onNext = next@{ pin ->
-                    if (submitting) return@next
-                    submitting = true
-                    var loadingMessage = resources.getString(R.string.creating_wallet)
-                    if (onboardViewModel.getMode() == Mode.RESTORE) {
-                        loadingMessage = resources.getString(R.string.restoring_wallet)
-                    }
-                    navController.navigate(OnboardLoading(loadingMessage))
-                    onboardViewModel.viewModelScope.launch {
-                        try {
-                            if (AnonConfig.viewOnly) {
-                                onboardViewModel.createViewOnly(pin)
-                            } else if (onboardViewModel.getMode() == Mode.RESTORE) {
-                                withContext(Dispatchers.IO) {
-                                    onboardViewModel.restoreFromSeed(pin)
-                                }
-                            } else {
-                                onboardViewModel.create(pin)
-                            }
-                            // The newly created/restored wallet is managed. Publish the
-                            // profile and start the normal proxy/init/refresh pipeline
-                            // before Home renders; otherwise the first session is inert.
-                            walletState.setProfile(WalletSession.profile)
-                            walletHandler.scope.launch { walletHandler.startService() }
-                            runCatching { startAnonService(context) }
-                                .onFailure { Timber.tag("OnboardingGraph").e("wallet service did not start") }
-                            delay(600)
-                            if (AnonConfig.viewOnly || onboardViewModel.getMode() == Mode.RESTORE) {
-                                onboardViewModel.clearSensitiveState()
-                                navController.navigate(HomeScreenRoute()) {
-                                    popUpTo(LandingScreenRoute) { inclusive = true }
-                                }
-                            } else {
-                                navController.navigate(OnboardSeedScreen)
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            submitting = false
-                            navController.popBackStack()
-                            showErrorMessage =
-                                resources.getString(
-                                    if (failure is RestoreTargetNotEmptyException) {
-                                        R.string.wallet_target_not_empty
-                                    } else if (onboardViewModel.getMode() == Mode.RESTORE) {
-                                        R.string.restore_failed
-                                    } else {
-                                        R.string.unable_to_create_wallet
-                                    },
-                                )
-                        }
-                    }
-                },
-            )
-        }
-        composable<OnboardSeedScreen> {
-            var seedLoadFailed by remember { mutableStateOf(false) }
-            var seedAttempt by remember { mutableIntStateOf(0) }
-            val seed by produceState(initialValue = emptyList<String>(), seedAttempt) {
-                value = emptyList()
-                seedLoadFailed = false
-                value =
-                    try {
-                        withContext(Dispatchers.IO) {
-                            onboardViewModel
-                                .getSeed()
-                                .trim()
-                                .split(Regex("\\s+"))
-                                .filter { it.isNotEmpty() }
-                                .also { check(it.isNotEmpty()) }
-                        }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        seedLoadFailed = true
-                        emptyList()
-                    }
-            }
-            SeedSetup(
-                seed = seed,
-                seedLoadFailed = seedLoadFailed,
-                onRetry = {
-                    if (seedLoadFailed) {
-                        seedLoadFailed = false
-                        seedAttempt++
-                    }
-                },
-                oNextPressed = {
+            val status = onboardViewModel.status
+            val restoring = onboardViewModel.getMode() == Mode.RESTORE
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+            val active = !locked && lifecycle == Lifecycle.State.RESUMED
+            val busy = status == ProvisionStatus.RUNNING || status == ProvisionStatus.COMPLETE
+            BackHandler(enabled = busy) { }
+            LaunchedEffect(status, active) {
+                if (!active || status != ProvisionStatus.COMPLETE || walletState.backgroundSync) return@LaunchedEffect
+                // A fresh PIN unlock starts its own service. Only start the original
+                // session from here, and never keep a destroyed Activity in the worker.
+                if (onboardViewModel.ownsInitialSession()) {
+                    walletState.setProfile(WalletSession.profile)
+                    walletHandler.scope.launch { walletHandler.startService() }
+                    runCatching { startAnonService(context) }
+                        .onFailure { Timber.tag("OnboardingGraph").e("Wallet service did not start") }
+                }
+                if (AnonConfig.viewOnly || restoring) {
                     onboardViewModel.clearSensitiveState()
                     navController.navigate(HomeScreenRoute()) {
                         popUpTo(LandingScreenRoute) { inclusive = true }
                     }
+                } else {
+                    navController.navigate(OnboardSeedScreen) {
+                        popUpTo(OnboardPinScreen) { inclusive = true }
+                    }
+                }
+            }
+            if (busy) {
+                OnboardLoadingComposable(stringResource(if (restoring) R.string.restoring_wallet else R.string.creating_wallet))
+                return@composable
+            }
+            val failure =
+                when (status) {
+                    ProvisionStatus.TARGET_NOT_EMPTY -> R.string.wallet_target_not_empty
+                    ProvisionStatus.FAILED -> if (restoring) R.string.restore_failed else R.string.unable_to_create_wallet
+                    else -> null
+                }
+            if (active && failure != null) {
+                OnboardErrorDialog(
+                    showErrorMessage = stringResource(failure),
+                    isRestoreMode = restoring,
+                    onClose = onboardViewModel::dismissFailure,
+                    onShowLogs = {
+                        onboardViewModel.dismissFailure()
+                        navController.navigate(OnboardLogsScreen)
+                    },
+                )
+            }
+            PinSetup(
+                onBackPress = {
+                    if (onboardViewModel.status == ProvisionStatus.IDLE) {
+                        onboardViewModel.setPassPhrase("")
+                        navController.navigateUp()
+                    }
                 },
-                // The wallet already exists. Do not navigate back to the PIN screen or
-                // reload the seed from a saved-state route; require the explicit Next.
+                onNext = { pin ->
+                    if (active) onboardViewModel.submitPin(pin, walletState)
+                },
+            )
+        }
+        composable<OnboardSeedScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            val profile by walletState.profile.collectAsState(WalletSession.profile)
+            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+            val active = !locked && lifecycle == Lifecycle.State.RESUMED && profile == WalletProfile.MAIN
+            val wallet = if (active) WalletManager.instance?.wallet else null
+            var seedAttempt by remember { mutableIntStateOf(0) }
+            var seed by remember(active, wallet, seedAttempt) { mutableStateOf(emptyList<String>()) }
+            var seedLoadFailed by remember(active, wallet, seedAttempt) { mutableStateOf(false) }
+            LaunchedEffect(active, wallet, seedAttempt) {
+                if (!active) return@LaunchedEffect
+                try {
+                    val words = onboardViewModel.seedWords(walletState, checkNotNull(wallet))
+                    if (!walletState.backgroundSync && WalletSession.profile == WalletProfile.MAIN &&
+                        WalletManager.instance?.wallet === wallet
+                    ) {
+                        seed = words
+                    } else {
+                        seedLoadFailed = true
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    seedLoadFailed = true
+                }
+            }
+            SeedSetup(
+                seed = seed,
+                seedLoadFailed = seedLoadFailed,
+                onRetry = { if (seedLoadFailed) seedAttempt++ },
+                oNextPressed = {
+                    if (active && !walletState.backgroundSync && WalletSession.profile == WalletProfile.MAIN &&
+                        wallet != null && WalletManager.instance?.wallet === wallet
+                    ) {
+                        onboardViewModel.clearSensitiveState()
+                        navController.navigate(HomeScreenRoute()) {
+                            popUpTo(LandingScreenRoute) { inclusive = true }
+                        }
+                    }
+                },
+                // A wallet already exists. Only explicit confirmation may leave the seed.
                 onBackPressed = { },
             )
         }
@@ -442,76 +408,21 @@ fun OnboardErrorDialog(
     onClose: () -> Unit,
     onShowLogs: () -> Unit,
 ) {
-    if (showErrorMessage != null) {
-        CenteredAlertDialog(
-            onDismissRequest = onClose,
-            confirmButton = {
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    onClick = onClose,
-                ) { Text(stringResource(R.string.close)) }
-            },
-            modifier =
-                Modifier
-                    .border(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = .2f),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            dismissButton = {
-                Button(
-                    onClick = onShowLogs,
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(R.string.logs),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                            ),
-                    )
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text(
-                    text =
-                        stringResource(
-                            if (isRestoreMode) {
-                                R.string.wallet_restore_failed_title
-                            } else {
-                                R.string.wallet_create_failed_title
-                            },
-                        ),
-                )
-            },
-            text = {
-                Text(
-                    text = showErrorMessage,
-                    style =
-                        MaterialTheme.typography.titleSmall.copy(
-                            color = MaterialTheme.colorScheme.error,
-                        ),
-                )
-            },
-        )
-    }
+    if (showErrorMessage == null) return
+    CenteredAlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            Button(onClick = onClose) { Text(stringResource(R.string.close)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onShowLogs) { Text(stringResource(R.string.logs)) }
+        },
+        title = {
+            Text(
+                text = stringResource(if (isRestoreMode) R.string.wallet_restore_failed_title else R.string.wallet_create_failed_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = { OnboardingError(showErrorMessage) },
+    )
 }

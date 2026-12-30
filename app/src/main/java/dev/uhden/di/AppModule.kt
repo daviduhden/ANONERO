@@ -73,7 +73,7 @@ val appModule =
         }
         single { LogRepository(get()) }
         single { NodesRepository(get()) }
-        viewModel { AppViewModel(get(), get(), get()) }
+        viewModel { AppViewModel(get(), get()) }
         viewModel { OnboardViewModel(get(named(WALLET_PREFERENCES))) }
         viewModel { LogViewModel(get()) }
         viewModel { SendViewModel() }
