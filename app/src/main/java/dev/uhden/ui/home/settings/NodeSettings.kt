@@ -688,12 +688,25 @@ fun NodeListItem(
                 val connected = !offline && status?.connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_Connected
                 val label =
                     when {
-                        offline -> R.string.offline
-                        status == null -> R.string.node_status_checking
-                        connected -> R.string.node_status_connected
-                        status.connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_WrongVersion ->
+                        offline -> {
+                            R.string.offline
+                        }
+
+                        status == null -> {
+                            R.string.node_status_checking
+                        }
+
+                        connected -> {
+                            R.string.node_status_connected
+                        }
+
+                        status.connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_WrongVersion -> {
                             R.string.node_status_wrong_version
-                        else -> R.string.node_status_disconnected
+                        }
+
+                        else -> {
+                            R.string.node_status_disconnected
+                        }
                     }
                 Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
                 if (connected) {
@@ -766,11 +779,12 @@ fun NodeForm(
                 }
             },
             label = { Text(stringResource(R.string.node_label)) },
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Next,
-            ),
+            keyboardOptions =
+                KeyboardOptions(
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next,
+                ),
             enabled = !busy,
             isError = connectionError != null,
             singleLine = true,
@@ -801,11 +815,12 @@ fun NodeForm(
         OutlinedSecureTextField(
             state = rpcPassPhrase,
             textObfuscationMode = TextObfuscationMode.Hidden,
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Done,
-                keyboardType = KeyboardType.Password,
-                autoCorrectEnabled = false,
-            ),
+            keyboardOptions =
+                KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
             label = { Text(stringResource(R.string.password)) },
             placeholder = { Text(stringResource(R.string.optional)) },
             enabled = !busy,

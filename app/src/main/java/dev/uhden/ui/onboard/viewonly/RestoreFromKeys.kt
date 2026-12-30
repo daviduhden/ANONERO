@@ -89,6 +89,7 @@ fun RestoreFromKeys(
         primaryAddress = ""
         restoreHeight = ""
     }
+
     fun applyScannedPayload(raw: String?) {
         if (!showScanner || submitted) return
         showScanner = false
@@ -118,7 +119,10 @@ fun RestoreFromKeys(
             val raw =
                 if (result.type == ResultType.SUCCESS) {
                     try {
-                        result.ur?.toBytes()?.takeIf { it.size <= MAX_VIEW_KEY_INPUT }?.decodeToString(throwOnInvalidSequence = true)
+                        result.ur
+                            ?.toBytes()
+                            ?.takeIf { it.size <= MAX_VIEW_KEY_INPUT }
+                            ?.decodeToString(throwOnInvalidSequence = true)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

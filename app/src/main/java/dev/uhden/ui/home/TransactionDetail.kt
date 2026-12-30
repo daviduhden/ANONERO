@@ -96,7 +96,9 @@ import java.time.ZoneId
 
 private const val NOTE_LIMIT = 24
 
-private class ReceiptSnapshot(val transaction: TransactionInfo?)
+private class ReceiptSnapshot(
+    val transaction: TransactionInfo?,
+)
 
 internal fun receiptCopyAllowed(
     ownerCurrent: Boolean,
@@ -162,7 +164,10 @@ fun TransactionDetailScreen(
                 val snapshot by receipt.collectAsStateWithLifecycle(initialValue = null)
                 val tx = snapshot?.transaction
                 when {
-                    snapshot == null -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    snapshot == null -> {
+                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    }
+
                     tx == null || current == null || !walletState.isCurrentAccount(current) -> {
                         Column(
                             modifier = Modifier.align(Alignment.Center).padding(WalletLayout.section),
@@ -172,14 +177,17 @@ fun TransactionDetailScreen(
                             TextButton(onClick = onBackPress) { Text(stringResource(R.string.back)) }
                         }
                     }
-                    else -> Receipt(
-                        walletState = walletState,
-                        owner = current,
-                        tx = tx,
-                        transactionId = transactionId,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedContentScope = animatedContentScope,
-                    )
+
+                    else -> {
+                        Receipt(
+                            walletState = walletState,
+                            owner = current,
+                            tx = tx,
+                            transactionId = transactionId,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedContentScope = animatedContentScope,
+                        )
+                    }
                 }
             }
         }

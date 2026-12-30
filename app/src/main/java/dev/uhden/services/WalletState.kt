@@ -463,6 +463,7 @@ class WalletState {
                 if (!isCurrentAccount(owner)) return@withLock false
                 val wallet = owner.wallet
                 val previousIndex = wallet.getAccountIndex()
+
                 fun restorePreviousAccount(): Boolean =
                     try {
                         wallet.setAccountIndex(previousIndex)
@@ -883,6 +884,7 @@ class WalletState {
         owner: WalletPinSession?,
     ): Boolean {
         val startingEpoch = lockEpoch.get()
+
         fun newerLockRequest() =
             synchronized(this@WalletState) {
                 lockEpoch.get() != startingEpoch || pendingLockRequest

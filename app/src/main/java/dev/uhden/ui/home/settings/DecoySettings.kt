@@ -381,13 +381,22 @@ private fun DecoyEditor(
         if (checking || model.active != null) return
         error = null
         when (step) {
-            DecoyStep.OVERVIEW -> onBackPress()
+            DecoyStep.OVERVIEW -> {
+                onBackPress()
+            }
+
             DecoyStep.PASSPHRASE -> {
                 clearPassphrases()
                 step = DecoyStep.OVERVIEW
             }
-            DecoyStep.CREATE_PIN -> step = DecoyStep.PASSPHRASE
-            DecoyStep.CHANGE_PIN -> step = DecoyStep.OVERVIEW
+
+            DecoyStep.CREATE_PIN -> {
+                step = DecoyStep.PASSPHRASE
+            }
+
+            DecoyStep.CHANGE_PIN -> {
+                step = DecoyStep.OVERVIEW
+            }
         }
     }
     BackHandler { back() }
@@ -546,19 +555,27 @@ private fun DecoyEditor(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     when (status) {
-                        DecoyStatus.LOADING -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        DecoyStatus.LOADING -> {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+
                         DecoyStatus.EMPTY -> {
                             AnonOutlineButton(onClick = { step = DecoyStep.PASSPHRASE }) {
                                 Text(stringResource(R.string.setup_decoy_wallet))
                             }
                         }
+
                         DecoyStatus.CONFIGURED -> {
                             Text(stringResource(R.string.decoy_configured_help), style = MaterialTheme.typography.bodyLarge)
                             AnonOutlineButton(onClick = { step = DecoyStep.CHANGE_PIN }) {
                                 Text(stringResource(R.string.change_duress_pin))
                             }
                         }
-                        DecoyStatus.INCOMPLETE -> DecoyErrorMessage(R.string.decoy_incomplete)
+
+                        DecoyStatus.INCOMPLETE -> {
+                            DecoyErrorMessage(R.string.decoy_incomplete)
+                        }
+
                         DecoyStatus.FAILED -> {
                             DecoyErrorMessage(R.string.decoy_status_failed)
                             AnonOutlineButton(onClick = { status = DecoyStatus.LOADING }) { Text(stringResource(R.string.retry)) }
@@ -576,7 +593,9 @@ private fun DecoyEditor(
 }
 
 @Composable
-private fun DecoyErrorMessage(@StringRes message: Int) {
+private fun DecoyErrorMessage(
+    @StringRes message: Int,
+) {
     Text(
         stringResource(message),
         color = MaterialTheme.colorScheme.error,

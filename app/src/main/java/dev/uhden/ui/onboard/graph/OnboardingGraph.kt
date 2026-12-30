@@ -301,7 +301,8 @@ fun NavGraphBuilder.onboardingGraph(
             val status = onboardViewModel.status
             val restoring = onboardViewModel.getMode() == Mode.RESTORE
             val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+                .collectAsState()
             val active = !locked && lifecycle == Lifecycle.State.RESUMED
             val busy = status == ProvisionStatus.RUNNING || status == ProvisionStatus.COMPLETE
             LaunchedEffect(status, active) {
@@ -364,7 +365,8 @@ fun NavGraphBuilder.onboardingGraph(
             val walletState = koinInject<WalletState>()
             val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
             val profile by walletState.profile.collectAsState(WalletSession.profile)
-            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+                .collectAsState()
             val active = !locked && lifecycle == Lifecycle.State.RESUMED && profile == WalletProfile.MAIN
             val wallet = if (active) WalletManager.instance?.wallet else null
             var seedAttempt by remember { mutableIntStateOf(0) }

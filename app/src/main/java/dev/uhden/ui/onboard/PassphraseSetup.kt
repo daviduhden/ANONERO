@@ -59,6 +59,7 @@ fun SetupPassphrase(
             field.undoState.clearHistory()
         }
     }
+
     fun valid(): Boolean =
         !submitted && passPhraseState.text.length >= MIN_SEED_PASSPHRASE &&
             passPhraseState.text.contentEquals(passPhraseConfirmState.text)

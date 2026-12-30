@@ -84,12 +84,19 @@ fun PinSetup(
             },
         onConfirm = {
             when {
-                !entry.ready -> Unit
-                !original.ready -> original.capture(entry)
+                !entry.ready -> {
+                    Unit
+                }
+
+                !original.ready -> {
+                    original.capture(entry)
+                }
+
                 entry.matches(original) -> {
                     original.clear()
                     entry.take()?.let(onNext)
                 }
+
                 else -> {
                     entry.clear()
                     mismatch = true

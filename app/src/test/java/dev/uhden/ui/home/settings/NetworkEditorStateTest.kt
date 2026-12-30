@@ -33,7 +33,8 @@ class NetworkEditorStateTest {
     fun `a custom proxy needs an explicit destination choice before applying`() {
         val saved = TransportConfig()
         val draft =
-            TransportDraft.from(saved)
+            TransportDraft
+                .from(saved)
                 .copy(mode = TransportMode.CUSTOM_PROXY)
                 .withHost("127.0.0.1")
                 .withPort("9050")
@@ -76,7 +77,12 @@ class NetworkEditorStateTest {
     @Test
     fun `provider fields remain isolated and invalid proxy inputs stay blocked`() {
         val saved = TransportConfig()
-        val tor = TransportDraft.from(saved).copy(mode = TransportMode.ORBOT).withHost("127.0.0.1").withPort("9050")
+        val tor =
+            TransportDraft
+                .from(saved)
+                .copy(mode = TransportMode.ORBOT)
+                .withHost("127.0.0.1")
+                .withPort("9050")
         assertEquals(NodeNetwork.ONION, tor.candidate(saved)?.nodeNetwork)
         val i2p = tor.copy(mode = TransportMode.I2P_JAVA)
         assertNull(i2p.candidate(saved))

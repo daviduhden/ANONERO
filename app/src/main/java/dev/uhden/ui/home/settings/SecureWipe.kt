@@ -104,8 +104,6 @@ import dev.uhden.util.backup.BackupHelper
 import dev.uhden.util.commitEdit
 import dev.uhden.util.rememberShakeController
 import dev.uhden.util.shake
-import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +115,8 @@ import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import timber.log.Timber
+import java.io.File
+import java.io.IOException
 
 private const val TAG = "SecureWipe"
 
@@ -296,10 +296,14 @@ fun SecureWipe(
                     val idle = withContext(Dispatchers.IO) { WalletManager.instance?.isManagedWalletIdle() == true }
                     if (idle && WalletManager.instance?.wallet == null) outcome else SecureWipeViewModel.WipeResult.FAILED
                 }
+
                 SecureWipeViewModel.WipeResult.REJECTED -> {
                     if (AnonConfig.viewOnly) SecureWipeViewModel.WipeResult.FAILED else outcome
                 }
-                SecureWipeViewModel.WipeResult.FAILED -> outcome
+
+                SecureWipeViewModel.WipeResult.FAILED -> {
+                    outcome
+                }
             }
         model.finish(operation, checked)
     }

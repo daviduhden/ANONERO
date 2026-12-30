@@ -57,7 +57,11 @@ class WipeConfirmationDialogTest {
         wipe.assertIsNotEnabled()
         compose.onNode(isToggleable()).performScrollTo().performClick()
         wipe.assertIsEnabled()
-        compose.onNode(hasSetTextAction()).performScrollTo().performClick().performImeAction()
+        compose
+            .onNode(hasSetTextAction())
+            .performScrollTo()
+            .performClick()
+            .performImeAction()
         compose.runOnIdle { assertEquals(0, requests) }
         wipe.performClick()
         wipe.assertIsNotEnabled()

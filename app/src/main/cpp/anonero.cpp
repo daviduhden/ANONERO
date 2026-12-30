@@ -1153,8 +1153,8 @@ JNIEXPORT void JNICALL Java_dev_uhden_model_WalletManager_setDaemonAddressJ(
 // Nonblocking offline isolation: revoke manager-level daemon authorization without
 // changing wallet2's configured address, proxies or any wallet route. Callers must
 // still prevent manager-level RPC/DNS use after revocation.
-JNIEXPORT jboolean JNICALL
-Java_dev_uhden_model_WalletManager_clearDaemonAuthorizationJ(JNIEnv *env, jobject) {
+JNIEXPORT jboolean JNICALL Java_dev_uhden_model_WalletManager_clearDaemonAuthorizationJ(JNIEnv *env,
+                                                                                        jobject) {
     managerDaemonAuthorized.store(false, std::memory_order_release);
     try {
         if (env->ExceptionCheck())
@@ -2080,8 +2080,8 @@ Java_dev_uhden_model_Wallet_getDaemonBlockChainTargetHeight(JNIEnv *env, jobject
 
 // Checked height readbacks preserve the public getters' zero sentinel while giving
 // internal callers an unambiguous -1 failure result. Valid zero heights remain zero.
-JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBlockChainHeightCheckedJ(
-    JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBlockChainHeightCheckedJ(JNIEnv *env,
+                                                                                jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return -1;
@@ -2093,8 +2093,8 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getBlockChainHeightCheckedJ(
     }
 }
 
-JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getApproximateBlockChainHeightCheckedJ(
-    JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL
+Java_dev_uhden_model_Wallet_getApproximateBlockChainHeightCheckedJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return -1;
@@ -2106,8 +2106,8 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getApproximateBlockChainHeig
     }
 }
 
-JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getDaemonBlockChainHeightCheckedJ(
-    JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL
+Java_dev_uhden_model_Wallet_getDaemonBlockChainHeightCheckedJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return -1;
@@ -2119,8 +2119,8 @@ JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getDaemonBlockChainHeightChe
     }
 }
 
-JNIEXPORT jlong JNICALL Java_dev_uhden_model_Wallet_getDaemonBlockChainTargetHeightCheckedJ(
-    JNIEnv *env, jobject instance) {
+JNIEXPORT jlong JNICALL
+Java_dev_uhden_model_Wallet_getDaemonBlockChainTargetHeightCheckedJ(JNIEnv *env, jobject instance) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
     if (wallet == nullptr)
         return -1;

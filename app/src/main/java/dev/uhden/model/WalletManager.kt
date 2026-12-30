@@ -531,7 +531,10 @@ class WalletManager {
 
     fun getDaemonAddress(): String? = daemonAddress
 
-    private external fun setDaemonAddressJ(address: String, authorizeManagerRpc: Boolean)
+    private external fun setDaemonAddressJ(
+        address: String,
+        authorizeManagerRpc: Boolean,
+    )
 
     // Nonblocking revocation: leaves the native manager address and wallet routes alone
     // while gating manager-level RPC and DNS exports.

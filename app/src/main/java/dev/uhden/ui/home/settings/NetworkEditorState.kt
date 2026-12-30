@@ -54,8 +54,7 @@ internal data class TransportDraft(
             else -> proposed(saved).validationError()
         }
 
-    fun candidate(saved: TransportConfig): TransportConfig? =
-        if (validation(saved) == null) proposed(saved) else null
+    fun candidate(saved: TransportConfig): TransportConfig? = if (validation(saved) == null) proposed(saved) else null
 
     private fun proposed(saved: TransportConfig): TransportConfig =
         saved.copy(

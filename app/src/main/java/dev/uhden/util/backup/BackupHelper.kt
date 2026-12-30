@@ -715,18 +715,19 @@ object BackupHelper {
                     if (WalletProfileStore.isDecoyTargetEmpty(context, walletPrefs)) {
                         val network = AnonConfig.getNetworkType()
                         val legacy = backupPayload.backup.node
-                        val candidates = buildSet {
-                            restoredLegacyNodeCandidate(legacy, network)?.let { add(it) }
-                            for (node in backupPayload.backup.nodes) {
-                                restoredNodeCandidate(
-                                    rawHost = node.host,
-                                    rawPort = node.rpcPort,
-                                    tls = node.useTls,
-                                    network = network,
-                                    recordNetwork = node.networkType,
-                                )?.let { add(it) }
+                        val candidates =
+                            buildSet {
+                                restoredLegacyNodeCandidate(legacy, network)?.let { add(it) }
+                                for (node in backupPayload.backup.nodes) {
+                                    restoredNodeCandidate(
+                                        rawHost = node.host,
+                                        rawPort = node.rpcPort,
+                                        tls = node.useTls,
+                                        network = network,
+                                        recordNetwork = node.networkType,
+                                    )?.let { add(it) }
+                                }
                             }
-                        }
                         for (candidate in candidates) {
                             if (!nodeRepository.addItem(candidate)) {
                                 Timber.tag(TAG).w("Could not save optional backup nodes")

@@ -208,8 +208,14 @@ internal fun LockScreen(
                 val seconds = (lockedFor + 999) / 1000
                 stringResource(R.string.pin_try_again_in, seconds / 60, seconds % 60)
             }
-            mode == LockScreenMode.VERYFY_PIN -> stringResource(R.string.enter_current_pin)
-            else -> stringResource(R.string.unlock_wallet)
+
+            mode == LockScreenMode.VERYFY_PIN -> {
+                stringResource(R.string.enter_current_pin)
+            }
+
+            else -> {
+                stringResource(R.string.unlock_wallet)
+            }
         }
     PinPad(
         modifier = modifier,

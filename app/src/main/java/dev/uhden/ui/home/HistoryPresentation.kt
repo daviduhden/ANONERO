@@ -88,8 +88,7 @@ internal fun TransactionInfo.canRevealKey(
 internal fun lockedAmount(
     total: Long?,
     available: Long?,
-): Long? =
-    if (total != null && available != null && available in 0L..total) total - available else null
+): Long? = if (total != null && available != null && available in 0L..total) total - available else null
 
 internal fun historyDateTime(
     timestamp: Long,

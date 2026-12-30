@@ -116,7 +116,6 @@ import dev.uhden.util.WalletSession
 import dev.uhden.util.nodePreferenceKey
 import dev.uhden.util.safeBoolean
 import dev.uhden.util.safeString
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -133,6 +132,7 @@ import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import timber.log.Timber
+import java.io.IOException
 
 enum class NetworkSettingsError(
     @StringRes val messageRes: Int,
@@ -614,6 +614,7 @@ fun NetworkSettings(
     val rpc = state == BackendState.RPC
     val actionsEnabled = !busy && !changed
     var discard by remember(profile, owner?.wallet) { mutableStateOf(false) }
+
     fun back() {
         if (busy) return
         if (changed) discard = true else onBackPress()
@@ -640,7 +641,13 @@ fun NetworkSettings(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).walletContentWidth().imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .walletContentWidth()
+                    .imePadding(),
             contentPadding = PaddingValues(WalletLayout.gutter),
             verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
@@ -679,14 +686,29 @@ fun NetworkSettings(
                             if (!transportOnly && state != BackendState.REPAIR_REQUIRED) {
                                 val statusLabel =
                                     when {
-                                        offline -> R.string.offline
-                                        connection == Wallet.ConnectionStatus.ConnectionStatus_WrongVersion ->
+                                        offline -> {
+                                            R.string.offline
+                                        }
+
+                                        connection == Wallet.ConnectionStatus.ConnectionStatus_WrongVersion -> {
                                             R.string.node_status_wrong_version
-                                        status != TransportStatus.READY -> R.string.disconnected
-                                        connection == Wallet.ConnectionStatus.ConnectionStatus_Connected ->
+                                        }
+
+                                        status != TransportStatus.READY -> {
+                                            R.string.disconnected
+                                        }
+
+                                        connection == Wallet.ConnectionStatus.ConnectionStatus_Connected -> {
                                             R.string.network_rpc_connected
-                                        connection == null -> R.string.history_checking
-                                        else -> R.string.disconnected
+                                        }
+
+                                        connection == null -> {
+                                            R.string.history_checking
+                                        }
+
+                                        else -> {
+                                            R.string.disconnected
+                                        }
                                     }
                                 Text(
                                     stringResource(
@@ -779,10 +801,12 @@ fun NetworkSettings(
                         draft.mode.isTor -> {
                             Text(stringResource(R.string.network_tor_help), style = MaterialTheme.typography.bodyMedium)
                         }
+
                         draft.mode.isI2p -> {
                             Text(stringResource(R.string.network_warning_i2p), style = MaterialTheme.typography.bodyMedium)
                             if (draft.mode == TransportMode.I2P_JAVA) I2pSetup(viewModel, walletState, !busy)
                         }
+
                         draft.mode == TransportMode.SYSTEM_VPN -> {
                             Text(stringResource(R.string.network_warning_vpn_clearnet), style = MaterialTheme.typography.bodyMedium)
                             if (transport.mode == TransportMode.SYSTEM_VPN && transport.status == TransportStatus.UNAVAILABLE) {
@@ -792,6 +816,7 @@ fun NetworkSettings(
                                 )
                             }
                         }
+
                         draft.mode == TransportMode.CUSTOM_PROXY -> {
                             Text(stringResource(R.string.network_warning_custom), style = MaterialTheme.typography.bodyMedium)
                             if (candidate != null && NodeSelectionPolicy.remoteProxyTlsRequired(candidate)) {
@@ -984,7 +1009,9 @@ private fun ProxyFields(
 }
 
 @Composable
-internal fun NetworkWarning(@StringRes message: Int) {
+internal fun NetworkWarning(
+    @StringRes message: Int,
+) {
     Text(
         stringResource(message),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

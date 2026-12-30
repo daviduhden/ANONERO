@@ -115,7 +115,10 @@ private class RecoveryDetails(
     val height: String?,
 )
 
-private class PrivateKeys(val view: String, val spend: String)
+private class PrivateKeys(
+    val view: String,
+    val spend: String,
+)
 
 private enum class Disclosure { KEYS, EXPORT }
 
@@ -158,7 +161,13 @@ private suspend fun readRecovery(
                     null
                 }
             val address = optionalDetail { owner.wallet.getAddress(0).takeIf { it.isNotBlank() } }
-            val height = optionalDetail { owner.wallet.getRestoreHeight().takeIf { it in 0..MAX_RESTORE_HEIGHT }?.toString() }
+            val height =
+                optionalDetail {
+                    owner.wallet
+                        .getRestoreHeight()
+                        .takeIf { it in 0..MAX_RESTORE_HEIGHT }
+                        ?.toString()
+                }
             check(owner.matchesBackingFile(walletState) && prefs.getString(key, null) == hash)
             RecoveryDetails(words, legacy, address, height)
         }
@@ -169,7 +178,8 @@ fun SeedSettingsPage(onBackPress: () -> Unit = {}) {
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
     val profile by walletState.profile.collectAsState(WalletSession.profile)
-    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsState()
     // Dispose all disclosure state, including the QR window, on lock, pause or owner change.
     if (locked || lifecycle != Lifecycle.State.RESUMED) return
     val wallet = WalletManager.instance?.wallet
@@ -345,7 +355,11 @@ private fun SeedDetails(
         AnonOutlineButton(
             enabled = enabled,
             onClick = {
-                if (keys != null) keys = null else if (requested == null) requested = Disclosure.KEYS
+                if (keys != null) {
+                    keys = null
+                } else if (requested == null) {
+                    requested = Disclosure.KEYS
+                }
             },
         ) {
             Text(stringResource(if (keys == null) R.string.onboard_reveal_keys else R.string.onboard_hide_keys))
@@ -371,7 +385,10 @@ private fun SeedDetails(
 }
 
 @Composable
-private fun RecoveryValue(label: String, value: String?) {
+private fun RecoveryValue(
+    label: String,
+    value: String?,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
         Text(label, style = MaterialTheme.typography.titleMedium)
         if (value == null) {
@@ -385,7 +402,10 @@ private fun RecoveryValue(label: String, value: String?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewKeySheet(payload: String, dismiss: () -> Unit) {
+private fun ViewKeySheet(
+    payload: String,
+    dismiss: () -> Unit,
+) {
     ModalBottomSheet(
         sheetState =
             rememberBottomSheetState(

@@ -150,7 +150,18 @@ grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java/dev/uh
 ```
 
 Inspect workflow triggers, action pins and repository configuration
-with installed tools when permitted.
+with installed tools when permitted. Run all available repository
+linters after every change, not only on release commits. Keep
+formatting-only edits separate from behavioral changes so review and
+CI evidence stay attributable.
+
+| Language or scope | Read-only check |
+| --- | --- |
+| Kotlin and Gradle scripts | `ktlint` on `app/src/**/*.kt` and the Gradle `.kts` files |
+| Project C++ | `clang-format --dry-run --Werror` on `app/src/main/cpp/` and `external-libs/lws/` |
+| Python | `ruff check --no-cache scripts .github/scripts` and `ruff format --check --no-cache scripts .github/scripts` |
+| Shell | `shfmt -d` and `shellcheck` on tracked project `.sh` files |
+| Workflows | `yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml`, `actionlint .github/workflows/*.yml`, and `zizmor --offline --format plain .github/workflows` |
 
 ```sh
 yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml

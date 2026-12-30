@@ -215,7 +215,10 @@ class OnboardViewModel(
     }
 
     /** Latch the submission before dispatch. Neither Activity nor navigation survives in this job. */
-    internal fun submitPin(pin: String, walletState: WalletState) {
+    internal fun submitPin(
+        pin: String,
+        walletState: WalletState,
+    ) {
         if (status != ProvisionStatus.IDLE) return
         status = ProvisionStatus.RUNNING
         val requestedMode = mode
@@ -261,13 +264,17 @@ class OnboardViewModel(
      * A lock can replace the native handle. Rebind only to the same provisioned MAIN
      * account after a fresh unlock, with its backing file and credential still intact.
      */
-    internal suspend fun seedWords(walletState: WalletState, wallet: Wallet): List<String> =
+    internal suspend fun seedWords(
+        walletState: WalletState,
+        wallet: Wallet,
+    ): List<String> =
         withContext(Dispatchers.IO) {
             walletState.walletNetworkMutex.withLock {
                 val created = checkNotNull(provisioned)
                 val context = checkNotNull(AnonConfig.context)
                 val file = WalletProfileStore.walletFile(context, WalletProfile.MAIN)
                 val passphrase = passPhrase
+
                 fun current(): Boolean =
                     !AnonConfig.viewOnly && mode == Mode.CREATE && provisioned === created &&
                         !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
@@ -327,7 +334,7 @@ class OnboardViewModel(
             ) { "Credential commit failed" }
             val wallet =
                 when {
-                    payload != null ->
+                    payload != null -> {
                         manager.createWalletWithKeys(
                             file,
                             walletKey,
@@ -337,10 +344,19 @@ class OnboardViewModel(
                             addressString = payload.primaryAddress,
                             spendKeyString = "",
                         )
-                    words == null -> manager.createWallet(file, walletKey, passphrase, "English", 0)
-                    words.size == 25 ->
+                    }
+
+                    words == null -> {
+                        manager.createWallet(file, walletKey, passphrase, "English", 0)
+                    }
+
+                    words.size == 25 -> {
                         manager.recoveryWallet(file, walletKey, words.joinToString(" "), passphrase, checkNotNull(height))
-                    else -> manager.recoveryWalletPolyseed(file, walletKey, words.joinToString(" "), passphrase)
+                    }
+
+                    else -> {
+                        manager.recoveryWalletPolyseed(file, walletKey, words.joinToString(" "), passphrase)
+                    }
                 }
             check(manager.managedWalletAt(file) === wallet && wallet.status.isOk && wallet.isWatchOnly() == AnonConfig.viewOnly)
             val address = wallet.getAddress(0)

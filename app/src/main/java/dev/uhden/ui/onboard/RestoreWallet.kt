@@ -59,7 +59,15 @@ fun RestoreWallet(
     onboardViewModel: OnboardViewModel?,
 ) {
     val seedState = remember { TextFieldState() }
-    var restoreHeight by remember { mutableStateOf(onboardViewModel?.getRestorePayload()?.restoreHeight?.toString().orEmpty()) }
+    var restoreHeight by remember {
+        mutableStateOf(
+            onboardViewModel
+                ?.getRestorePayload()
+                ?.restoreHeight
+                ?.toString()
+                .orEmpty(),
+        )
+    }
     var submitted by remember { mutableStateOf(false) }
     val count by remember { derivedStateOf { SeedRestoreInput.words(seedState.text.toString()).size } }
 

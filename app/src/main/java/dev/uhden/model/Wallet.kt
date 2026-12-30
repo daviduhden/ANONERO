@@ -327,8 +327,7 @@ class Wallet {
     external fun getApproximateBlockChainHeight(): Long
 
     /** Returns the approximate height, or -1 when the handle or read is unavailable. */
-    internal fun getApproximateBlockChainHeightChecked(): Long =
-        getApproximateBlockChainHeightCheckedJ()
+    internal fun getApproximateBlockChainHeightChecked(): Long = getApproximateBlockChainHeightCheckedJ()
 
     private external fun getApproximateBlockChainHeightCheckedJ(): Long
 
@@ -342,8 +341,7 @@ class Wallet {
     external fun getDaemonBlockChainTargetHeight(): Long
 
     /** Returns the daemon target height, or -1 when the handle or read is unavailable. */
-    internal fun getDaemonBlockChainTargetHeightChecked(): Long =
-        getDaemonBlockChainTargetHeightCheckedJ()
+    internal fun getDaemonBlockChainTargetHeightChecked(): Long = getDaemonBlockChainTargetHeightCheckedJ()
 
     private external fun getDaemonBlockChainTargetHeightCheckedJ(): Long
 
@@ -422,8 +420,7 @@ class Wallet {
         }
 
     /** True while failed native disposal keeps a draft wrapper owned by this wallet. */
-    internal fun hasRetainedDraftDisposals(): Boolean =
-        retainedPendingDisposals.hasFailures() || retainedUnsignedDisposals.hasFailures()
+    internal fun hasRetainedDraftDisposals(): Boolean = retainedPendingDisposals.hasFailures() || retainedUnsignedDisposals.hasFailures()
 
     fun createSweepTransaction(
         dstAddr: String,

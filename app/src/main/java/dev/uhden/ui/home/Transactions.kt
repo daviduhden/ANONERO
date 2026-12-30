@@ -194,7 +194,9 @@ private fun WalletActivity(
         if (stealth && !historyOnly) walletState.setHideAmounts(true)
     }
 
-    fun message(@StringRes id: Int) {
+    fun message(
+        @StringRes id: Int,
+    ) {
         if (!walletState.backgroundSync) scope.launch { snackbar.showSnackbar(resources.getString(id)) }
     }
 
@@ -310,7 +312,11 @@ private fun WalletActivity(
                                     ctaText = resources.getString(R.string.scan_unsigned_tx),
                                 )
                         }
-                        ImportEvents.IMPORT_KEY_IMAGES -> message(R.string.key_images_imported)
+
+                        ImportEvents.IMPORT_KEY_IMAGES -> {
+                            message(R.string.key_images_imported)
+                        }
+
                         ImportEvents.IMPORT_UNSIGNED_TX -> {
                             if (!AnonConfig.viewOnly && walletState.isCurrentAccount(owner)) {
                                 val unsigned = owner.wallet.getUnsginedTx()
@@ -332,7 +338,10 @@ private fun WalletActivity(
                                 }
                             }
                         }
-                        null -> message((result.exceptionOrNull() as? QrImportException)?.messageRes ?: R.string.invalid_qr_code)
+
+                        null -> {
+                            message((result.exceptionOrNull() as? QrImportException)?.messageRes ?: R.string.invalid_qr_code)
+                        }
                     }
                 }
             },
@@ -453,15 +462,33 @@ private fun WalletActivity(
                         val filtered = filter != HistoryFilter.ALL || search.isNotBlank()
                         val emptyMessage =
                             when {
-                                rows == null && current -> R.string.history_loading
-                                filtered && current && !source.isNullOrEmpty() -> R.string.history_no_matches
-                                loading && !offline -> R.string.wallet_loading
-                                status?.status?.let { it != Wallet.StatusEnum.Status_Ok } == true ->
+                                rows == null && current -> {
+                                    R.string.history_loading
+                                }
+
+                                filtered && current && !source.isNullOrEmpty() -> {
+                                    R.string.history_no_matches
+                                }
+
+                                loading && !offline -> {
+                                    R.string.wallet_loading
+                                }
+
+                                status?.status?.let { it != Wallet.StatusEnum.Status_Ok } == true -> {
                                     R.string.wallet_operation_failed
-                                !current -> R.string.wallet_not_open
-                                offline || connection != Wallet.ConnectionStatus.ConnectionStatus_Connected ->
+                                }
+
+                                !current -> {
+                                    R.string.wallet_not_open
+                                }
+
+                                offline || connection != Wallet.ConnectionStatus.ConnectionStatus_Connected -> {
                                     R.string.history_empty_offline
-                                else -> R.string.no_transactions
+                                }
+
+                                else -> {
+                                    R.string.no_transactions
+                                }
                             }
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = WalletLayout.gutter)) {
                             Text(

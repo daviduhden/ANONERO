@@ -240,6 +240,7 @@ fun SettingsPage(
                         CircularProgressIndicator()
                     }
                 }
+
                 owner == null -> {
                     LockScreen(
                         mode = LockScreenMode.VERYFY_PIN,
@@ -253,6 +254,7 @@ fun SettingsPage(
                         },
                     )
                 }
+
                 else -> {
                     PinSetup(
                         changePin = true,
@@ -412,7 +414,10 @@ fun SettingsPage(
                             onClick = { navigateTo(AccountsRoute) },
                         )
                         SettingsActionItem(
-                            title = stringResource(if (AnonConfig.viewOnly) R.string.verify_signature else R.string.sign_verify_settings_title),
+                            title =
+                                stringResource(
+                                    if (AnonConfig.viewOnly) R.string.verify_signature else R.string.sign_verify_settings_title,
+                                ),
                             supporting = stringResource(R.string.sign_verify_settings_supporting),
                             enabled = editable,
                             onClick = { navigateTo(SignVerifyRoute) },
@@ -458,7 +463,12 @@ fun SettingsPage(
                 item {
                     SettingsActionItem(
                         title = stringResource(R.string.view_logs),
-                        supporting = stringResource(R.string.settings_app_version, stringResource(R.string.app_name), BuildConfig.VERSION_NAME),
+                        supporting =
+                            stringResource(
+                                R.string.settings_app_version,
+                                stringResource(R.string.app_name),
+                                BuildConfig.VERSION_NAME,
+                            ),
                         supportingStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = robotoMonoFamily),
                         enabled = editable,
                         onClick = { navigateTo(SettingsLogs) },

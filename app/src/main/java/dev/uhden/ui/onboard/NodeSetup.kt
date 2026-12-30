@@ -100,10 +100,11 @@ private class NodePreferences(
     val url: String
         get() {
             if (host.isNullOrEmpty()) return ""
-            val endpoint = Node().apply {
-                this.host = this@NodePreferences.host
-                rpcPort = this@NodePreferences.port ?: Node.defaultRpcPort
-            }
+            val endpoint =
+                Node().apply {
+                    this.host = this@NodePreferences.host
+                    rpcPort = this@NodePreferences.port ?: Node.defaultRpcPort
+                }
             return "${if (tls == true) "https" else "http"}://${endpoint.hostPort}"
         }
 
@@ -239,7 +240,9 @@ fun SetupNodeComposable(
                 error =
                     withContext(Dispatchers.IO) {
                         walletState.walletNetworkMutex.withLock {
-                            if (!current() || selected != transportController.config.value || selected != TransportConfig.load(prefs, profile)) {
+                            if (!current() || selected != transportController.config.value ||
+                                selected != TransportConfig.load(prefs, profile)
+                            ) {
                                 return@withLock R.string.node_network_mismatch
                             }
                             val endpoint =
@@ -258,14 +261,21 @@ fun SetupNodeComposable(
                                             useTls = parsed.useTls,
                                         )
                                     when {
-                                        NodeSelectionPolicy.accepts(selected, node, AnonConfig.getNetworkType()) -> node
+                                        NodeSelectionPolicy.accepts(selected, node, AnonConfig.getNetworkType()) -> {
+                                            node
+                                        }
+
                                         NodeSelectionPolicy.clearnetTlsRequired(selected, node) -> {
                                             return@withLock R.string.clearnet_node_requires_tls
                                         }
+
                                         NodeSelectionPolicy.remoteProxyTlsRequired(selected) && !node.useTls -> {
                                             return@withLock R.string.remote_proxy_requires_tls
                                         }
-                                        else -> return@withLock R.string.node_network_mismatch
+
+                                        else -> {
+                                            return@withLock R.string.node_network_mismatch
+                                        }
                                     }
                                 }
                             val saved = saveOnboardingNode(prefs, profile, endpoint) { node -> nodesRepository.addItem(node) }
@@ -298,7 +308,12 @@ fun SetupNodeComposable(
         },
     ) {
         Text(
-            text = stringResource(R.string.onboard_transport, stringResource(config.mode.labelRes), stringResource(config.nodeNetwork.labelRes())),
+            text =
+                stringResource(
+                    R.string.onboard_transport,
+                    stringResource(config.mode.labelRes),
+                    stringResource(config.nodeNetwork.labelRes()),
+                ),
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
@@ -306,11 +321,15 @@ fun SetupNodeComposable(
             style = MaterialTheme.typography.bodyLarge,
         )
         when {
-            loading -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            loading -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
             loadFailed -> {
                 OnboardingError(stringResource(R.string.onboard_node_load_failed))
                 AnonOutlineButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
             }
+
             else -> {
                 OutlinedTextField(
                     value = rpcHost,
@@ -327,7 +346,12 @@ fun SetupNodeComposable(
                             error = null
                         }
                     },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next, keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            imeAction = ImeAction.Next,
+                            keyboardType = KeyboardType.Uri,
+                            autoCorrectEnabled = false,
+                        ),
                     modifier = Modifier.fillMaxWidth(),
                     isError = error != null,
                 )
@@ -369,7 +393,9 @@ fun SetupNodeComposable(
                     enabled = !saving && editable && (!AnonConfig.viewOnly || rpcHost.isNotEmpty()),
                     onClick = ::submit,
                 ) {
-                    Text(stringResource(if (!AnonConfig.viewOnly && rpcHost.isEmpty()) R.string.onboard_continue_offline else R.string.next))
+                    Text(
+                        stringResource(if (!AnonConfig.viewOnly && rpcHost.isEmpty()) R.string.onboard_continue_offline else R.string.next),
+                    )
                 }
             }
         }

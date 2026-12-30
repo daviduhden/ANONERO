@@ -74,7 +74,9 @@ internal const val NEW_PIN_MIN = 5
 internal const val PIN_MAX = 12
 
 /** Keep control actions out of the PIN, including when a stale tap follows a clear. */
-internal class PinEntry(private val minimum: Int) {
+internal class PinEntry(
+    private val minimum: Int,
+) {
     private val digits = mutableStateListOf<Int>()
     val size: Int get() = digits.size
     val ready: Boolean get() = size in minimum..PIN_MAX
@@ -105,7 +107,9 @@ internal class PinEntry(private val minimum: Int) {
 }
 
 private sealed interface PinKey {
-    class Digit(val value: Int) : PinKey
+    class Digit(
+        val value: Int,
+    ) : PinKey
 
     data object Backspace : PinKey
 
@@ -296,11 +300,15 @@ private fun PinButton(
                                 entry.append(key.value)
                                 onEdit()
                             }
+
                             PinKey.Backspace -> {
                                 entry.backspace()
                                 onEdit()
                             }
-                            PinKey.Confirm -> if (entry.ready) onConfirm()
+
+                            PinKey.Confirm -> {
+                                if (entry.ready) onConfirm()
+                            }
                         }
                         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     },
@@ -316,8 +324,14 @@ private fun PinButton(
                     color = foreground,
                 )
             }
-            PinKey.Backspace -> Icon(AnonIcons.Backspace, stringResource(R.string.a11y_backspace), tint = foreground)
-            PinKey.Confirm -> Icon(Icons.TwoTone.Check, stringResource(R.string.confirm), tint = foreground)
+
+            PinKey.Backspace -> {
+                Icon(AnonIcons.Backspace, stringResource(R.string.a11y_backspace), tint = foreground)
+            }
+
+            PinKey.Confirm -> {
+                Icon(Icons.TwoTone.Check, stringResource(R.string.confirm), tint = foreground)
+            }
         }
     }
 }

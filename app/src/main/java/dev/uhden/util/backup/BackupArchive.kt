@@ -34,7 +34,10 @@ import java.util.zip.ZipFile
 internal class BackupSizeException : IOException("Backup exceeds the supported size")
 
 /** Match both import limits before allowing an encrypted file to leave private staging. */
-internal fun requireBackupSize(file: File, maximum: Long): Long {
+internal fun requireBackupSize(
+    file: File,
+    maximum: Long,
+): Long {
     if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Backup file unavailable")
     val size = Files.size(file.toPath())
     if (size <= 0L) throw IOException("Empty backup file")
@@ -118,7 +121,10 @@ internal object BackupArchive {
     }
 
     /** A successful export must fit the entry and aggregate limits of this same reader. */
-    fun requireExportable(directory: File, walletName: String): List<File> {
+    fun requireExportable(
+        directory: File,
+        walletName: String,
+    ): List<File> {
         if (!isValidDirectory(directory, walletName)) throw IOException("Invalid backup staging directory")
         val entries = directory.listFiles()?.toList() ?: throw IOException("Could not list backup files")
         var total = 0L
@@ -130,7 +136,11 @@ internal object BackupArchive {
         return entries
     }
 
-    fun copyEntry(source: File, destination: File, checkCurrent: () -> Unit) {
+    fun copyEntry(
+        source: File,
+        destination: File,
+        checkCurrent: () -> Unit,
+    ) {
         val size = requireBackupSize(source, MAX_ENTRY_BYTES)
         Files.newInputStream(source.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
             Files.newOutputStream(destination.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { output ->
@@ -178,14 +188,15 @@ internal object BackupArchive {
                 val limit = minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - totalCopied)
                 totalCopied +=
                     Files.newInputStream(entry.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
-                        Files.newOutputStream(
-                            output.toPath(),
-                            LinkOption.NOFOLLOW_LINKS,
-                            StandardOpenOption.WRITE,
-                            StandardOpenOption.TRUNCATE_EXISTING,
-                        ).use { out ->
-                            copyBackupBytes(input, out, limit, expected = size)
-                        }
+                        Files
+                            .newOutputStream(
+                                output.toPath(),
+                                LinkOption.NOFOLLOW_LINKS,
+                                StandardOpenOption.WRITE,
+                                StandardOpenOption.TRUNCATE_EXISTING,
+                            ).use { out ->
+                                copyBackupBytes(input, out, limit, expected = size)
+                            }
                     }
             }
         } catch (failure: Exception) {
@@ -236,10 +247,13 @@ internal object BackupArchive {
                         output.outputStream().use { out ->
                             // Bound actual decompression even when the archive's size
                             // metadata is absent or inaccurate.
-                            total += copyBackupBytes(
-                                input, out, minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total),
-                                expected = entry.size.takeIf { it >= 0L },
-                            )
+                            total +=
+                                copyBackupBytes(
+                                    input,
+                                    out,
+                                    minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total),
+                                    expected = entry.size.takeIf { it >= 0L },
+                                )
                         }
                     }
                 }

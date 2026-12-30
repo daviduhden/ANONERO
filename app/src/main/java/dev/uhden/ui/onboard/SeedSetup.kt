@@ -91,7 +91,11 @@ fun SeedSetup(
                         AnonOutlineButton(onClick = retry) { Text(stringResource(R.string.retry)) }
                     }
                 }
-                !complete -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+
+                !complete -> {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
                 else -> {
                     Text(stringResource(R.string.onboard_save_seed), style = MaterialTheme.typography.bodyLarge)
                     RecoveryWords(seed)

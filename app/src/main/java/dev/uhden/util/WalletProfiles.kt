@@ -148,8 +148,9 @@ object WalletProfileStore {
         keepOnboardingNode: Boolean,
     ) {
         require(!profile.isDecoy || !keepOnboardingNode)
-        check(!prefs.contains(pinHashKey(profile)) && !prefs.contains(passphraseHashKey(profile)) &&
-            !prefs.contains(restoreHeightKey(profile)) && (!profile.isDecoy || !prefs.contains(PREFS_DECOY_CONFIGURED))
+        check(
+            !prefs.contains(pinHashKey(profile)) && !prefs.contains(passphraseHashKey(profile)) &&
+                !prefs.contains(restoreHeightKey(profile)) && (!profile.isDecoy || !prefs.contains(PREFS_DECOY_CONFIGURED)),
         ) { "Wallet credentials already exist" }
         val keysToClear =
             buildList {

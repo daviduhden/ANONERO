@@ -141,8 +141,7 @@ internal enum class KeyImageAction {
 }
 
 /** Pay to Many uses automatic input selection, so an active manual selection needs a warning. */
-internal fun payToManyRequiresSelectionConfirmation(selectedCoins: Set<CoinsInfo>?): Boolean =
-    selectedCoins?.isNotEmpty() == true
+internal fun payToManyRequiresSelectionConfirmation(selectedCoins: Set<CoinsInfo>?): Boolean = selectedCoins?.isNotEmpty() == true
 
 internal data class PreparedSendTransaction(
     val transaction: PendingTransaction,

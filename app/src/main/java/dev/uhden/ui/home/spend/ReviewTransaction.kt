@@ -315,7 +315,10 @@ class ReviewTransactionViewModel(
         return wallet
     }
 
-    private fun requireCurrentDraft(request: ReviewRequest, wallet: Wallet): Any {
+    private fun requireCurrentDraft(
+        request: ReviewRequest,
+        wallet: Wallet,
+    ): Any {
         val captured = request.draftTransaction
         check(
             reviewDraftBindingMatches(
@@ -347,8 +350,10 @@ class ReviewTransactionViewModel(
         }
         val current =
             if (AnonConfig.viewOnly) {
-                (request.draftKind == ReviewDraftKind.SINGLE_PENDING ||
-                    request.draftKind == ReviewDraftKind.MULTI_PENDING) &&
+                (
+                    request.draftKind == ReviewDraftKind.SINGLE_PENDING ||
+                        request.draftKind == ReviewDraftKind.MULTI_PENDING
+                ) &&
                     reviewDraftBindingMatches(
                         request.draftKind,
                         request.draftTransaction,
@@ -541,8 +546,9 @@ class ReviewTransactionViewModel(
                             activeOwner.profile == session.profile &&
                             !walletState.backgroundSync && !walletState.backgroundSyncRunning,
                     )
-                    val currentRequest = currentReviewRequest(reviewRequest, request)
-                        ?: error("Review request unavailable")
+                    val currentRequest =
+                        currentReviewRequest(reviewRequest, request)
+                            ?: error("Review request unavailable")
                     check(
                         reviewDraftBindingMatches(
                             currentRequest.draftKind,

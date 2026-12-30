@@ -74,7 +74,9 @@ internal fun wrappedSecretState(
     if (encoded.isEmpty()) return WrappedSecretState.CORRUPT
     val decoded =
         try {
-            java.util.Base64.getDecoder().decode(encoded)
+            java.util.Base64
+                .getDecoder()
+                .decode(encoded)
         } catch (_: IllegalArgumentException) {
             return WrappedSecretState.CORRUPT
         }

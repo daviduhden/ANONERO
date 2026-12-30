@@ -182,48 +182,58 @@ class ExportBackUpViewModel : ViewModel() {
         failure = null
     }
 
-    internal fun createBackUp(passPhrase: String, archivePassword: String) {
+    internal fun createBackUp(
+        passPhrase: String,
+        archivePassword: String,
+    ) {
         if (submitting.value == true || prepared != null || saved || !current()) return
         if (!BackupPassword.accepts(passPhrase, archivePassword)) return
         submitting.value = true
         failure = null
-        operation = viewModelScope.launch {
-            var generated: File? = null
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    check(current())
-                    val path = BackupHelper.createBackUp(
-                        passPhrase, archivePassword, checkNotNull(AnonConfig.context), checkNotNull(owner).wallet,
-                    )
-                    val file = File(path)
-                    generated = file
-                    PreparedBackup(file, requireBackupSize(file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES))
+        operation =
+            viewModelScope.launch {
+                var generated: File? = null
+                try {
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            check(current())
+                            val path =
+                                BackupHelper.createBackUp(
+                                    passPhrase,
+                                    archivePassword,
+                                    checkNotNull(AnonConfig.context),
+                                    checkNotNull(owner).wallet,
+                                )
+                            val file = File(path)
+                            generated = file
+                            PreparedBackup(file, requireBackupSize(file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES))
+                        }
+                    if (!current()) return@launch
+                    retain(result)
+                    generated = null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: BackupSizeException) {
+                    if (isActive && current()) failure = R.string.backup_size_limit
+                } catch (_: Exception) {
+                    if (isActive && current()) failure = R.string.backup_failed_generic
+                } finally {
+                    if (isActive) submitting.value = false
+                    generated?.let { file -> withContext(NonCancellable + Dispatchers.IO) { discardScratch(file) } }
                 }
-                if (!current()) return@launch
-                retain(result)
-                generated = null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: BackupSizeException) {
-                if (isActive && current()) failure = R.string.backup_size_limit
-            } catch (_: Exception) {
-                if (isActive && current()) failure = R.string.backup_failed_generic
-            } finally {
-                if (isActive) submitting.value = false
-                generated?.let { file -> withContext(NonCancellable + Dispatchers.IO) { discardScratch(file) } }
             }
-        }
     }
 
     // The cleanup job captures only the prepared archive, never the creation credentials.
     private fun retain(backup: PreparedBackup) {
-        cleanup = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                withContext(NonCancellable + Dispatchers.IO) { discardScratch(backup.file) }
+        cleanup =
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable + Dispatchers.IO) { discardScratch(backup.file) }
+                }
             }
-        }
         prepared = backup
     }
 
@@ -237,7 +247,10 @@ class ExportBackUpViewModel : ViewModel() {
         if (picker.consume(prepared) != null && current()) failure = R.string.could_not_save_file
     }
 
-    internal fun saveTo(uri: Uri?, resolver: ContentResolver) {
+    internal fun saveTo(
+        uri: Uri?,
+        resolver: ContentResolver,
+    ) {
         val backup = picker.consume(prepared) ?: return
         if (uri == null) return
         if (!current() || saving || saved || uri.scheme != ContentResolver.SCHEME_CONTENT) {
@@ -246,42 +259,43 @@ class ExportBackUpViewModel : ViewModel() {
         }
         saving = true
         failure = null
-        operation = viewModelScope.launch {
-            var providerOpened = false
-            try {
-                withContext(Dispatchers.IO) {
-                    fun checkCurrent() {
-                        ensureActive()
-                        check(current() && prepared === backup)
-                    }
-                    checkCurrent()
-                    check(requireBackupSize(backup.file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES) == backup.size)
-                    // Open the exact private source before the external provider may truncate a destination.
-                    Files.newInputStream(backup.file.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
-                        checkCurrent()
-                        providerOpened = true
-                        checkNotNull(resolver.openOutputStream(uri)).use { output ->
-                            copyBackupBytes(input, output, backup.size, backup.size, ::checkCurrent)
+        operation =
+            viewModelScope.launch {
+                var providerOpened = false
+                try {
+                    withContext(Dispatchers.IO) {
+                        fun checkCurrent() {
+                            ensureActive()
+                            check(current() && prepared === backup)
                         }
+                        checkCurrent()
+                        check(requireBackupSize(backup.file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES) == backup.size)
+                        // Open the exact private source before the external provider may truncate a destination.
+                        Files.newInputStream(backup.file.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
+                            checkCurrent()
+                            providerOpened = true
+                            checkNotNull(resolver.openOutputStream(uri)).use { output ->
+                                copyBackupBytes(input, output, backup.size, backup.size, ::checkCurrent)
+                            }
+                        }
+                        checkCurrent()
                     }
-                    checkCurrent()
+                    if (current() && prepared === backup) {
+                        saved = true
+                        prepared = null
+                        cleanup?.cancel()
+                        cleanup = null
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (isActive && current() && prepared === backup) {
+                        failure = if (providerOpened) R.string.backup_partial_save else R.string.could_not_save_file
+                    }
+                } finally {
+                    if (isActive) saving = false
                 }
-                if (current() && prepared === backup) {
-                    saved = true
-                    prepared = null
-                    cleanup?.cancel()
-                    cleanup = null
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                if (isActive && current() && prepared === backup) {
-                    failure = if (providerOpened) R.string.backup_partial_save else R.string.could_not_save_file
-                }
-            } finally {
-                if (isActive) saving = false
             }
-        }
     }
 
     init {
@@ -312,9 +326,10 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
     val failure = vm.failure
     val busy = vm.creating || vm.saving || vm.waiting
     val passPhraseDialog = eligible && !vm.creating && prepared == null && !vm.saved
-    val saveBackup = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri -> vm.saveTo(uri, context.applicationContext.contentResolver) }
+    val saveBackup =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/octet-stream"),
+        ) { uri -> vm.saveTo(uri, context.applicationContext.contentResolver) }
 
     fun clearCredentials() {
         for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
@@ -344,10 +359,12 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
     if (locked) return
 
     if (passPhraseDialog) {
-        val mismatch = confirmPassPhraseState.text.isNotEmpty() &&
-            !passwordState.text.contentEquals(confirmPassPhraseState.text)
-        val ready = BackupPassword.accepts(passPhraseState.text, passwordState.text) &&
-            passwordState.text.contentEquals(confirmPassPhraseState.text)
+        val mismatch =
+            confirmPassPhraseState.text.isNotEmpty() &&
+                !passwordState.text.contentEquals(confirmPassPhraseState.text)
+        val ready =
+            BackupPassword.accepts(passPhraseState.text, passwordState.text) &&
+                passwordState.text.contentEquals(confirmPassPhraseState.text)
 
         fun submit() {
             if (!ready || !vm.current()) return
@@ -359,11 +376,12 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         }
 
         CenteredAlertDialog(
-            properties = DialogProperties(
-                securePolicy = SecureFlagPolicy.SecureOn,
-                dismissOnBackPress = !busy,
-                dismissOnClickOutside = false,
-            ),
+            properties =
+                DialogProperties(
+                    securePolicy = SecureFlagPolicy.SecureOn,
+                    dismissOnBackPress = !busy,
+                    dismissOnClickOutside = false,
+                ),
             title = { Text(stringResource(R.string.encrypted_backup)) },
             text = {
                 Column(
@@ -377,21 +395,23 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                         label = { Text(stringResource(R.string.original_seed_passphrase)) },
                         textObfuscationMode = TextObfuscationMode.Hidden,
                         modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Next,
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Next,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                     )
                     OutlinedSecureTextField(
                         state = passwordState,
                         label = { Text(stringResource(R.string.archive_password)) },
                         textObfuscationMode = TextObfuscationMode.Hidden,
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Next,
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Next,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedSecureTextField(
@@ -400,11 +420,12 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
                         textObfuscationMode = TextObfuscationMode.Hidden,
                         isError = mismatch,
                         supportingText = { if (mismatch) BackupError(R.string.passphrases_do_not_match) },
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = KeyboardType.Password,
-                            autoCorrectEnabled = false,
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Done,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
                         onKeyboardAction = { submit() },
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -434,13 +455,25 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).walletContentWidth().verticalScroll(rememberScrollState()).padding(WalletLayout.gutter),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .walletContentWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(WalletLayout.gutter),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
             when {
-                AnonConfig.viewOnly -> BackupError(R.string.backup_unavailable_view_only)
-                !eligible -> BackupError(R.string.wallet_operation_failed)
+                AnonConfig.viewOnly -> {
+                    BackupError(R.string.backup_unavailable_view_only)
+                }
+
+                !eligible -> {
+                    BackupError(R.string.wallet_operation_failed)
+                }
+
                 vm.creating || vm.saving -> {
                     CircularProgressIndicator()
                     Text(

@@ -797,6 +797,7 @@ class AnonWalletHandler(
             fun current() = WalletManager.instance === manager && manager.wallet === wallet && WalletSession.profile == profile
             if (!current()) return@withLock WalletStartupOutcome.FAILED
             val startupLockEpoch = walletState.lockRequestGeneration
+
             fun startupCurrent() = current() && walletState.lockRequestGeneration == startupLockEpoch
             try {
                 transportApplyMutex.withLock {

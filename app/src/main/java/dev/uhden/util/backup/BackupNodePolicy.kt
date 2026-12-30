@@ -63,6 +63,5 @@ internal object BackupNodePolicy {
      * (`mainnet`) or the historical backup spelling (`NetworkType_Mainnet`). Blank,
      * unknown or wrong values return null and are not imported as candidates.
      */
-    fun parseNetworkType(raw: String?): NetworkType? =
-        NetworkType.entries.firstOrNull { it.name == raw || it.toString() == raw }
+    fun parseNetworkType(raw: String?): NetworkType? = NetworkType.entries.firstOrNull { it.name == raw || it.toString() == raw }
 }

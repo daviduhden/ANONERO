@@ -142,10 +142,17 @@ internal fun receiveIssueDisposition(
     accountIndex: Int,
 ): ReceiveIssueDisposition =
     when {
-        !ownerCurrent -> ReceiveIssueDisposition.REARM
-        issued != null && issued.accountIndex == accountIndex && issued.addressIndex > 0 ->
+        !ownerCurrent -> {
+            ReceiveIssueDisposition.REARM
+        }
+
+        issued != null && issued.accountIndex == accountIndex && issued.addressIndex > 0 -> {
             ReceiveIssueDisposition.ISSUED
-        else -> ReceiveIssueDisposition.FAILED
+        }
+
+        else -> {
+            ReceiveIssueDisposition.FAILED
+        }
     }
 
 internal class ReceiveViewModel : ViewModel() {
@@ -206,10 +213,12 @@ internal class ReceiveViewModel : ViewModel() {
                                 form.requested = false
                             }
                         }
+
                         ReceiveIssueDisposition.FAILED -> {
                             form.loadFailed = true
                             form.requested = false
                         }
+
                         ReceiveIssueDisposition.REARM -> {
                             form.loadFailed = false
                             form.requested = false

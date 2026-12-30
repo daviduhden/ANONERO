@@ -168,7 +168,11 @@ fun LwsSettingsScreen(
         }
     }
     BackHandler {
-        if (pendingConsent != null) pendingConsent = null else if (!saving) onBackPress()
+        if (pendingConsent != null) {
+            pendingConsent = null
+        } else if (!saving) {
+            onBackPress()
+        }
     }
 
     fun persist(
@@ -243,7 +247,13 @@ fun LwsSettingsScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).walletContentWidth().imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .walletContentWidth()
+                    .imePadding(),
             contentPadding = PaddingValues(WalletLayout.gutter),
             verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
@@ -304,11 +314,12 @@ fun LwsSettingsScreen(
                         },
                         isError = hostError != null,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Next,
-                        ),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                autoCorrectEnabled = false,
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Next,
+                            ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
