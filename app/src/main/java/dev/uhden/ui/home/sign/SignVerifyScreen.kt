@@ -55,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -93,12 +96,17 @@ fun SignVerifyScreen(
     BackHandler { onBackPress() }
     val captured = owner
     if (captured == null) {
-        BackHandler { onBackPress() }
         Scaffold(
             modifier = modifier,
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.sign_verify_title)) },
+                    title = {
+                        Text(
+                            stringResource(
+                                if (AnonConfig.viewOnly) R.string.verify_signature else R.string.sign_verify_title,
+                            ),
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBackPress) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
@@ -117,7 +125,10 @@ fun SignVerifyScreen(
             ) {
                 Text(
                     text = stringResource(R.string.wallet_not_open),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
@@ -276,7 +287,9 @@ private fun MessageForm(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.sign_verify_title)) },
+                title = {
+                    Text(stringResource(if (canSign) R.string.sign_verify_title else R.string.verify_signature))
+                },
                 navigationIcon = {
                     IconButton(onClick = onBackPress) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
@@ -291,7 +304,13 @@ private fun MessageForm(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (addressError) {
-                item { Text(stringResource(R.string.wallet_operation_failed), color = MaterialTheme.colorScheme.error) }
+                item {
+                    Text(
+                        stringResource(R.string.wallet_operation_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
             if (canSign) {
                 item {
@@ -348,7 +367,13 @@ private fun MessageForm(
                     }
                 }
                 if (signError) {
-                    item { Text(stringResource(R.string.signing_failed), color = MaterialTheme.colorScheme.error) }
+                    item {
+                        Text(
+                            stringResource(R.string.signing_failed),
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
                 }
                 if (signature.isNotEmpty()) {
                     item {
@@ -357,7 +382,14 @@ private fun MessageForm(
                     }
                     item {
                         IconButton(onClick = {
-                            if (current() && signature.isNotEmpty() && !SecureClipboard.copy(context, signature)) {
+                            val value = signature
+                            if (!current() || value.isEmpty()) return@IconButton
+                            // Serialize the final owner and lock check with SecureClipboard.clear on lock.
+                            val copied =
+                                synchronized(SecureClipboard) {
+                                    current() && !walletState.backgroundSync && SecureClipboard.copy(context, value)
+                                }
+                            if (current() && !copied) {
                                 Toast.makeText(context, R.string.clipboard_copy_failed, Toast.LENGTH_LONG).show()
                             }
                         }) {
@@ -459,7 +491,10 @@ private fun MessageForm(
                                 MaterialTheme.colorScheme.error
                             },
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
@@ -469,7 +504,10 @@ private fun MessageForm(
                         stringResource(R.string.wallet_operation_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
                         textAlign = TextAlign.Center,
                     )
                 }

@@ -38,6 +38,10 @@ data object Home
 @Serializable
 data object TransactionsRoute
 
+/** The original TransactionsRoute remains the wallet start destination. */
+@Serializable
+data object WalletHistoryRoute
+
 @Serializable
 data class TransactionDetailRoute(
     val token: String,
@@ -51,18 +55,30 @@ data class ReviewTransactionRoute(
     val token: String,
 )
 
+/** Which native draft shape a process-only review request is allowed to bind. */
+enum class ReviewDraftKind {
+    SINGLE_PENDING,
+    MULTI_PENDING,
+    UNSIGNED_IMPORT,
+}
+
 /**
  * Process-memory review request; never serialized into navigation or saved state.
- * [wallet] is an opaque identity compared by reference so JVM tests do not initialize JNI.
+ * [wallet] and [draftTransaction] are opaque identities compared by reference so JVM
+ * tests do not initialize JNI. [singleAmount] captures the exact native amount for a
+ * single-recipient pending payment.
  */
 data class ReviewRequest(
     val toAddress: String,
+    val draftKind: ReviewDraftKind,
     val addresses: List<String> = emptyList(),
     val amounts: List<Long> = emptyList(),
+    val singleAmount: Long? = null,
     val wallet: Any? = null,
     val profile: WalletProfile? = null,
     val account: Int? = null,
     val paymentId: String? = null,
+    val draftTransaction: Any? = null,
 )
 
 internal fun newReviewRoute(request: ReviewRequest): ReviewTransactionRoute =

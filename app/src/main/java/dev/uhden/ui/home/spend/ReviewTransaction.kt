@@ -69,7 +69,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -85,6 +84,7 @@ import dev.uhden.model.WalletManager
 import dev.uhden.model.acceptsUnsignedTransaction
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletState
+import dev.uhden.ui.home.graph.routes.ReviewDraftKind
 import dev.uhden.ui.home.graph.routes.ReviewRequest
 import dev.uhden.ui.home.spend.qr.ExportType
 import dev.uhden.ui.home.spend.qr.QRExchangeScreen
@@ -92,6 +92,8 @@ import dev.uhden.ui.home.spend.qr.SpendQRExchangeParam
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.AnonOutlineButton
 import dev.uhden.ui.theme.SuccessColor
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.Formats
 import dev.uhden.util.MultiPaymentPolicy
 import dev.uhden.util.WalletProfile
@@ -125,27 +127,98 @@ data class ReviewModel(
     val paymentId: String? = null,
 )
 
+/**
+ * Return [expected] only while [retained] still holds that exact request instance.
+ * Clearing the retained request drops recipient data and rejects late callbacks.
+ */
+internal fun currentReviewRequest(
+    retained: ReviewRequest?,
+    expected: ReviewRequest,
+): ReviewRequest? = retained?.takeIf { it === expected }
+
+/**
+ * Check that a process-only request still names the wallet's exact current draft and
+ * that the draft shape and app role agree. [pending] and [unsigned] are opaque wrapper
+ * identities here so JVM tests can exercise rejection without loading native code.
+ */
+internal fun reviewDraftBindingMatches(
+    draftKind: ReviewDraftKind,
+    captured: Any?,
+    pending: Any?,
+    unsigned: Any?,
+    unsignedAccount: Int?,
+    account: Int?,
+    viewOnly: Boolean,
+): Boolean {
+    if (captured == null) return false
+    return when (draftKind) {
+        ReviewDraftKind.SINGLE_PENDING, ReviewDraftKind.MULTI_PENDING -> {
+            pending != null && unsigned == null && captured === pending
+        }
+
+        ReviewDraftKind.UNSIGNED_IMPORT -> {
+            !viewOnly && unsigned != null && pending == null && captured === unsigned &&
+                account != null && unsignedAccount == account
+        }
+    }
+}
+
+/** Reject request shapes whose kind and captured fields disagree. */
+internal fun ReviewRequest.hasConsistentFields(): Boolean =
+    when (draftKind) {
+        ReviewDraftKind.SINGLE_PENDING -> {
+            toAddress.isNotBlank() && addresses.isEmpty() && amounts.isEmpty() &&
+                singleAmount != null && singleAmount > 0L
+        }
+
+        ReviewDraftKind.MULTI_PENDING -> {
+            toAddress.isEmpty() && singleAmount == null && addresses.isNotEmpty() &&
+                addresses.size == amounts.size && addresses.size <= MultiPaymentPolicy.MAX_RECIPIENTS &&
+                addresses.none(String::isBlank) && amounts.all { it > 0L } &&
+                MultiPaymentPolicy.totalOrNull(addresses.zip(amounts)) != null
+        }
+
+        ReviewDraftKind.UNSIGNED_IMPORT -> {
+            toAddress.isEmpty() && addresses.isEmpty() && amounts.isEmpty() &&
+                singleAmount == null && paymentId == null
+        }
+    }
+
 /** Null blocks confirmation. An empty list means the raw wallet2 sentence is the entire review. */
 internal fun ReviewModel.reviewDestinations(request: ReviewRequest?): List<SigningSummary.Destination>? {
     val expectedRequest = request ?: return null
+    if (!expectedRequest.hasConsistentFields()) return null
     if (pendingRows != null && (summary != null || confirmationMessage != null)) return null
-    if (confirmationMessage != null) {
-        return if (summary == null && confirmationMessage.isNotBlank()) emptyList() else null
-    }
-    if (summary != null) return summary.destinations.takeIf { summary.txCount == 1L && it.isNotEmpty() }
+    return when (expectedRequest.draftKind) {
+        ReviewDraftKind.UNSIGNED_IMPORT -> {
+            if (pendingRows != null) return null
+            if (confirmationMessage != null) {
+                if (summary == null && confirmationMessage.isNotBlank()) emptyList() else null
+            } else if (summary != null) {
+                summary.destinations.takeIf { summary.txCount == 1L && it.isNotEmpty() }
+            } else {
+                null
+            }
+        }
 
-    if (amount <= 0L || expectedRequest.addresses.size != expectedRequest.amounts.size) return null
-    val expectedPaymentId = expectedRequest.paymentId?.takeIf { it.isNotEmpty() }
-    if (paymentId != expectedPaymentId) return null
-    if (expectedRequest.addresses.isEmpty()) {
-        if (expectedRequest.toAddress.isBlank()) return null
-        return pendingRows?.takeIf { it == listOf(SigningSummary.Destination(expectedRequest.toAddress, amount)) }
+        ReviewDraftKind.SINGLE_PENDING -> {
+            if (summary != null || confirmationMessage != null) return null
+            if (amount <= 0L || singleAmount != amount) return null
+            val expectedPaymentId = expectedRequest.paymentId?.takeIf { it.isNotEmpty() }
+            if (paymentId != expectedPaymentId) return null
+            pendingRows?.takeIf { it == listOf(SigningSummary.Destination(expectedRequest.toAddress, amount)) }
+        }
+
+        ReviewDraftKind.MULTI_PENDING -> {
+            if (summary != null || confirmationMessage != null || amount <= 0L) return null
+            val expectedPaymentId = expectedRequest.paymentId?.takeIf { it.isNotEmpty() }
+            if (paymentId != expectedPaymentId) return null
+            val payments = expectedRequest.addresses.zip(expectedRequest.amounts)
+            if (MultiPaymentPolicy.totalOrNull(payments) != amount) return null
+            val expected = payments.map { (address, value) -> SigningSummary.Destination(address, value) }
+            pendingRows?.takeIf { it == expected }
+        }
     }
-    if (expectedRequest.toAddress.isNotEmpty() || expectedRequest.addresses.size > MultiPaymentPolicy.MAX_RECIPIENTS) return null
-    val payments = expectedRequest.addresses.zip(expectedRequest.amounts)
-    if (MultiPaymentPolicy.totalOrNull(payments) != amount) return null
-    val expected = payments.map { (address, value) -> SigningSummary.Destination(address, value) }
-    return pendingRows?.takeIf { it == expected }
 }
 
 /**
@@ -180,6 +253,12 @@ internal fun importedReviewModel(
     }
 }
 
+internal fun reviewVisible(
+    hidden: Boolean,
+    revealed: Boolean,
+    locked: Boolean,
+): Boolean = !locked && (!hidden || revealed)
+
 private const val TAG = "ReviewTransaction"
 
 /**
@@ -196,7 +275,7 @@ private const val TAG = "ReviewTransaction"
  * not navigate back to a prefilled send form after a broadcast.
  */
 class ReviewTransactionViewModel(
-    private val reviewRequest: ReviewRequest?,
+    reviewRequest: ReviewRequest?,
 ) : ViewModel() {
     private val walletHandler: AnonWalletHandler by inject(AnonWalletHandler::class.java)
     private val walletState: WalletState by inject(WalletState::class.java)
@@ -208,13 +287,18 @@ class ReviewTransactionViewModel(
     )
 
     @Volatile
+    private var reviewRequest: ReviewRequest? = reviewRequest
+
+    private val reviewStateLock = Any()
+
+    @Volatile
     private var owner: ReviewOwner? = null
 
     // Bind the reviewed native object to the wallet, profile, and account that produced it.
-    private fun currentReviewWallet(): Wallet {
+    private fun currentReviewWallet(request: ReviewRequest): Wallet {
         val reviewOwner = checkNotNull(owner) { "No reviewed wallet session" }
         val wallet = reviewOwner.wallet
-        val request = checkNotNull(reviewRequest) { "Review request unavailable" }
+        check(reviewRequest === request) { "Review request unavailable" }
         val activeOwner = walletState.accountOwner.value
         check(
             WalletManager.instance?.wallet === wallet &&
@@ -231,6 +315,22 @@ class ReviewTransactionViewModel(
         return wallet
     }
 
+    private fun requireCurrentDraft(request: ReviewRequest, wallet: Wallet): Any {
+        val captured = request.draftTransaction
+        check(
+            reviewDraftBindingMatches(
+                request.draftKind,
+                captured,
+                wallet.getPendingTx(),
+                wallet.getUnsginedTx(),
+                wallet.getUnsignedTxAccount(),
+                request.account,
+                AnonConfig.viewOnly,
+            ),
+        ) { "Reviewed transaction changed" }
+        return checkNotNull(captured)
+    }
+
     fun isReviewedExportCurrent(): Boolean {
         val session = owner ?: return false
         val request = reviewRequest ?: return false
@@ -245,34 +345,69 @@ class ReviewTransactionViewModel(
         ) {
             return false
         }
-        return if (AnonConfig.viewOnly) {
-            pendingTransaction != null && pendingTransaction === wallet.getPendingTx()
-        } else {
-            unsignedTransaction != null &&
-                unsignedTransaction === wallet.getUnsginedTx() &&
-                wallet.getUnsignedTxAccount() == session.account
-        }
+        val current =
+            if (AnonConfig.viewOnly) {
+                (request.draftKind == ReviewDraftKind.SINGLE_PENDING ||
+                    request.draftKind == ReviewDraftKind.MULTI_PENDING) &&
+                    reviewDraftBindingMatches(
+                        request.draftKind,
+                        request.draftTransaction,
+                        wallet.getPendingTx(),
+                        wallet.getUnsginedTx(),
+                        wallet.getUnsignedTxAccount(),
+                        session.account,
+                        AnonConfig.viewOnly,
+                    ) &&
+                    pendingTransaction != null &&
+                    pendingTransaction === request.draftTransaction &&
+                    pendingTransaction === wallet.getPendingTx()
+            } else {
+                request.draftKind == ReviewDraftKind.UNSIGNED_IMPORT &&
+                    reviewDraftBindingMatches(
+                        request.draftKind,
+                        request.draftTransaction,
+                        wallet.getPendingTx(),
+                        wallet.getUnsginedTx(),
+                        wallet.getUnsignedTxAccount(),
+                        session.account,
+                        AnonConfig.viewOnly,
+                    ) &&
+                    unsignedTransaction != null &&
+                    unsignedTransaction === request.draftTransaction &&
+                    unsignedTransaction === wallet.getUnsginedTx() &&
+                    wallet.getUnsignedTxAccount() == session.account
+            }
+        return current && reviewRequest === request
     }
 
     fun clearDraft() {
-        pendingTransaction = null
-        unsignedTransaction = null
-        pendingReviewedValid = false
-        unsignedReviewedValid = false
-        owner = null
-        reviewModel.value = null
-        _reviewLoadFailed.value = true
-        signingNeedsMoreOutputs = false
+        synchronized(reviewStateLock) {
+            reviewRequest = null
+            pendingTransaction = null
+            unsignedTransaction = null
+            pendingReviewedValid = false
+            unsignedReviewedValid = false
+            owner = null
+            reviewModel.value = null
+            // Drop any queued snapshot publication so recipient rows cannot reappear.
+            reviewModel.postValue(null)
+            _reviewLoadFailed.value = true
+            signingNeedsMoreOutputs = false
+        }
     }
 
     /** Recreate the reviewed NERO unsigned export so repeated QR/file export cannot fail stale. */
     suspend fun exportPendingTransaction(destination: File): Boolean =
         walletState.walletNetworkMutex.withLock {
             if (!AnonConfig.viewOnly) return@withLock false
-            val wallet = currentReviewWallet()
+            val request = reviewRequest ?: return@withLock false
+            if (request.draftKind == ReviewDraftKind.UNSIGNED_IMPORT) return@withLock false
+            val wallet = currentReviewWallet(request)
             val tx = pendingTransaction ?: return@withLock false
+            check(request.draftTransaction === tx) { "Reviewed transaction changed" }
             check(pendingReviewedValid) { "Reviewed transaction unavailable" }
             check(wallet.getPendingTx() === tx) { "Reviewed transaction changed" }
+            requireCurrentDraft(request, wallet)
             prepareSpendExport(destination) {
                 tx.commit(it.absolutePath, true) && isReviewedExportCurrent()
             }
@@ -282,15 +417,19 @@ class ReviewTransactionViewModel(
         walletState.walletNetworkMutex.withLock {
             signingNeedsMoreOutputs = false
             if (AnonConfig.viewOnly) return@withLock false
-            val wallet = currentReviewWallet()
+            val request = reviewRequest ?: return@withLock false
+            if (request.draftKind != ReviewDraftKind.UNSIGNED_IMPORT) return@withLock false
+            val wallet = currentReviewWallet(request)
             val reviewOwner = checkNotNull(owner)
-            val tx = checkNotNull(unsignedTransaction)
+            val tx = unsignedTransaction ?: return@withLock false
+            check(request.draftTransaction === tx) { "Reviewed transaction changed" }
             check(wallet.getUnsginedTx() === tx) { "Reviewed transaction changed" }
             check(wallet.getUnsignedTxAccount() == reviewOwner.account) { "Reviewed transaction account changed" }
             check(unsignedReviewedValid) { "Reviewed transaction unavailable" }
+            requireCurrentDraft(request, wallet)
             prepareSpendExport(destination) {
                 if (!tx.sign(it.absolutePath)) {
-                    currentReviewWallet()
+                    currentReviewWallet(request)
                     val error = tx.errorString.orEmpty()
                     signingNeedsMoreOutputs =
                         error.contains("omit more outputs") ||
@@ -298,7 +437,7 @@ class ReviewTransactionViewModel(
                         error.contains("export_outputs all")
                     return@prepareSpendExport false
                 }
-                currentReviewWallet().store() && isReviewedExportCurrent()
+                currentReviewWallet(request).store() && isReviewedExportCurrent()
             }
         }
 
@@ -319,7 +458,7 @@ class ReviewTransactionViewModel(
     private var pendingReviewedValid = false
     private var unsignedReviewedValid = false
 
-    fun isUnsignedTransaction(): Boolean = unsignedTransaction != null
+    fun isUnsignedTransaction(): Boolean = reviewRequest != null && unsignedTransaction != null
 
     var signingNeedsMoreOutputs: Boolean = false
         private set
@@ -329,6 +468,7 @@ class ReviewTransactionViewModel(
             try {
                 walletState.walletNetworkMutex.withLock {
                     val request = checkNotNull(reviewRequest) { "Review request unavailable" }
+                    check(request.hasConsistentFields()) { "Review request is inconsistent" }
                     val wallet = checkNotNull(WalletManager.instance?.wallet)
                     val session = ReviewOwner(wallet, WalletSession.profile, wallet.getAccountIndex())
                     val activeOwner =
@@ -343,8 +483,22 @@ class ReviewTransactionViewModel(
                     ) { "Review request session changed" }
                     val pending = wallet.getPendingTx()
                     val unsigned = wallet.getUnsginedTx()
+                    check(
+                        reviewDraftBindingMatches(
+                            request.draftKind,
+                            request.draftTransaction,
+                            pending,
+                            unsigned,
+                            wallet.getUnsignedTxAccount(),
+                            session.account,
+                            AnonConfig.viewOnly,
+                        ),
+                    ) { "Review draft changed or role mismatch" }
                     val snapshot =
                         if (unsigned != null) {
+                            check(request.draftKind == ReviewDraftKind.UNSIGNED_IMPORT) {
+                                "Review draft kind mismatch"
+                            }
                             // Use wallet2's actual signing summary. Preserve a nonempty raw
                             // sentence when parsing fails, but never attach an empty review.
                             check(wallet.getUnsignedTxAccount() == session.account) {
@@ -355,11 +509,19 @@ class ReviewTransactionViewModel(
                             check(message.isNotBlank())
                             checkNotNull(importedReviewModel(message, unsigned.paymentId))
                         } else {
+                            check(request.draftKind != ReviewDraftKind.UNSIGNED_IMPORT) {
+                                "Review draft kind mismatch"
+                            }
                             val pendingTx = checkNotNull(pending)
                             val amount = pendingTx.getAmount()
                             val fee = pendingTx.getFee()
                             check(pendingTx.status == PendingTransaction.Status.Status_Ok && fee >= 0L)
                             check(pendingTx.getTxCount() == 1L)
+                            if (request.draftKind == ReviewDraftKind.SINGLE_PENDING) {
+                                check(request.singleAmount == amount) { "Single payment amount changed" }
+                            } else {
+                                check(request.singleAmount == null) { "Multi payment amount changed" }
+                            }
                             val payment = checkNotNull(pendingTx.payment)
                             val rows = checkNotNull(payment.review(session.account, amount))
                             ReviewModel(
@@ -379,11 +541,29 @@ class ReviewTransactionViewModel(
                             activeOwner.profile == session.profile &&
                             !walletState.backgroundSync && !walletState.backgroundSyncRunning,
                     )
-                    unsignedTransaction = unsigned
-                    pendingTransaction = if (unsigned == null) pending else null
-                    owner = session
-                    if (unsigned != null) unsignedReviewedValid = true else pendingReviewedValid = true
-                    reviewModel.postValue(snapshot)
+                    val currentRequest = currentReviewRequest(reviewRequest, request)
+                        ?: error("Review request unavailable")
+                    check(
+                        reviewDraftBindingMatches(
+                            currentRequest.draftKind,
+                            currentRequest.draftTransaction,
+                            wallet.getPendingTx(),
+                            wallet.getUnsginedTx(),
+                            wallet.getUnsignedTxAccount(),
+                            session.account,
+                            AnonConfig.viewOnly,
+                        ),
+                    ) { "Review draft changed" }
+                    synchronized(reviewStateLock) {
+                        check(currentReviewRequest(reviewRequest, request) != null) {
+                            "Review request unavailable"
+                        }
+                        unsignedTransaction = unsigned
+                        pendingTransaction = if (unsigned == null) pending else null
+                        owner = session
+                        if (unsigned != null) unsignedReviewedValid = true else pendingReviewedValid = true
+                        reviewModel.postValue(snapshot)
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -394,7 +574,12 @@ class ReviewTransactionViewModel(
     }
 
     fun broadcast() {
-        if (AnonConfig.viewOnly || broadcastingTx.value != BroadcastState.STAGING) return
+        val request = reviewRequest
+        if (request == null || request.draftKind == ReviewDraftKind.UNSIGNED_IMPORT ||
+            AnonConfig.viewOnly || broadcastingTx.value != BroadcastState.STAGING
+        ) {
+            return
+        }
         // Keep the reservation through terminal states, even before LiveData delivers them.
         if (!broadcastInProgress.compareAndSet(false, true)) return
         broadcastingTx.value = BroadcastState.IN_PROGRESS
@@ -403,12 +588,20 @@ class ReviewTransactionViewModel(
             var submitted = false
             try {
                 walletState.walletNetworkMutex.withLock {
-                    val wallet = currentReviewWallet()
+                    val request =
+                        reviewRequest
+                            ?: throw IllegalStateException("Review request unavailable")
+                    if (request.draftKind == ReviewDraftKind.UNSIGNED_IMPORT) {
+                        throw IllegalStateException("Review draft kind changed")
+                    }
+                    val wallet = currentReviewWallet(request)
                     val tx =
                         pendingTransaction
                             ?: throw IllegalStateException("No pending transaction to broadcast")
+                    check(request.draftTransaction === tx) { "Reviewed transaction changed" }
                     check(wallet.getPendingTx() === tx) { "Reviewed transaction changed" }
                     check(pendingReviewedValid) { "Reviewed transaction unavailable" }
+                    requireCurrentDraft(request, wallet)
                     check(tx.status == PendingTransaction.Status.Status_Ok)
                     walletHandler.requireAppliedTransport(wallet)
                     check(wallet.send(tx)) { "Failed to send transaction" }
@@ -419,7 +612,7 @@ class ReviewTransactionViewModel(
                                 broadcastingTx.postValue(BroadcastState.SUCCESS)
                             },
                             refreshAndStore = {
-                                val reviewedWallet = currentReviewWallet()
+                                val reviewedWallet = currentReviewWallet(request)
                                 val stored = reviewedWallet.store()
                                 reviewedWallet.refreshHistory()
                                 if (!walletState.offline) {
@@ -448,10 +641,9 @@ class ReviewTransactionViewModel(
         }
     }
 
-    fun retryBroadcast() {
-        if (AnonConfig.viewOnly || broadcastingTx.value != BroadcastState.ERROR) return
+    fun returnToReview() {
+        if (reviewRequest == null || AnonConfig.viewOnly || broadcastingTx.value != BroadcastState.ERROR) return
         broadcastingTx.value = BroadcastState.STAGING
-        broadcast()
     }
 }
 
@@ -469,7 +661,7 @@ fun ReviewTransactionScreen(
     val viewModel = viewModel { ReviewTransactionViewModel(reviewRequest) }
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val hideAmounts by walletState.hideAmountsFlow.collectAsState(false)
+    val hidden by walletState.hideAmountsFlow.collectAsState()
     val reviewModel by viewModel.reviewModelLive.observeAsState()
     val reviewLoadFailed by viewModel.reviewLoadFailed.observeAsState(false)
     val scope = rememberCoroutineScope()
@@ -497,16 +689,11 @@ fun ReviewTransactionScreen(
         }
     }
 
-    val titleStyle =
-        MaterialTheme.typography.bodyLarge.copy(
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 20.sp,
-        )
-    val subTitleStyle =
-        MaterialTheme.typography.bodyMedium.copy(
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 14.sp,
-        )
+    val titleStyle = MaterialTheme.typography.titleMedium
+    val subTitleStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = robotoMonoFamily)
+    // Local to the displayed snapshot. Never change the wallet-wide privacy preference.
+    var revealed by remember(reviewModel, reviewRequest, locked, hidden, broadcastState) { mutableStateOf(false) }
+    val visible = reviewVisible(hidden, revealed, locked)
 
     // After a broadcast, back must leave the flow: popping to Send showed the filled-in
     // form again, one tap from sending the same payment twice. Mid-broadcast it waits.
@@ -522,7 +709,7 @@ fun ReviewTransactionScreen(
     }
     BackHandler { leave() }
 
-    if (qrScannerParam != null && !locked) {
+    if (qrScannerParam != null && !locked && reviewRequest != null) {
         QRExchangeScreen(
             params = qrScannerParam!!,
             reviewedExportCurrent = viewModel::isReviewedExportCurrent,
@@ -547,8 +734,8 @@ fun ReviewTransactionScreen(
     val resources = LocalResources.current
     val ctaText =
         when {
-            viewModel.isUnsignedTransaction() -> stringResource(R.string.confirm).replaceFirstChar { it.titlecase() }
-            AnonConfig.viewOnly -> stringResource(R.string.unsigned_tx)
+            viewModel.isUnsignedTransaction() -> stringResource(R.string.review_sign)
+            AnonConfig.viewOnly -> stringResource(R.string.review_export)
             else -> stringResource(R.string.broadcast_tx)
         }
 
@@ -568,6 +755,11 @@ fun ReviewTransactionScreen(
                     }
                 },
                 actions = {
+                    if (hidden && revealed && !locked) {
+                        TextButton(onClick = { revealed = false }) {
+                            Text(stringResource(R.string.review_hide))
+                        }
+                    }
                 },
             )
         },
@@ -580,7 +772,6 @@ fun ReviewTransactionScreen(
         ) {
             val review = reviewModel
             val destinations = remember(review, reviewRequest) { review?.reviewDestinations(reviewRequest) }
-            val hiddenRawReview = hideAmounts && review?.confirmationMessage != null
             if (review == null && !reviewLoadFailed) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else if (reviewLoadFailed || review == null || destinations == null) {
@@ -611,8 +802,8 @@ fun ReviewTransactionScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.size(16.dp))
-                        AnonOutlineButton(onClick = { viewModel.retryBroadcast() }) {
-                            Text(stringResource(R.string.retry))
+                        AnonOutlineButton(onClick = { viewModel.returnToReview() }) {
+                            Text(stringResource(R.string.review_again))
                         }
                         TextButton(onClick = onFinished) {
                             Text(stringResource(R.string.close))
@@ -680,54 +871,52 @@ fun ReviewTransactionScreen(
                                 .fillMaxSize()
                                 .padding(horizontal = 8.dp),
                     ) {
+                        if (!visible) {
+                            item {
+                                Text(stringResource(R.string.amounts_hidden_review), modifier = Modifier.padding(WalletLayout.gutter))
+                                AnonOutlineButton(
+                                    enabled = !locked,
+                                    onClick = { if (!walletState.backgroundSync) revealed = true },
+                                ) {
+                                    Text(stringResource(R.string.review_reveal))
+                                }
+                            }
+                            return@LazyColumn
+                        }
+                        reviewRequest?.account?.let { account ->
+                            item {
+                                // Imported files record the selected account at load time,
+                                // not proof that every input belongs to that account.
+                                Text(
+                                    stringResource(
+                                        if (viewModel.isUnsignedTransaction()) R.string.review_selected else R.string.review_source,
+                                        account,
+                                    ),
+                                    style = titleStyle,
+                                    modifier = Modifier.padding(WalletLayout.gutter),
+                                )
+                            }
+                        }
                         val rawSummary = review.confirmationMessage
                         if (rawSummary != null) {
-                            // wallet2's sentence could not be parsed into rows; show it as-is and
-                            // nothing else -- the advisory getters are never a fallback
                             item {
                                 ListItem(
                                     content = { Text(stringResource(R.string.what_will_be_signed), style = titleStyle) },
-                                    supportingContent = {
-                                        Text(
-                                            if (hideAmounts) stringResource(R.string.amounts_hidden_review) else rawSummary,
-                                            style = subTitleStyle,
-                                        )
-                                    },
+                                    supportingContent = { Text(rawSummary, style = subTitleStyle) },
                                 )
                             }
                         } else {
                             destinations.forEachIndexed { index, destination ->
                                 item {
-                                    ListItem(
-                                        content = {
-                                            Text(
-                                                if (destinations.size == 1) {
-                                                    stringResource(R.string.address)
-                                                } else {
-                                                    stringResource(
-                                                        R.string.address_index_of_count,
-                                                        index + 1,
-                                                        destinations.size,
-                                                    )
-                                                },
-                                                style = titleStyle,
-                                            )
-                                        },
-                                        supportingContent = {
-                                            Text(
-                                                if (destinations.size == 1) {
-                                                    destination.address
-                                                } else {
-                                                    "${destination.address}\n" +
-                                                        if (hideAmounts) {
-                                                            Formats.maskAmount(destination.amount)
-                                                        } else {
-                                                            Formats.getExactDisplayAmount(destination.amount)
-                                                        }
-                                                },
-                                                style = subTitleStyle,
-                                            )
-                                        },
+                                    ReviewValue(
+                                        label =
+                                            if (destinations.size == 1) {
+                                                stringResource(R.string.address)
+                                            } else {
+                                                stringResource(R.string.address_index_of_count, index + 1, destinations.size)
+                                            },
+                                        amount = destination.amount,
+                                        address = destination.address,
                                     )
                                 }
                             }
@@ -735,80 +924,16 @@ fun ReviewTransactionScreen(
                                 item {
                                     Text(
                                         stringResource(R.string.review_set_details, summary.txCount, summary.minRingSize),
-                                        modifier = Modifier.padding(16.dp),
+                                        modifier = Modifier.padding(WalletLayout.gutter),
                                     )
                                 }
                                 summary.change?.let { change ->
-                                    item {
-                                        ListItem(
-                                            content = { Text(stringResource(R.string.review_change), style = titleStyle) },
-                                            supportingContent = {
-                                                Text(
-                                                    "${change.address}\n" +
-                                                        if (hideAmounts) {
-                                                            Formats.maskAmount(change.amount)
-                                                        } else {
-                                                            Formats.getExactDisplayAmount(change.amount)
-                                                        },
-                                                    style = subTitleStyle,
-                                                )
-                                            },
-                                        )
-                                    }
+                                    item { ReviewValue(stringResource(R.string.review_change), change.amount, change.address) }
                                 }
                             }
-                            item {
-                                ListItem(
-                                    content = { Text(stringResource(R.string.amount), style = titleStyle) },
-                                    supportingContent = {
-                                        Text(
-                                            if (hideAmounts) {
-                                                Formats.maskAmount(review.amount)
-                                            } else {
-                                                Formats.getExactDisplayAmount(review.amount)
-                                            },
-                                            style = subTitleStyle,
-                                        )
-                                    },
-                                )
-                            }
-                            item {
-                                ListItem(
-                                    content = { Text(stringResource(R.string.fee), style = titleStyle) },
-                                    supportingContent = {
-                                        Text(
-                                            if (hideAmounts) {
-                                                Formats.maskAmount(review.fee)
-                                            } else {
-                                                Formats.getExactDisplayAmount(review.fee)
-                                            },
-                                            style = subTitleStyle,
-                                        )
-                                    },
-                                )
-                            }
-                            item {
-                                ListItem(
-                                    content = { Text(stringResource(R.string.total), style = titleStyle) },
-                                    supportingContent = {
-                                        Text(
-                                            if (hideAmounts) {
-                                                Formats.maskAmount(review.total)
-                                            } else {
-                                                Formats.getExactDisplayAmount(review.total)
-                                            },
-                                            textAlign = TextAlign.Center,
-                                            style = MaterialTheme.typography.titleLarge,
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(
-                                                        vertical = 24.dp,
-                                                    ),
-                                        )
-                                    },
-                                )
-                            }
+                            item { ReviewValue(stringResource(R.string.amount), review.amount) }
+                            item { ReviewValue(stringResource(R.string.fee), review.fee) }
+                            item { ReviewValue(stringResource(R.string.total), review.total, emphasized = true) }
                         }
                         review.paymentId?.takeIf { it.isNotEmpty() }?.let { paymentId ->
                             item {
@@ -828,9 +953,12 @@ fun ReviewTransactionScreen(
                         // Place confirmation after the full review, including the NERO warning.
                         item {
                             AnonOutlineButton(
-                                enabled = !signing && broadcastState == BroadcastState.STAGING && !hiddenRawReview,
+                                enabled = !signing && broadcastState == BroadcastState.STAGING && visible,
                                 onClick = {
-                                    if (hiddenRawReview || reviewModel !== review || broadcastState != BroadcastState.STAGING) {
+                                    if (signing ||
+                                        !reviewVisible(walletState.hideAmountsFlow.value, revealed, walletState.backgroundSync) ||
+                                        reviewModel !== review || broadcastState != BroadcastState.STAGING
+                                    ) {
                                         return@AnonOutlineButton
                                     }
                                     if (viewModel.isUnsignedTransaction()) {
@@ -976,12 +1104,39 @@ fun ReviewTransactionScreen(
     }
 }
 
+@Composable
+private fun ReviewValue(
+    label: String,
+    amount: Long,
+    address: String? = null,
+    emphasized: Boolean = false,
+) {
+    ListItem(
+        content = { Text(label, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                if (address != null) Text(address, fontFamily = robotoMonoFamily)
+                Text(
+                    stringResource(R.string.review_amount_xmr, Formats.getExactDisplayAmount(amount)),
+                    style = if (emphasized) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
+                    fontFamily = robotoMonoFamily,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        },
+    )
+}
+
 @Preview
 @Composable
 private fun ReviewTransactionScreenPreview() {
     AnonNeroTheme {
         ReviewTransactionScreen(
-            ReviewRequest("address"),
+            ReviewRequest(
+                toAddress = "address",
+                draftKind = ReviewDraftKind.SINGLE_PENDING,
+                singleAmount = 1L,
+            ),
         )
     }
 }

@@ -19,7 +19,6 @@ package dev.uhden.ui.home.spend
 
 import com.sparrowwallet.hummingbird.UR
 import com.sparrowwallet.hummingbird.UREncoder
-import dev.uhden.AnonConfig
 import dev.uhden.model.AnonUrRegistryTypes
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -46,11 +45,6 @@ internal fun encodeQrExport(
     } catch (_: Exception) {
         null
     }
-
-internal fun prepareUnsignedExport(
-    cacheDir: File,
-    write: (File) -> Boolean,
-): Boolean = prepareSpendExport(File(cacheDir, AnonConfig.EXPORT_UNSIGNED_TX_FILE), write)
 
 /**
  * Replaces a scratch artifact and accepts it only when the writer reports success and

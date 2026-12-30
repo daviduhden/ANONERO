@@ -39,9 +39,12 @@ class ProcessRoutePayloadsTest {
         val request =
             ReviewRequest(
                 toAddress = "SyntheticAddress",
+                draftKind = ReviewDraftKind.SINGLE_PENDING,
+                singleAmount = 1L,
                 wallet = null,
                 profile = null,
                 account = 0,
+                draftTransaction = Any(),
             )
         val reviewToken = ProcessRoutePayloads.rememberReview(request)
         val transactionToken = ProcessRoutePayloads.rememberTransactionDetail("synthetic-tx")
@@ -55,6 +58,16 @@ class ProcessRoutePayloadsTest {
         assertNull(ProcessRoutePayloads.transactionId(transactionToken))
         assertNull(ProcessRoutePayloads.subaddress(subaddressToken))
         assertNull(ProcessRoutePayloads.restoreUri())
+    }
+
+    @Test
+    fun `leaving Send for another payment flow removes only that send payload`() {
+        val first = ProcessRoutePayloads.rememberSend(SendScreenRoute("SyntheticFirst", amount = 1L))
+        val second = ProcessRoutePayloads.rememberSend(SendScreenRoute("SyntheticSecond", amount = 2L))
+        ProcessRoutePayloads.removeSend(first)
+        assertNull(ProcessRoutePayloads.send(first))
+        assertEquals("SyntheticSecond", ProcessRoutePayloads.send(second)?.address)
+        ProcessRoutePayloads.removeSend(second)
     }
 
     @Test

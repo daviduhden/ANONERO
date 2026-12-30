@@ -22,8 +22,6 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,28 +29,28 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,22 +60,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Alignment.Companion.CenterHorizontally
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -85,10 +81,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.LiveData
-import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import dev.uhden.AnonConfig
 import dev.uhden.R
@@ -96,17 +90,17 @@ import dev.uhden.icons.AnonIcons
 import dev.uhden.model.CoinsInfo
 import dev.uhden.model.PendingTransaction
 import dev.uhden.model.Wallet
-import dev.uhden.model.WalletManager
 import dev.uhden.network.TransportController
 import dev.uhden.services.AnonWalletHandler
 import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
+import dev.uhden.ui.components.CenteredAlertDialog
 import dev.uhden.ui.components.WalletProgressIndicator
+import dev.uhden.ui.home.graph.routes.ReviewDraftKind
 import dev.uhden.ui.home.graph.routes.ReviewRequest
 import dev.uhden.ui.home.graph.routes.ReviewTransactionRoute
 import dev.uhden.ui.home.graph.routes.SendScreenRoute
 import dev.uhden.ui.home.graph.routes.newReviewRoute
-import dev.uhden.ui.home.spend.prepareUnsignedExport
 import dev.uhden.ui.home.spend.qr.ExportType
 import dev.uhden.ui.home.spend.qr.ImportEvents
 import dev.uhden.ui.home.spend.qr.QRExchangeScreen
@@ -114,12 +108,14 @@ import dev.uhden.ui.home.spend.qr.QrImportException
 import dev.uhden.ui.home.spend.qr.SpendQRExchangeParam
 import dev.uhden.ui.home.spend.qr.URQRScanner
 import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.Formats
-import dev.uhden.util.MoneroAmount
-import dev.uhden.util.WalletSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -129,9 +125,13 @@ import timber.log.Timber
 
 private const val TAG = "Send"
 
-enum class SpendType {
-    NORMAL,
-    SWEEP,
+internal class SendDraft(
+    val owner: WalletAccount,
+) {
+    var input by mutableStateOf(SendInput())
+    var selectedCoins by mutableStateOf<Set<CoinsInfo>?>(emptySet())
+    var routeApplied by mutableStateOf(false)
+    var preparing by mutableStateOf(false)
 }
 
 internal enum class KeyImageAction {
@@ -139,6 +139,15 @@ internal enum class KeyImageAction {
     EXCHANGE,
     REQUIRE_FULL_NODE,
 }
+
+/** Pay to Many uses automatic input selection, so an active manual selection needs a warning. */
+internal fun payToManyRequiresSelectionConfirmation(selectedCoins: Set<CoinsInfo>?): Boolean =
+    selectedCoins?.isNotEmpty() == true
+
+internal data class PreparedSendTransaction(
+    val transaction: PendingTransaction,
+    val amount: Long,
+)
 
 internal fun keyImageAction(
     unknown: Boolean,
@@ -162,52 +171,26 @@ enum class SendError(
 }
 
 /**
- * Screen state and transaction construction for a single send.
- *
- * The ViewModel validates connection state, parses the amount, builds a wallet2 pending
- * transaction (including sweep and coin-control selections), and writes the unsigned
- * transaction to the cache for review/airgapped export. It does not broadcast: the review
- * screen owns the final commit/submit step.
- *
- * The amount path uses [dev.uhden.util.MoneroAmount.parseExact], like pay-to-many, so
- * malformed, zero, over-precise, or overflowing input is rejected before a transaction
- * object exists. URI amounts are carried as atomic Long values, never Double.
+ * The draft and coin selection survive configuration changes in this navigation entry.
+ * Construction keeps the native wrapper in memory. Review owns export and broadcast.
  */
 class SendViewModel : ViewModel() {
     private val walletState: WalletState by inject(WalletState::class.java)
     private val walletHandler: AnonWalletHandler by inject(AnonWalletHandler::class.java)
     private val transportController: TransportController by inject(TransportController::class.java)
-    private val _balance = walletState.unLockedBalance.asLiveData()
-    private val _paymentUri = MutableLiveData<SendScreenRoute?>(null)
-    private val _coinsSelected = MutableLiveData<Set<CoinsInfo>?>(emptySet())
+    internal val draft = walletState.paymentDraft(viewModelScope, ::SendDraft)
     private var coinsJob: Job? = null
-    private val scanGeneration =
-        java.util.concurrent.atomic
-            .AtomicLong(0)
     private val _txComposeError = MutableLiveData<SendError?>(null)
-    private val _spendType = MutableLiveData(SpendType.NORMAL)
-    val paymentUri = _paymentUri as LiveData<SendScreenRoute?>
-    val spendType = _spendType as LiveData<SpendType>
-    val coins: LiveData<Set<CoinsInfo>?> = _coinsSelected
-    val txComposeError = _txComposeError as LiveData<SendError?>
+    val txComposeError: LiveData<SendError?> = _txComposeError
 
-    private fun writeUnsignedTransaction(
-        owner: WalletAccount,
-        pendingTx: PendingTransaction,
+    internal fun applyRoute(
+        form: SendDraft,
+        request: SendScreenRoute,
     ) {
-        val cacheDir =
-            AnonConfig.context?.cacheDir
-                ?: throw IllegalStateException("cache directory unavailable")
-        check(
-            prepareUnsignedExport(cacheDir) {
-                walletState.isCurrentAccount(owner) &&
-                    owner.wallet.getPendingTx() === pendingTx &&
-                    pendingTx.commit(it.path, true) &&
-                    walletState.isCurrentAccount(owner)
-            },
-        ) {
-            "unsigned transaction could not be written"
-        }
+        if (form.routeApplied || form !== draft.value || !walletState.isCurrentAccount(form.owner)) return
+        if (request.address.isNotBlank()) form.input = SendInput.from(request)
+        if (request.coins.isNotEmpty()) setCoins(form, request.coins)
+        form.routeApplied = true
     }
 
     internal suspend fun requiresKeyImages(owner: WalletAccount): Boolean? =
@@ -248,22 +231,19 @@ class SendViewModel : ViewModel() {
 
     internal suspend fun prepareTransaction(
         owner: WalletAccount,
-        wallet: Wallet,
-        addressField: String,
-        amount: String,
-        isSweep: Boolean,
+        input: SendInput,
         selectedCoins: Set<CoinsInfo>,
-        paymentId: String? = null,
-    ): PendingTransaction? {
-        fun current() =
-            walletState.isCurrentAccount(owner) &&
-                owner.wallet === wallet &&
-                WalletManager.instance?.wallet === wallet &&
-                !walletState.backgroundSync &&
-                !walletState.backgroundSyncRunning &&
-                owner.wallet.getAccountIndex() == owner.index
+    ): PreparedSendTransaction? {
+        val wallet = owner.wallet
+        val form = draft.value
 
-        if (!current() || _coinsSelected.value != selectedCoins) {
+        fun current() =
+            form != null && form === draft.value && form.owner == owner &&
+                form.input === input && form.selectedCoins == selectedCoins &&
+                walletState.isCurrentAccount(owner)
+
+        val amountAtomic = input.atomicAmount()
+        if (!current() || amountAtomic == null) {
             _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
             return null
         }
@@ -272,13 +252,13 @@ class SendViewModel : ViewModel() {
             _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
             return null
         }
-        if (transport.mode == dev.uhden.network.TransportMode.SYSTEM_VPN &&
-            !transportController.isVpnActive()
-        ) {
-            _txComposeError.postValue(SendError.NOT_CONNECTED)
-            return null
-        }
         return withContext(Dispatchers.IO) {
+            if (transport.mode == dev.uhden.network.TransportMode.SYSTEM_VPN &&
+                !transportController.isVpnActive()
+            ) {
+                _txComposeError.postValue(SendError.NOT_CONNECTED)
+                return@withContext null
+            }
             walletState.walletNetworkMutex.withLock {
                 var pendingForCleanup: PendingTransaction? = null
 
@@ -297,11 +277,11 @@ class SendViewModel : ViewModel() {
                         false
                     }
                 try {
-                    if (!current() || !wallet.validateAddress(addressField)) {
+                    if (!current() || !wallet.validateAddress(input.address)) {
                         _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
                         return@withContext null
                     }
-                    val requestedPaymentId = paymentId.orEmpty()
+                    val requestedPaymentId = input.paymentId.orEmpty()
                     if (requestedPaymentId.isNotEmpty()) {
                         if (requestedPaymentId.length != 64 || !Wallet.isPaymentIdValid(requestedPaymentId)) {
                             _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
@@ -309,26 +289,19 @@ class SendViewModel : ViewModel() {
                         }
                         val integratedPaymentId =
                             Wallet
-                                .getPaymentIdFromAddress(addressField, AnonConfig.getNetworkType().value)
+                                .getPaymentIdFromAddress(input.address, AnonConfig.getNetworkType().value)
                                 .orEmpty()
                         if (integratedPaymentId.isNotEmpty()) {
                             _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
                             return@withContext null
                         }
                     }
-                    // Sweep ignores the amount; a normal send must never pass through Double or
-                    // the native parser, which can accept values the review screen did not show.
-                    val amountAtomic =
-                        if (isSweep) {
-                            0L
-                        } else {
-                            MoneroAmount.parseExact(amount)
-                                ?: throw IllegalArgumentException("invalid amount")
-                        }
-                    if (AnonConfig.viewOnly && !isSweep) {
+                    if (AnonConfig.viewOnly && !input.sweep) {
                         val viewOnlyBalance =
                             try {
                                 wallet.viewOnlyBalanceFor(owner.index)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (_: Exception) {
                                 _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
                                 return@withContext null
@@ -340,82 +313,43 @@ class SendViewModel : ViewModel() {
                     }
                     _txComposeError.postValue(null)
                     if (!requireTransport()) return@withContext null
-                    if (isSweep && selectedCoins.isEmpty()) {
-                        if (wallet.fullStatus.connectionStatus != Wallet.ConnectionStatus.ConnectionStatus_Connected) {
-                            _txComposeError.postValue(SendError.NOT_CONNECTED)
-                            return@withContext null
-                        }
-                        if (!requireTransport()) return@withContext null
-                        if (!current()) {
-                            _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
-                            return@withContext null
-                        }
-                        val pendingTx =
-                            wallet.createSweepTransaction(
-                                dstAddr = addressField,
-                                priority = PendingTransaction.Priority.Priority_Default,
-                                keyImages = arrayListOf(),
-                                paymentId = requestedPaymentId,
-                            )
-                        if (pendingTx == null || !pendingTx.getErrorString().isNullOrEmpty()) {
-                            if (pendingTx != null && wallet.getPendingTx() === pendingTx) {
-                                wallet.disposePendingTransaction()
-                            }
-                            _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
-                            return@withContext null
-                        }
-                        if (!current() || wallet.getPendingTx() !== pendingTx) {
-                            if (wallet.getPendingTx() === pendingTx) wallet.disposePendingTransaction()
-                            _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
-                            return@withContext null
-                        }
-
-                        pendingForCleanup = pendingTx
-                        writeUnsignedTransaction(owner, pendingTx)
-                        if (!current() || wallet.getPendingTx() !== pendingTx) {
-                            disposePending()
-                            _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
-                            return@withContext null
-                        }
-                        pendingForCleanup = null
-                        pendingTx
-                    } else {
-                        if (wallet.fullStatus.connectionStatus != Wallet.ConnectionStatus.ConnectionStatus_Connected) {
-                            _txComposeError.postValue(SendError.NOT_CONNECTED)
-                            return@withContext null
-                        }
-                        if (!requireTransport()) return@withContext null
-                        if (!current()) {
-                            _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
-                            return@withContext null
-                        }
-                        val pendingTx =
-                            wallet.createTransaction(
-                                dst_addr = addressField,
-                                amount = amountAtomic,
-                                sweepAll = isSweep,
-                                selectedUtxos = selectedCoins.toList(),
-                                paymentId = requestedPaymentId,
-                            )
-
-                        if (!pendingTx.getErrorString().isNullOrEmpty() ||
-                            !current() ||
-                            wallet.getPendingTx() !== pendingTx
-                        ) {
-                            if (wallet.getPendingTx() === pendingTx) wallet.disposePendingTransaction()
-                            _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
-                            return@withContext null
-                        }
-                        pendingForCleanup = pendingTx
-                        writeUnsignedTransaction(owner, pendingTx)
-                        if (!current() || wallet.getPendingTx() !== pendingTx) {
-                            disposePending()
-                            _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
-                            return@withContext null
-                        }
-                        pendingForCleanup = null
-                        pendingTx
+                    if (wallet.fullStatus.connectionStatus != Wallet.ConnectionStatus.ConnectionStatus_Connected) {
+                        _txComposeError.postValue(SendError.NOT_CONNECTED)
+                        return@withContext null
                     }
+                    if (!requireTransport()) return@withContext null
+                    if (!current()) {
+                        _txComposeError.postValue(SendError.WALLET_NOT_OPEN)
+                        return@withContext null
+                    }
+                    // A refresh can discover outputs after the interactive preflight.
+                    if (AnonConfig.viewOnly) check(!wallet.hasUnknownKeyImages())
+                    if (!current() || !requireTransport()) return@withContext null
+                    // Wallet.createTransaction selects wallet2's sweep path for either
+                    // an explicit set of outputs or an unrestricted account sweep.
+                    val pendingTx =
+                        wallet.createTransaction(
+                            dst_addr = input.address,
+                            amount = amountAtomic,
+                            sweepAll = input.sweep,
+                            selectedUtxos = selectedCoins.toList(),
+                            paymentId = requestedPaymentId,
+                        )
+                    pendingForCleanup = pendingTx
+                    ensureActive()
+                    if (!current() || wallet.getPendingTx() !== pendingTx || !pendingTx.getErrorString().isNullOrEmpty()) {
+                        _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
+                        return@withContext null
+                    }
+                    if (!requireTransport()) return@withContext null
+                    // Capture the wallet2 sweep or exact amount off Main before review opens.
+                    val nativeAmount = pendingTx.getAmount()
+                    if (!current() || wallet.getPendingTx() !== pendingTx || nativeAmount <= 0L) {
+                        _txComposeError.postValue(SendError.CONSTRUCTION_FAILED)
+                        return@withContext null
+                    }
+                    pendingForCleanup = null
+                    PreparedSendTransaction(pendingTx, nativeAmount)
                 } catch (cancelled: CancellationException) {
                     disposePending()
                     throw cancelled
@@ -431,101 +365,55 @@ class SendViewModel : ViewModel() {
         }
     }
 
-    fun handleScan(data: String) {
-        val generation = scanGeneration.incrementAndGet()
-        val owner = walletState.accountOwner.value
-        val profile = WalletSession.profile
-        val manager = WalletManager.instance
+    internal fun handleScan(
+        form: SendDraft,
+        data: String,
+    ) {
+        if (form !== draft.value || !walletState.isCurrentAccount(form.owner) || form.preparing) return
+        // Disarm a prior sweep immediately. A later edit invalidates this exact scan.
+        val waiting = SendInput()
+        form.input = waiting
         viewModelScope.launch {
             val parsed =
-                withContext(Dispatchers.Default) {
-                    if (data.isEmpty()) null else SendScreenRoute.parse(data)
+                try {
+                    withContext(Dispatchers.Default) { SendScreenRoute.parse(data) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
                 }
-            if (generation != scanGeneration.get()) return@launch
+            if (form !== draft.value || form.input !== waiting || !walletState.isCurrentAccount(form.owner)) return@launch
             if (parsed == null) {
                 _txComposeError.value = SendError.INVALID_QR
-            } else if (owner != null &&
-                WalletSession.profile == profile &&
-                WalletManager.instance === manager &&
-                walletState.isCurrentAccount(owner) &&
-                !walletState.backgroundSync &&
-                !walletState.backgroundSyncRunning
-            ) {
-                _txComposeError.value = null
-                _paymentUri.value = parsed
             } else {
-                _txComposeError.value = SendError.WALLET_NOT_OPEN
+                _txComposeError.value = null
+                form.input = SendInput.from(parsed)
             }
         }
     }
 
-    fun setSpendType(type: SpendType) {
-        _spendType.value = type
+    internal fun reportPreparationFailure() {
+        _txComposeError.value = SendError.CONSTRUCTION_FAILED
     }
 
     fun clearComposeError() {
         _txComposeError.value = null
     }
 
-    // null means an explicit selection is unresolved or invalid. An empty set
-    // allows the wallet to select outputs from the account's unlocked balance.
-    val balance =
-        MediatorLiveData<Long?>().apply {
-            addSource(_balance) { updateComputedBalance() }
-            addSource(_coinsSelected) { updateComputedBalance() }
-        }
-
-    private fun MediatorLiveData<Long?>.updateComputedBalance() {
-        val selectedCoins = _coinsSelected.value
-        val unlockedBal = _balance.value
-        value =
-            when {
-                selectedCoins == null -> {
-                    null
-                }
-
-                selectedCoins.isEmpty() -> {
-                    unlockedBal
-                }
-
-                else -> {
-                    try {
-                        selectedCoins.fold(0L) { total, coin -> Math.addExact(total, coin.amount) }
-                    } catch (_: ArithmeticException) {
-                        null
-                    }
-                }
-            }
-    }
-
-    fun clearCoins() {
-        coinsJob?.cancel()
-        coinsJob = null
-        _txComposeError.value = null
-        _coinsSelected.value = emptySet()
-    }
-
-    fun clearDraft() {
-        scanGeneration.incrementAndGet()
-        clearCoins()
-        _paymentUri.value = null
-        _spendType.value = SpendType.NORMAL
-    }
-
-    fun setCoins(coins: List<String>) {
+    internal fun setCoins(
+        form: SendDraft,
+        coins: List<String>,
+    ) {
+        val owner = form.owner
+        if (form !== draft.value || !walletState.isCurrentAccount(owner) || form.preparing) return
         coinsJob?.cancel()
         _txComposeError.value = null
-        if (coins.isEmpty()) {
-            _coinsSelected.value = emptySet()
-            return
-        }
-
-        // An unresolved or invalid selection must not become a wallet-wide sweep.
-        _coinsSelected.value = null
+        // Only a new form starts without restrictions. An invalid explicit selection
+        // cannot turn into an empty set, which would let wallet2 use the whole account.
+        form.selectedCoins = null
         val requested = coins.toSet()
-        val owner = walletState.accountOwner.value
-        if (owner == null) {
-            _txComposeError.value = SendError.WALLET_NOT_OPEN
+        if (requested.isEmpty() || requested.size != coins.size || requested.any(String::isBlank)) {
+            _txComposeError.value = SendError.CONSTRUCTION_FAILED
             return
         }
         coinsJob =
@@ -533,33 +421,21 @@ class SendViewModel : ViewModel() {
                 try {
                     val selected =
                         withContext(Dispatchers.IO) {
-                            if (!walletState.isCurrentAccount(owner)) return@withContext null
-                            val account = owner.wallet.getAccountIndex()
-                            owner.wallet
-                                .getUtxos()
-                                .filter {
-                                    it.pub_key in requested && !it.frozen && !it.spent &&
-                                        it.unlocked && it.keyImageKnown && it.amount > 0L &&
-                                        it.subaddrAccount == account
-                                }.toSet()
-                        }
-                    if (selected != null && walletState.isCurrentAccount(owner) &&
-                        selected.map { it.pub_key }.toSet() == requested
-                    ) {
-                        _coinsSelected.value = selected
-                    } else {
-                        _txComposeError.value =
-                            if (selected == null || !walletState.isCurrentAccount(owner)) {
-                                SendError.WALLET_NOT_OPEN
-                            } else {
-                                SendError.CONSTRUCTION_FAILED
+                            walletState.walletNetworkMutex.withLock {
+                                if (!walletState.isCurrentAccount(owner)) return@withLock null
+                                resolveSelectedOutputs(requested, owner.wallet.getUtxos(), owner.index)
                             }
+                        }
+                    if (form !== draft.value || !walletState.isCurrentAccount(owner)) return@launch
+                    if (selected != null) {
+                        form.selectedCoins = selected
+                    } else {
+                        _txComposeError.value = SendError.CONSTRUCTION_FAILED
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e("coin selection failed")
-                    _txComposeError.value = SendError.CONSTRUCTION_FAILED
+                } catch (_: Exception) {
+                    if (form === draft.value) _txComposeError.value = SendError.CONSTRUCTION_FAILED
                 }
             }
     }
@@ -575,115 +451,54 @@ fun SendScreen(
     onPayToMany: () -> Unit = {},
     paymentUri: SendScreenRoute? = null,
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    var addressField by rememberSaveable { mutableStateOf("") }
-    var amountField by rememberSaveable { mutableStateOf("") }
-    var paymentId by rememberSaveable { mutableStateOf("") }
-    var preparingTx by remember { mutableStateOf(false) }
-    var showCoinSelection by remember { mutableStateOf(false) }
-    var showScanner by remember { mutableStateOf(false) }
-    var qrScannerParam by remember { mutableStateOf<SpendQRExchangeParam?>(null) }
-    var keyImageResubmit by remember { mutableIntStateOf(0) }
-    var checkedAddress by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var draftOwner by remember { mutableStateOf<WalletAccount?>(null) }
-    val labelColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
-    val scope = rememberCoroutineScope()
     val sendViewModel = koinViewModel<SendViewModel>()
-    val unlockedBalance by sendViewModel.balance.observeAsState(0L)
-    val paymentUriFromScanner by sendViewModel.paymentUri.observeAsState(null)
-    val spendType by sendViewModel.spendType.observeAsState(SpendType.NORMAL)
-    val coinSelection by sendViewModel.coins.observeAsState(emptySet())
-    val coins = coinSelection.orEmpty()
-    val txComposeError by sendViewModel.txComposeError.observeAsState()
-    val view = LocalView.current
     val walletState: WalletState by inject(WalletState::class.java)
-    val owner by walletState.accountOwner.collectAsState(null)
+    val owner by walletState.accountOwner.collectAsState()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-
+    val retained by sendViewModel.draft.collectAsState()
+    val form = retained?.takeIf { !locked && it.owner == owner }
+    val input = form?.input
+    val addressField = input?.address.orEmpty()
+    val amountField = input?.amount.orEmpty()
+    val sweep = input?.sweep == true
+    val preparingTx = form?.preparing == true
+    var showCoinSelection by remember(form) { mutableStateOf(false) }
+    var showScanner by remember(form) { mutableStateOf(false) }
+    var qrScannerParam by remember(form) { mutableStateOf<SpendQRExchangeParam?>(null) }
+    var checkedAddress by remember(form) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var confirmPayToMany by remember(form) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val coinSelection = form?.selectedCoins
+    val coins = coinSelection.orEmpty()
+    var awaitingKeyImages by remember(form, input, coinSelection) { mutableStateOf<SendInput?>(null) }
+    val txComposeError by sendViewModel.txComposeError.observeAsState()
     val showIndefiniteLoading by walletState.isLoading.collectAsState(false)
-
-    val unLockedAmount =
-        Formats.getDisplayAmount(
-            unlockedBalance ?: 0L,
-        )
     val offline by walletState.offlineFlow.collectAsState(walletState.offline)
-    val hideAmounts by walletState.hideAmountsFlow.collectAsState(false)
+    val hideAmounts by walletState.hideAmountsFlow.collectAsState()
+    val unlockedBalance by walletState.unLockedBalance.collectAsState(null)
+    val availableBalance = remember(coinSelection, unlockedBalance) { selectedBalance(coinSelection, unlockedBalance) }
     val shownAmount =
-        if (offline || hideAmounts) {
-            Formats.maskAmount(unlockedBalance ?: 0L)
-        } else {
-            unLockedAmount
+        when {
+            offline || hideAmounts -> Formats.HIDDEN_AMOUNT
+            availableBalance == null -> null
+            else -> Formats.getExactDisplayAmount(availableBalance)
         }
+    val editable = form != null && !preparingTx && !showIndefiniteLoading && (paymentUri == null || form.routeApplied)
 
-    fun clearDraft() {
-        showCoinSelection = false
-        showScanner = false
-        qrScannerParam = null
-        keyImageResubmit = 0
-        addressField = ""
-        amountField = ""
-        paymentId = ""
-        checkedAddress = null
-        sendViewModel.clearDraft()
+    LaunchedEffect(form, paymentUri) {
+        if (form != null && paymentUri != null) sendViewModel.applyRoute(form, paymentUri)
     }
 
-    LaunchedEffect(locked, owner) {
-        val currentOwner = owner
-        if (locked || currentOwner == null) {
-            clearDraft()
-            draftOwner = null
-        } else if (draftOwner != null && draftOwner != currentOwner) {
-            clearDraft()
-            draftOwner = currentOwner
-        } else {
-            draftOwner = currentOwner
-        }
+    fun edit(change: (SendInput) -> SendInput) {
+        if (form == null || form.preparing || !walletState.isCurrentAccount(form.owner)) return
+        sendViewModel.clearComposeError()
+        form.input = change(form.input)
     }
 
-    LaunchedEffect(paymentUri, owner, locked) {
-        if (!locked && owner != null && paymentUri != null && paymentUri.coins.isNotEmpty()) {
-            sendViewModel.setCoins(paymentUri.coins)
-        }
-    }
-
-    LaunchedEffect(paymentUriFromScanner, locked) {
-        if (!locked) {
-            paymentUriFromScanner?.let {
-                if (it.address.isNotEmpty()) {
-                    addressField = it.address
-                }
-                amountField =
-                    if (it.amount > 0L) {
-                        MoneroAmount.format(it.amount)
-                    } else {
-                        ""
-                    }
-                paymentId = it.paymentId.orEmpty()
-            }
-        }
-    }
-
-    LaunchedEffect(paymentUri, locked) {
-        if (!locked) {
-            paymentUri?.let {
-                if (it.address.isNotEmpty()) {
-                    addressField = it.address
-                }
-                amountField =
-                    if (it.amount > 0L) {
-                        MoneroAmount.format(it.amount)
-                    } else {
-                        ""
-                    }
-                paymentId = it.paymentId.orEmpty()
-            }
-        }
-    }
-    val sweep = spendType == SpendType.SWEEP
-
-    LaunchedEffect(addressField, owner) {
+    LaunchedEffect(addressField, form) {
         val address = addressField
-        val currentOwner = owner
+        val currentOwner = form?.owner
         if (address.isBlank() || currentOwner == null) {
             checkedAddress = null
         } else {
@@ -710,8 +525,7 @@ fun SendScreen(
 
     // A result can still belong to the previous edit while validation is running.
     val addressValid = checkedAddress?.takeIf { it.first == addressField }?.second
-    val amountAtomic = MoneroAmount.parseExact(amountField)
-    val availableBalance = unlockedBalance
+    val amountAtomic = remember(input) { input?.atomicAmount() }
     val amountErrorRes: Int? =
         when {
             sweep || amountField.isBlank() -> {
@@ -731,28 +545,24 @@ fun SendScreen(
             }
         }
     val validSpend =
-        !locked && !offline && owner != null && addressValid == true && coinSelection != null &&
-            availableBalance != null && !showIndefiniteLoading && amountErrorRes == null &&
-            (sweep || (amountAtomic != null && (AnonConfig.viewOnly || amountAtomic < availableBalance)))
+        editable && !offline && addressValid == true && coinSelection != null && amountErrorRes == null &&
+            amountAtomic != null && (AnonConfig.viewOnly || (availableBalance != null && amountAtomic < availableBalance))
     val resources = LocalResources.current
 
-    fun prepare(checkKeyImages: Boolean = false) {
-        if (locked || !validSpend || preparingTx) return
-        val currentOwner = owner ?: return
+    fun prepare(checkKeyImages: Boolean) {
+        if (form == null || input == null || !validSpend || form.preparing || form.input !== input) return
+        val currentOwner = form.owner
         if (!walletState.isCurrentAccount(currentOwner)) return
-        val address = addressField
-        val amount = amountField
-        val isSweep = sweep
-        val selectedPaymentId = paymentId.ifEmpty { null }
+        val selectedPaymentId = input.paymentId
         val selectedCoins = coinSelection ?: return
-        val wallet = currentOwner.wallet
-        preparingTx = true
-        scope.launch {
+        form.preparing = true
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 if (checkKeyImages) {
                     val needsKeyImages = sendViewModel.requiresKeyImages(currentOwner) ?: return@launch
-                    if (!walletState.isCurrentAccount(currentOwner)) return@launch
+                    if (!walletState.isCurrentAccount(currentOwner) || form !== sendViewModel.draft.value) return@launch
                     if (needsKeyImages) {
+                        awaitingKeyImages = input
                         qrScannerParam =
                             SpendQRExchangeParam(
                                 exportType = ExportType.OUTPUT,
@@ -763,17 +573,10 @@ fun SendScreen(
                     }
                 }
 
-                val pendingTx =
-                    sendViewModel.prepareTransaction(
-                        currentOwner,
-                        wallet,
-                        address,
-                        amount,
-                        isSweep,
-                        selectedCoins,
-                        selectedPaymentId,
-                    )
-                if (pendingTx != null && walletState.isCurrentAccount(currentOwner) &&
+                val prepared = sendViewModel.prepareTransaction(currentOwner, input, selectedCoins)
+                val pendingTx = prepared?.transaction
+                if (prepared != null && pendingTx != null && walletState.isCurrentAccount(currentOwner) &&
+                    form === sendViewModel.draft.value && form.input === input &&
                     currentOwner.wallet.getPendingTx() === pendingTx
                 ) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -782,11 +585,14 @@ fun SendScreen(
                     navigateToReview.invoke(
                         newReviewRoute(
                             ReviewRequest(
-                                toAddress = address,
+                                toAddress = input.address,
+                                draftKind = ReviewDraftKind.SINGLE_PENDING,
+                                singleAmount = prepared.amount,
                                 wallet = currentOwner.wallet,
                                 profile = currentOwner.profile,
                                 account = currentOwner.index,
                                 paymentId = selectedPaymentId,
+                                draftTransaction = pendingTx,
                             ),
                         ),
                     )
@@ -794,25 +600,18 @@ fun SendScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                if (form === sendViewModel.draft.value) sendViewModel.reportPreparationFailure()
                 Timber.tag(TAG).e("send preparation failed")
             } finally {
-                preparingTx = false
+                form.preparing = false
             }
-        }
-    }
-
-    LaunchedEffect(keyImageResubmit) {
-        if (keyImageResubmit > 0) {
-            prepare(checkKeyImages = AnonConfig.viewOnly)
         }
     }
 
     val context = LocalContext.current
 
-    if (showCoinSelection && !locked) {
+    if (showCoinSelection && form != null && !locked) {
         ModalBottomSheet(
-            scrimColor = MaterialTheme.colorScheme.background,
-            contentColor = Color.Transparent,
             sheetState =
                 rememberBottomSheetState(
                     initialValue = SheetValue.Hidden,
@@ -845,13 +644,13 @@ fun SendScreen(
                 },
                 navigateToSpend = {
                     showCoinSelection = false
-                    sendViewModel.setCoins(it.coins)
+                    sendViewModel.setCoins(form, it.coins)
                 },
             )
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = !confirmPayToMany) {
         if (!preparingTx) onBackPress()
     }
 
@@ -871,19 +670,18 @@ fun SendScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = onPayToMany, enabled = !preparingTx) {
-                        Text(stringResource(R.string.pay_to_many))
+                    // This is the general wallet scanner. Recipient-only fields never import wallet data.
+                    IconButton(
+                        enabled = form != null && !preparingTx,
+                        onClick = {
+                            awaitingKeyImages = null
+                            showScanner = true
+                            qrScannerParam = null
+                        },
+                    ) {
+                        Icon(AnonIcons.Scan, contentDescription = stringResource(R.string.scan))
                     }
                 },
-            )
-        },
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier.padding(
-                        bottom = 12.dp,
-                    ),
             )
         },
     ) { padding ->
@@ -893,218 +691,198 @@ fun SendScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = CenterHorizontally,
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_anon),
-                        contentDescription = stringResource(R.string.app_logo, stringResource(R.string.app_name)),
-                        modifier =
-                            Modifier
-                                .size(110.dp),
-                    )
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(220.dp),
-                        strokeWidth = 2.dp,
-                    )
-                }
+                CircularProgressIndicator(modifier = Modifier.size(WalletLayout.touch))
                 Text(
                     stringResource(R.string.constructing_transaction),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier.padding(WalletLayout.gutter).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         } else {
             Column(
                 modifier =
                     Modifier
+                        .fillMaxSize()
                         .padding(padding)
                         .imePadding()
-                        .padding(bottom = 0.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.Start,
+                        .verticalScroll(rememberScrollState()),
+                horizontalAlignment = CenterHorizontally,
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier =
                         Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
+                            .widthIn(max = WalletLayout.maxWidth)
+                            .fillMaxWidth()
+                            .padding(WalletLayout.gutter),
+                    verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
                 ) {
                     WalletProgressIndicator()
-                    ListItem(
-                        content = {
-                            Text(
-                                text = stringResource(R.string.address),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+                    OutlinedTextField(
+                        value = addressField,
+                        onValueChange = { value -> edit { it.editAddress(value) } },
+                        label = { Text(stringResource(R.string.address)) },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = robotoMonoFamily),
+                        enabled = editable,
+                        minLines = 2,
+                        maxLines = 6,
+                        isError = addressValid == false,
+                        supportingText = {
+                            if (addressValid == false) Text(stringResource(R.string.invalid_address))
                         },
-                        supportingContent = {
-                            OutlinedTextField(
-                                value = addressField,
-                                label = { Text(stringResource(R.string.address)) },
-                                shape = MaterialTheme.shapes.medium,
-                                minLines = 4,
-                                isError = addressValid == false,
-                                supportingText = {
-                                    if (addressValid == false) {
-                                        Text(stringResource(R.string.invalid_address))
-                                    }
-                                },
-                                enabled = !showIndefiniteLoading,
-                                onValueChange = {
-                                    addressField = it.trim()
-                                    paymentId = ""
-                                    sendViewModel.clearComposeError()
-                                },
-                                keyboardOptions =
-                                    KeyboardOptions(
-                                        imeAction = ImeAction.Next,
-                                    ),
-                                placeholder = {
-                                    Text(
-                                        text = "",
-                                        color = labelColor,
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-
-                    ListItem(
-                        content = {
-                            Text(
-                                text = stringResource(R.string.amount),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        },
-                        supportingContent = {
-                            OutlinedTextField(
-                                value = amountField,
-                                label = { Text(stringResource(R.string.amount)) },
-                                shape = MaterialTheme.shapes.medium,
-                                isError = amountErrorRes != null,
-                                supportingText = {
-                                    amountErrorRes?.let {
-                                        Text(stringResource(it))
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                keyboardOptions =
-                                    KeyboardOptions(
-                                        imeAction = ImeAction.Next,
-                                        keyboardType = KeyboardType.Decimal,
-                                    ),
-                                enabled = !showIndefiniteLoading,
-                                onValueChange = {
-                                    amountField = it.trim()
-                                    sendViewModel.clearComposeError()
-                                },
-                            )
-                        },
-                    )
-                    Text(
-                        if (sweep) {
-                            stringResource(R.string.sweeping_balance_amount, shownAmount)
-                        } else {
-                            stringResource(R.string.available_balance_amount, shownAmount)
-                        },
+                        keyboardOptions = KeyboardOptions(imeAction = if (sweep) ImeAction.Done else ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelMedium,
                     )
+                    input?.paymentId?.let {
+                        Text(stringResource(R.string.payment_id), style = MaterialTheme.typography.titleMedium)
+                        Text(it, style = MaterialTheme.typography.bodyMedium, fontFamily = robotoMonoFamily)
+                    }
+                    if (!sweep) {
+                        OutlinedTextField(
+                            value = amountField,
+                            onValueChange = { value -> edit { it.editAmount(value) } },
+                            label = { Text(stringResource(R.string.payment_amount_xmr)) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = robotoMonoFamily),
+                            enabled = editable,
+                            singleLine = true,
+                            isError = amountErrorRes != null,
+                            supportingText = {
+                                amountErrorRes?.let { Text(stringResource(it)) }
+                            },
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    imeAction = ImeAction.Done,
+                                    keyboardType = KeyboardType.Decimal,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (shownAmount != null) {
+                        Text(
+                            stringResource(
+                                if (sweep) R.string.sweeping_balance_amount else R.string.available_balance_amount,
+                                shownAmount,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     FilterChip(
                         selected = sweep,
-                        enabled = !offline,
-                        onClick = {
-                            amountField =
-                                if (!sweep) {
-                                    sendViewModel.setSpendType(SpendType.SWEEP)
-                                    if (hideAmounts || offline) "" else unLockedAmount
-                                } else {
-                                    sendViewModel.setSpendType(SpendType.NORMAL)
-                                    ""
-                                }
-                        },
+                        enabled = editable && !offline && coinSelection != null,
+                        onClick = { edit { it.toggleSweep() } },
                         label = { Text(stringResource(R.string.sweep_all)) },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        modifier = Modifier.heightIn(min = WalletLayout.touch),
                     )
-                    IconButton(
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        onClick = {
-                            showScanner = true
-                            qrScannerParam = null
-                        },
-                    ) {
-                        Icon(AnonIcons.Scan, contentDescription = stringResource(R.string.scan))
-                    }
-
-                    txComposeError?.let { sendError ->
+                    if (sweep) {
                         Text(
-                            text = stringResource(sendError.messageRes),
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-
-                    if (coins.isNotEmpty()) {
-                        Text(
-                            text =
-                                pluralStringResource(
-                                    R.plurals.coins_selected_count,
-                                    coins.size,
-                                    coins.size,
-                                ),
-                            modifier =
-                                Modifier
-                                    .align(CenterHorizontally)
-                                    .padding(
-                                        horizontal = 16.dp,
-                                        vertical = 8.dp,
-                                    ).clickable {
-                                        showCoinSelection = true
-                                    }.padding(horizontal = 16.dp),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
+                            stringResource(R.string.payment_sweep_notice),
                             color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                }
-                AnonOutlineButton(
-                    enabled = validSpend,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 16.dp,
-                            ),
-                    onClick = { prepare(checkKeyImages = AnonConfig.viewOnly) },
-                ) {
-                    Text(stringResource(R.string.next))
+                    if (coins.isNotEmpty() || (form != null && coinSelection == null && txComposeError != null)) {
+                        TextButton(
+                            enabled = editable && !offline,
+                            onClick = { showCoinSelection = true },
+                            modifier = Modifier.heightIn(min = WalletLayout.touch),
+                        ) {
+                            Text(
+                                if (coins.isEmpty()) {
+                                    stringResource(R.string.coins)
+                                } else {
+                                    pluralStringResource(R.plurals.coins_selected_count, coins.size, coins.size)
+                                },
+                            )
+                        }
+                    }
+                    val error =
+                        when {
+                            locked -> null
+                            offline -> R.string.payment_offline
+                            txComposeError != null -> txComposeError?.messageRes
+                            owner == null && !showIndefiniteLoading -> R.string.wallet_not_open
+                            else -> null
+                        }
+                    error?.let {
+                        Text(
+                            stringResource(it),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    AnonOutlineButton(
+                        enabled = validSpend,
+                        modifier = Modifier.fillMaxWidth().padding(top = WalletLayout.gap),
+                        onClick = { prepare(checkKeyImages = AnonConfig.viewOnly) },
+                    ) {
+                        Text(stringResource(R.string.review_payment))
+                    }
+                    TextButton(
+                        onClick = {
+                            if (payToManyRequiresSelectionConfirmation(coinSelection)) {
+                                confirmPayToMany = true
+                            } else {
+                                onPayToMany()
+                            }
+                        },
+                        enabled = editable,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = WalletLayout.touch),
+                    ) {
+                        Text(stringResource(R.string.pay_to_many))
+                    }
                 }
             }
         }
     }
 
-    if (showScanner && !locked) {
+    if (confirmPayToMany && form != null && !locked) {
+        CenteredAlertDialog(
+            onDismissRequest = { confirmPayToMany = false },
+            title = { Text(stringResource(R.string.pay_to_many_selection_title)) },
+            text = { Text(stringResource(R.string.pay_to_many_selection_body)) },
+            dismissButton = {
+                TextButton(onClick = { confirmPayToMany = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmPayToMany = false
+                        if (form === sendViewModel.draft.value && editable &&
+                            walletState.isCurrentAccount(form.owner)
+                        ) {
+                            onPayToMany()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.pay_to_many_selection_continue))
+                }
+            },
+        )
+    }
+
+    if (showScanner && form != null && !locked) {
         URQRScanner(
             onQRCodeScanned = {
+                awaitingKeyImages = null
                 showScanner = false
-                sendViewModel.handleScan(it)
+                sendViewModel.handleScan(form, it)
             },
             onDismiss = {
+                awaitingKeyImages = null
                 showScanner = false
             },
-            onURResult = {
-                when (it.getOrNull()) {
+            onURResult = { result ->
+                val requested = awaitingKeyImages
+                awaitingKeyImages = null
+                if (form !== sendViewModel.draft.value || !walletState.isCurrentAccount(form.owner)) {
+                    showScanner = false
+                    return@URQRScanner
+                }
+                when (result.getOrNull()) {
                     ImportEvents.IMPORT_OUTPUTS -> {
                         showScanner = false
                         qrScannerParam =
@@ -1116,31 +894,43 @@ fun SendScreen(
                     }
 
                     ImportEvents.IMPORT_KEY_IMAGES -> {
-                        keyImageResubmit++
+                        // A manual import must not start a different payment.
+                        if (AnonConfig.viewOnly && requested === form.input && form.selectedCoins == coinSelection) {
+                            prepare(checkKeyImages = true)
+                        } else {
+                            android.widget.Toast
+                                .makeText(context, R.string.key_images_imported, android.widget.Toast.LENGTH_LONG)
+                                .show()
+                        }
                     }
 
                     ImportEvents.IMPORT_UNSIGNED_TX -> {
-                        val currentOwner = owner
-                        if (!AnonConfig.viewOnly && currentOwner != null &&
-                            walletState.isCurrentAccount(currentOwner)
-                        ) {
-                            navigateToReview.invoke(
-                                newReviewRoute(
-                                    ReviewRequest(
-                                        toAddress = addressField,
-                                        wallet = currentOwner.wallet,
-                                        profile = currentOwner.profile,
-                                        account = currentOwner.index,
+                        val currentOwner = form.owner
+                        if (!AnonConfig.viewOnly && walletState.isCurrentAccount(currentOwner)) {
+                            val unsigned = currentOwner.wallet.getUnsginedTx()
+                            if (unsigned != null &&
+                                currentOwner.wallet.getUnsignedTxAccount() == currentOwner.index
+                            ) {
+                                navigateToReview.invoke(
+                                    newReviewRoute(
+                                        ReviewRequest(
+                                            toAddress = "",
+                                            draftKind = ReviewDraftKind.UNSIGNED_IMPORT,
+                                            wallet = currentOwner.wallet,
+                                            profile = currentOwner.profile,
+                                            account = currentOwner.index,
+                                            draftTransaction = unsigned,
+                                        ),
                                     ),
-                                ),
-                            )
+                                )
+                            }
                         }
                     }
 
                     null -> {
                         val message =
                             resources.getString(
-                                (it.exceptionOrNull() as? QrImportException)?.messageRes
+                                (result.exceptionOrNull() as? QrImportException)?.messageRes
                                     ?: R.string.invalid_qr_code,
                             )
                         android.widget.Toast
@@ -1158,6 +948,7 @@ fun SendScreen(
         QRExchangeScreen(
             params = qrScannerParam!!,
             onBackPressed = {
+                awaitingKeyImages = null
                 qrScannerParam = null
             },
             onNavigateToHome = {

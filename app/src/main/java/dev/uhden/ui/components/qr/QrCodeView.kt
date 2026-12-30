@@ -21,35 +21,39 @@ package dev.uhden.ui.components.qr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.google.zxing.qrcode.encoder.ByteMatrix
 import dev.uhden.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val defaultEncoder = ZxingQrEncoder()
 
 /**
- * Renders a QR code from [data], based on https://github.com/lightsparkdev/compose-qr-code.
- *
- * @param data The data to encode into a QR code.
- * @param modifier The Compose modifier to apply to the QR code.
- * @param colors The color palette to use for the QR code; defaults to black and white.
- * @param dotShape The shape of individual dots; defaults to square.
- * @param encoder Encoder injected so tests can stub QR encoding.
- * @param overlayContent Optional content overlaid on the center, limited to 25% of the QR size.
- * @param contentDescription Optional generic accessibility label, never the encoded payload.
+ * Renders a QR code based on https://github.com/lightsparkdev/compose-qr-code.
+ * Discard the previous matrix immediately when the request changes. [contentDescription]
+ * describes the control, never the address, keys or other contents.
  */
 @Composable
 fun QrCodeView(
@@ -61,95 +65,108 @@ fun QrCodeView(
     overlayContent: (@Composable () -> Unit)? = null,
     contentDescription: String? = null,
 ) {
+    var matrix by remember(data, encoder) { mutableStateOf<ByteMatrix?>(null) }
+    var loading by remember(data, encoder) { mutableStateOf(true) }
+    LaunchedEffect(data, encoder) {
+        matrix =
+            try {
+                withContext(Dispatchers.Default) { encoder.encode(data) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        loading = false
+    }
+    val encoded = matrix
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        QrCodeView(
-            data,
-            modifier = Modifier.fillMaxSize(),
-            colors = colors,
-            dotShape = dotShape,
-            encoder = encoder,
-            contentDescription = contentDescription,
-        )
-        if (overlayContent != null) {
-            Box(modifier = Modifier.fillMaxSize(fraction = 0.25f)) {
-                overlayContent()
+        if (loading) {
+            CircularProgressIndicator()
+        } else if (encoded == null) {
+            Text(stringResource(R.string.invalid_qr_code))
+        } else {
+            QrMatrixView(
+                matrix = encoded,
+                modifier = Modifier.fillMaxSize(),
+                colors = colors,
+                dotShape = dotShape,
+                contentDescription = contentDescription,
+            )
+            if (overlayContent != null) {
+                Box(modifier = Modifier.fillMaxSize(fraction = 0.25f)) { overlayContent() }
             }
         }
     }
 }
 
-/**
- * Draws the encoded module matrix. Finder patterns are drawn separately to retain
- * their concentric structure when the other modules use a circular shape.
- */
+/** Static and animated codes share the same quiet zone and square module rendering. */
 @Composable
-fun QrCodeView(
-    data: String,
+internal fun QrMatrixView(
+    matrix: ByteMatrix,
     modifier: Modifier = Modifier,
     colors: QrCodeColors = QrCodeColors.default(),
     dotShape: DotShape = DotShape.Square,
-    encoder: QrEncoder = defaultEncoder,
     contentDescription: String? = null,
+    onEncodingFailed: () -> Unit = {},
 ) {
-    val encodedData = remember(data, encoder) { encoder.encode(data) }
-    val describedModifier =
-        if (contentDescription != null) {
-            modifier.semantics { this.contentDescription = contentDescription }
-        } else {
-            modifier
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val geometry = qrGeometry(constraints.maxWidth, constraints.maxHeight, matrix.width)
+        if (geometry == null || matrix.width != matrix.height) {
+            LaunchedEffect(matrix) { onEncodingFailed() }
+            Text(stringResource(R.string.invalid_qr_code))
+            return@BoxWithConstraints
         }
-
-    if (encodedData == null) {
-        Box(describedModifier.background(colors.background), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.invalid_qr_code), color = colors.foreground)
-        }
-        return
-    }
-    Canvas(modifier = describedModifier.background(colors.background)) {
-        encodedData.let { matrix ->
-            val cellSize = size.width / matrix.width
-            for (x in 0 until matrix.width) {
+        val canvas = Modifier.fillMaxSize().background(colors.background)
+        Canvas(
+            modifier =
+                if (contentDescription == null) {
+                    canvas
+                } else {
+                    canvas.semantics {
+                        this.contentDescription = contentDescription
+                    }
+                },
+        ) {
+            val cellSize = geometry.cell.toFloat()
+            val side = matrix.width * cellSize
+            inset(
+                left = geometry.left.toFloat(),
+                top = geometry.top.toFloat(),
+                right = size.width - geometry.left - side,
+                bottom = size.height - geometry.top - side,
+            ) {
                 for (y in 0 until matrix.height) {
-                    if (matrix.get(x, y) != 1.toByte() || isFinderCell(x, y, matrix.width)) continue
-                    when (dotShape) {
-                        DotShape.Square -> {
-                            drawRect(
-                                color = colors.foreground,
-                                topLeft = Offset(x * cellSize, y * cellSize),
-                                size = Size(cellSize, cellSize),
-                            )
-                        }
+                    for (x in 0 until matrix.width) {
+                        if (matrix.get(x, y).toInt() != 1) continue
+                        when (dotShape) {
+                            DotShape.Square -> {
+                                drawRect(
+                                    color = colors.foreground,
+                                    topLeft = Offset(x * cellSize, y * cellSize),
+                                    size = Size(cellSize, cellSize),
+                                )
+                            }
 
-                        DotShape.Circle -> {
-                            drawCircle(
-                                color = colors.foreground,
-                                center =
-                                    Offset(
-                                        x * cellSize + cellSize / 2,
-                                        y * cellSize + cellSize / 2,
-                                    ),
-                                radius = cellSize / 2,
-                            )
+                            DotShape.Circle -> {
+                                if (!isFinderCell(x, y, matrix.width)) {
+                                    drawCircle(
+                                        color = colors.foreground,
+                                        center = Offset((x + 0.5f) * cellSize, (y + 0.5f) * cellSize),
+                                        radius = cellSize / 2,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                if (dotShape == DotShape.Circle) drawFinderSquares(cellSize, colors, dotShape)
             }
-            drawFinderSquares(cellSize, colors, dotShape)
         }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-fun QrCodeViewPreview() {
-    QrCodeView(
-        "test",
-        modifier = Modifier.size(400.dp),
-        colors =
-            QrCodeColors(
-                background = Color.White,
-                foreground = Color.Black,
-            ),
-        dotShape = DotShape.Square,
-    )
+private fun QrCodeViewPreview() {
+    QrCodeView("test", modifier = Modifier.size(300.dp))
 }

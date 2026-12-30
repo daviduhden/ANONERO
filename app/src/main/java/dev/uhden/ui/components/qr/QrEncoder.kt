@@ -23,6 +23,7 @@ import com.google.zxing.WriterException
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.ByteMatrix
 import com.google.zxing.qrcode.encoder.Encoder
+import kotlinx.coroutines.CancellationException
 
 /** Encodes a string into a QR code ByteMatrix. */
 interface QrEncoder {
@@ -31,15 +32,41 @@ interface QrEncoder {
 
 /** ZXing encoder with medium error correction and UTF-8 input. */
 class ZxingQrEncoder : QrEncoder {
-    override fun encode(qrData: String): ByteMatrix? =
-        try {
+    override fun encode(qrData: String): ByteMatrix? {
+        // Bound oversized input before ZXing allocates the character bit stream.
+        if (qrData.isEmpty() || qrData.length > 8192) return null
+        return try {
             Encoder
                 .encode(
                     qrData,
                     ErrorCorrectionLevel.M,
                     mapOf(EncodeHintType.CHARACTER_SET to "UTF-8"),
                 ).matrix
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: WriterException) {
             null
+        } catch (_: RuntimeException) {
+            null
         }
+    }
+}
+
+/** Integer-aligned modules leave at least four white modules on each side. */
+internal data class QrGeometry(
+    val left: Int,
+    val top: Int,
+    val cell: Int,
+)
+
+internal fun qrGeometry(
+    width: Int,
+    height: Int,
+    modules: Int,
+): QrGeometry? {
+    if (modules !in 1..177 || width <= 0 || height <= 0) return null
+    val cell = minOf(width, height) / (modules + 8)
+    if (cell == 0) return null
+    val side = modules * cell
+    return QrGeometry((width - side) / 2, (height - side) / 2, cell)
 }

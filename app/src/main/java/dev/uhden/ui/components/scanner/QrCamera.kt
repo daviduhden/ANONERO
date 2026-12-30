@@ -113,6 +113,24 @@ import java.util.concurrent.Executors
 
 private const val TAG = "QrCamera"
 
+/**
+ * Deliver a decoded scan result before dismissing the scanner.
+ *
+ * Callers can reject callbacks once their scanner is closed, so dismissal must not
+ * withhold a result that the active preview already accepted. Dismissal still runs if
+ * delivery throws.
+ */
+internal fun deliverScanResult(
+    deliver: () -> Unit,
+    dismiss: () -> Unit,
+) {
+    try {
+        deliver()
+    } finally {
+        dismiss()
+    }
+}
+
 @Composable
 fun QRScannerDialog(
     modifier: Modifier = Modifier,
@@ -179,13 +197,17 @@ private fun QRScannerDialogContent(
         Box(Modifier.padding(0.dp)) {
             QRScanner(
                 onDismiss = onDismiss,
-                onQRCodeScanned = {
-                    onDismiss.invoke()
-                    onQRCodeScanned.invoke(it)
+                onQRCodeScanned = { code ->
+                    deliverScanResult(
+                        deliver = { onQRCodeScanned.invoke(code) },
+                        dismiss = onDismiss,
+                    )
                 },
                 onUrRusult = { result ->
-                    onDismiss()
-                    onUrRusult(result)
+                    deliverScanResult(
+                        deliver = { onUrRusult(result) },
+                        dismiss = onDismiss,
+                    )
                 },
                 modifier = Modifier.fillMaxSize(),
             )
