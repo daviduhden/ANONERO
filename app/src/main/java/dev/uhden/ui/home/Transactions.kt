@@ -174,7 +174,7 @@ private fun WalletActivity(
     val current = owner != null && walletState.isCurrentAccount(owner)
     val accountLabel =
         if (!hidden && current) {
-            accounts.firstOrNull { it.index == owner?.index }?.label?.takeIf { it.isNotBlank() }
+            accounts.firstOrNull { it.index == owner.index }?.label?.takeIf { it.isNotBlank() }
         } else {
             null
         }
@@ -199,7 +199,7 @@ private fun WalletActivity(
     }
 
     fun refresh(rescan: Boolean) {
-        if (refreshing || !canRefresh || owner == null || !walletState.isCurrentAccount(owner)) return
+        if (refreshing || owner == null || !canRefresh || !walletState.isCurrentAccount(owner)) return
         refreshing = true
         scope.launch {
             val accepted =
@@ -480,7 +480,7 @@ private fun WalletActivity(
                 } else {
                     // Positional lazy keys keep transaction hashes out of saved list state.
                     itemsIndexed(rows) { index, tx ->
-                        if (tx.accountIndex != owner?.index) return@itemsIndexed
+                        if (tx.accountIndex != owner.index) return@itemsIndexed
                         if (historyOnly) HistoryDayHeader(rows, index, zone)
                         with(sharedTransitionScope) {
                             val hash = tx.hash?.takeIf { it.isNotBlank() }
@@ -490,7 +490,7 @@ private fun WalletActivity(
                                 } else {
                                     Modifier
                                         .clickable(onClickLabel = stringResource(R.string.transaction_details)) {
-                                            if (owner != null && walletState.isCurrentAccount(owner)) onItemClick(tx)
+                                            if (walletState.isCurrentAccount(owner)) onItemClick(tx)
                                         }.sharedElement(
                                             rememberSharedContentState(key = hash),
                                             animatedVisibilityScope = animatedContentScope,

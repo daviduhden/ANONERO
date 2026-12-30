@@ -471,8 +471,8 @@ data class LwsConfig(
             val loaded =
                 LwsConfig(
                     enabled = enabled == true,
-                    host = normalizeHost(host as? String ?: ""),
-                    port = port as? Int ?: DEFAULT_PORT,
+                    host = normalizeHost(host ?: ""),
+                    port = port ?: DEFAULT_PORT,
                     useTls = tls == true,
                 )
             val complete = enabled is Boolean && host is String && port is Int && tls is Boolean

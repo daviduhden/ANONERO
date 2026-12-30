@@ -122,14 +122,14 @@ internal fun WalletOverview(
             modifier = Modifier.padding(WalletLayout.gutter),
             verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
         ) {
-            val label = if (!hidden && current) accounts.firstOrNull { it.index == owner?.index }?.label else null
+            val label = if (!hidden && current) accounts.firstOrNull { it.index == owner.index }?.label else null
             TextButton(
                 onClick = { navigateTo(AccountsRoute) },
                 modifier = Modifier.heightIn(min = WalletLayout.touch),
             ) {
                 Text(
                     text =
-                        if (current && owner != null) {
+                        if (current) {
                             label?.takeIf { it.isNotBlank() } ?: stringResource(R.string.account_default_label, owner.index)
                         } else {
                             stringResource(R.string.accounts)

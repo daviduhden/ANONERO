@@ -161,6 +161,16 @@ class LwsPersistenceTest {
         assertEquals(initial, LwsConfig.load(store.prefs, WalletProfile.MAIN))
 
         store.failCommits(2)
+        val markerOnly =
+            assertThrows(IllegalStateException::class.java) {
+                LwsConfig.save(store.prefs, LwsConfig(false, "main.example.onion", 8443), WalletProfile.MAIN)
+            }
+        assertTrue(markerOnly.message?.contains("persist LWS") == true)
+        assertNull(LwsConfig.loadForSession(store.prefs, WalletProfile.MAIN))
+        assertTrue(store.prefs.contains(LwsConfig.repairPreferenceKey(WalletProfile.MAIN)))
+
+        LwsConfig.save(store.prefs, initial, WalletProfile.MAIN)
+        store.failCommits(3)
         val failure =
             assertThrows(IllegalStateException::class.java) {
                 LwsConfig.save(store.prefs, LwsConfig(false, "main.example.onion", 8443), WalletProfile.MAIN)

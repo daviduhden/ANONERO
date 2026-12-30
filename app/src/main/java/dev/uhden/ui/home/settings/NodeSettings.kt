@@ -697,7 +697,7 @@ fun NodeListItem(
                     }
                 Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
                 if (connected) {
-                    status?.daemonHeight?.takeIf { it > 0L }?.let {
+                    status.daemonHeight.takeIf { it > 0L }?.let {
                         Text(stringResource(R.string.daemon_height, it.toString()), style = MaterialTheme.typography.bodyMedium)
                     }
                 } else {

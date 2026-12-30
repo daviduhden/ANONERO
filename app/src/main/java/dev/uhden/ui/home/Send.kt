@@ -554,7 +554,7 @@ fun SendScreen(
         val currentOwner = form.owner
         if (!walletState.isCurrentAccount(currentOwner)) return
         val selectedPaymentId = input.paymentId
-        val selectedCoins = coinSelection ?: return
+        val selectedCoins = coinSelection
         form.preparing = true
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
