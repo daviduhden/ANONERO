@@ -27,9 +27,9 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.StringRes
-import androidx.core.content.edit
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
 
 /*
@@ -70,12 +70,37 @@ object LocaleController {
         apply(context, load(prefs))
     }
 
-    fun setLanguage(
-        activity: Activity,
+    /** Run on IO before requesting a configuration change on the main thread. */
+    @Synchronized
+    internal fun saveLanguage(
         prefs: SharedPreferences,
         language: AppLanguage,
+    ): Boolean {
+        val previous = prefs.safeString(PREFS_LANGUAGE, null)
+        if (saveTag(prefs, language.tag)) return true
+        // A failed commit can still replace the locale used by the next Activity.
+        saveTag(prefs, previous)
+        return false
+    }
+
+    private fun saveTag(
+        prefs: SharedPreferences,
+        tag: String?,
+    ): Boolean =
+        try {
+            prefs.commitEdit {
+                if (tag == null) remove(PREFS_LANGUAGE) else putString(PREFS_LANGUAGE, tag)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            false
+        }
+
+    internal fun applyLanguage(
+        activity: Activity,
+        language: AppLanguage,
     ) {
-        prefs.edit(commit = true) { putString(PREFS_LANGUAGE, language.tag) }
         apply(activity, language)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             activity.recreate()

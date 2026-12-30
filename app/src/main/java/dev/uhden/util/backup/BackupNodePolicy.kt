@@ -17,6 +17,7 @@
 
 package dev.uhden.util.backup
 
+import dev.uhden.model.NetworkType
 import dev.uhden.network.NodeSelectionPolicy
 
 /**
@@ -56,4 +57,12 @@ internal object BackupNodePolicy {
     }
 
     fun normalizePort(port: Int): Int? = port.takeIf { it in 1..65535 }
+
+    /**
+     * Parses legacy NodeBackup network metadata in either the persisted display spelling
+     * (`mainnet`) or the historical backup spelling (`NetworkType_Mainnet`). Blank,
+     * unknown or wrong values return null and are not imported as candidates.
+     */
+    fun parseNetworkType(raw: String?): NetworkType? =
+        NetworkType.entries.firstOrNull { it.name == raw || it.toString() == raw }
 }

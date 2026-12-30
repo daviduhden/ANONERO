@@ -27,14 +27,13 @@ import dev.uhden.model.Backup
 import dev.uhden.model.BackupMeta
 import dev.uhden.model.BackupPayload
 import dev.uhden.model.NeroKeyPayload
+import dev.uhden.model.NetworkType
 import dev.uhden.model.NodeBackup
 import dev.uhden.model.Wallet
 import dev.uhden.model.WalletBackup
 import dev.uhden.model.WalletManager
 import dev.uhden.model.node.Node
-import dev.uhden.model.node.NodeFields
 import dev.uhden.network.NodeNetwork
-import dev.uhden.network.NodeSelectionPolicy
 import dev.uhden.network.ProxyEndpoint
 import dev.uhden.network.TransportController
 import dev.uhden.services.WalletState
@@ -52,8 +51,7 @@ import dev.uhden.util.WalletKey
 import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletProfileStore
 import dev.uhden.util.WalletSession
-import dev.uhden.util.commitEdit
-import dev.uhden.util.nodePreferenceKey
+import dev.uhden.util.WrappedSecretState
 import dev.uhden.util.safeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -70,10 +68,60 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.lang.ref.WeakReference
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class NetworkMismatchException : Exception()
+
+/**
+ * Restored nodes are optional suggestions. Rebuild only the public endpoint from
+ * validated fields, without reusing credentials, trust, name or other metadata.
+ * A serialized per-record network, when present, must match [network].
+ */
+internal fun restoredNodeCandidate(
+    rawHost: String?,
+    rawPort: Int,
+    tls: Boolean,
+    network: NetworkType,
+    recordNetwork: NetworkType? = null,
+): Node? {
+    if (recordNetwork != null && recordNetwork != network) return null
+    val host = BackupNodePolicy.normalizeHost(rawHost) ?: return null
+    val port = BackupNodePolicy.normalizePort(rawPort) ?: return null
+    val hostNetwork = NodeNetwork.fromHost(host)
+    return Node().apply {
+        this.host = host
+        rpcPort = port
+        useTls = tls || (hostNetwork == NodeNetwork.CLEARNET && !ProxyEndpoint.isLoopback(host))
+        username = ""
+        password = ""
+        trusted = false
+        networkType = network
+    }
+}
+
+/**
+ * Legacy NodeBackup records carry network metadata as strings plus an onion flag.
+ * Skip them when that metadata is malformed or does not match the build network.
+ */
+internal fun restoredLegacyNodeCandidate(
+    legacy: NodeBackup,
+    network: NetworkType,
+): Node? {
+    if (BackupNodePolicy.parseNetworkType(legacy.networkType) != network) return null
+    val host = BackupNodePolicy.normalizeHost(legacy.host) ?: return null
+    val hostIsOnion = NodeNetwork.fromHost(host) == NodeNetwork.ONION
+    if (legacy.isOnion != hostIsOnion) return null
+    return restoredNodeCandidate(
+        rawHost = host,
+        rawPort = legacy.rpcPort,
+        tls = false,
+        network = network,
+        recordNetwork = network,
+    )
+}
 
 /**
  * Encrypted backup export and restore.
@@ -95,9 +143,8 @@ object BackupHelper {
     private var pendingExtractionCleanup: File? = null
 
     private const val BACKUP_VERSION = 4
-    const val BUFFER = 2048
     private const val TAG = "BackUpHelper"
-    private const val MAX_ENCRYPTED_BACKUP_BYTES = BackupArchive.MAX_TOTAL_BYTES + 64L * 1024L
+    internal const val MAX_ENCRYPTED_BACKUP_BYTES = BackupArchive.MAX_TOTAL_BYTES + 64L * 1024L
     private const val MAX_DECRYPTED_BACKUP_BYTES = BackupArchive.MAX_TOTAL_BYTES + 1024L * 1024L
     val walletPrefs: SharedPreferences by inject(
         SharedPreferences::class.java,
@@ -210,9 +257,15 @@ object BackupHelper {
             )
 
         // A PIN-keyed copy cannot validate the original seed phrase by opening
-        // the wallet. Only that case needs a salted verifier inside the archive.
+        // the wallet. Only a genuinely absent wrapped secret needs a salted verifier
+        // inside the archive; corrupt or unreadable references fail closed instead.
         checkOwner()
-        val w = if (WalletKey.exists(context, walletName)) WalletKey.load(context, walletName) else null
+        val w =
+            when (WalletKey.state(context, walletName)) {
+                WrappedSecretState.ABSENT -> null
+                WrappedSecretState.PRESENT -> WalletKey.load(context, walletName)
+                WrappedSecretState.CORRUPT -> throw IllegalStateException("Wrapped wallet secret is corrupt")
+            }
         val backUpPayload =
             BackupPayload(
                 version = BACKUP_VERSION,
@@ -227,19 +280,17 @@ object BackupHelper {
         // also remove the live Tor cache and the cache log file while Tor may be running.
         AnonConfig.clearSpendCacheFiles(context)
         activePreview = null
-        listOf("tmp_backup", "backup", "backup.zip", "backup.anon", "tmp_extract").forEach { name ->
-            File(context.cacheDir, name).deleteRecursively()
+        check(!manager.hasUnmanagedWalletIn(scratch)) { "Previous backup wallet remains open" }
+        listOf("tmp_backup", "backup.zip", "backup.anon", "tmp_extract").forEach { name ->
+            BackupArchive.removeExtractionDirectory(File(context.cacheDir, name))
         }
 
-        val tmpBackupDir = File(context.cacheDir, "tmp_backup")
-        if (tmpBackupDir.exists()) {
-            tmpBackupDir.deleteRecursively()
-        }
+        val tmpBackupDir = scratch
         // Keep the unencrypted ZIP inside the transient tmp_backup directory so a crash
         // between zip() and encryptFile() is cleaned by the startup purge. Never leave the
         // seed-bearing archive in the cache root.
         val backupFile = File(tmpBackupDir, "backup.zip")
-        tmpBackupDir.mkdirs()
+        check(tmpBackupDir.mkdir()) { "Could not create fresh backup staging" }
         try {
             val tmpBackupFile = File(tmpBackupDir, "anon.json")
             tmpBackupFile.writeText(json)
@@ -265,7 +316,7 @@ object BackupHelper {
                         )
                     }.forEach {
                         checkOwner()
-                        it.copyTo(File(tmpBackupDir, it.name), overwrite = true)
+                        BackupArchive.copyEntry(it, File(tmpBackupDir, it.name), ::checkOwner)
                     }
                 checkOwner()
                 // The live wallet is keyed to the device secret W, which exists only in this
@@ -309,27 +360,29 @@ object BackupHelper {
                     wallet.startRefresh()
                 }
             }
-            if (!testBackUp(tmpBackupDir)) {
-                throw java.io.IOException("Backup is missing required wallet files")
-            }
-            val files =
-                tmpBackupDir.listFiles()?.map { it.absolutePath }?.toTypedArray()
-                    ?: throw java.io.IOException("Could not list backup files")
-            val backupCacheDir = File(context.cacheDir, "backup")
-            if (!backupCacheDir.exists()) {
-                backupCacheDir.mkdirs()
-            }
-            // A neutral filename avoids putting the product name and local activity
-            // timestamp into a user-selected destination.
-            val backupFileEncrypted = File(backupCacheDir, "backup.anon")
-
-            zip(files, backupFile.absolutePath)
+            val files = BackupArchive.requireExportable(tmpBackupDir, walletName)
+            checkOwner()
+            zip(files, backupFile, ::checkOwner)
+            requireBackupSize(backupFile, MAX_DECRYPTED_BACKUP_BYTES)
             checkOwner()
             val staged = File(tmpBackupDir, "encrypted.anon")
-            EncryptUtil.encryptFile(archivePassword, backupFile, staged)
-            checkOwner()
-            check(staged.renameTo(backupFileEncrypted)) { "Could not publish backup" }
-            return backupFileEncrypted.absolutePath
+            // Separate in-flight grants without exposing a unique name to the document provider.
+            val root = File(context.cacheDir, "backup").toPath()
+            check(!Files.isSymbolicLink(root))
+            Files.createDirectories(root)
+            val backupCacheDir = Files.createTempDirectory(root, "export-").toFile()
+            val backupFileEncrypted = File(backupCacheDir, "backup.anon")
+            var published = false
+            try {
+                EncryptUtil.encryptFile(archivePassword, backupFile, staged)
+                requireBackupSize(staged, MAX_ENCRYPTED_BACKUP_BYTES)
+                checkOwner()
+                check(staged.renameTo(backupFileEncrypted)) { "Could not publish backup" }
+                published = true
+                return backupFileEncrypted.absolutePath
+            } finally {
+                if (!published) backupCacheDir.delete()
+            }
         } finally {
             // wallet2 may still write this copy after a failed close. Preserve its
             // files inside tmp_backup until an explicit close retry or process restart.
@@ -345,14 +398,18 @@ object BackupHelper {
     fun testBackUp(destinationDir: File): Boolean = BackupArchive.isValidDirectory(destinationDir, WalletProfile.MAIN.walletName)
 
     private fun zip(
-        files: Array<String>,
-        zipFileName: String,
+        files: List<File>,
+        destination: File,
+        checkCurrent: () -> Unit,
     ) {
-        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFileName))).use { output ->
-            files.forEach { path ->
-                File(path).inputStream().buffered(BUFFER).use { input ->
-                    output.putNextEntry(ZipEntry(File(path).name))
-                    input.copyTo(output, BUFFER)
+        var total = 0L
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(destination))).use { output ->
+            files.forEach { file ->
+                checkCurrent()
+                val size = requireBackupSize(file, BackupArchive.MAX_ENTRY_BYTES)
+                Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
+                    output.putNextEntry(ZipEntry(file.name))
+                    total += copyBackupBytes(input, output, BackupArchive.MAX_TOTAL_BYTES - total, size, checkCurrent)
                     output.closeEntry()
                 }
             }
@@ -497,6 +554,7 @@ object BackupHelper {
             previewOwner.ensureActive()
             val context = requireNotNull(AnonConfig.context)
             val extractDestination = File(context.cacheDir, "tmp_extract")
+            val operation = currentCoroutineContext()
             activePreview = null
             pendingExtractionCleanup = extractDestination
             try {
@@ -511,18 +569,9 @@ object BackupHelper {
                                 ?: throw java.io.IOException("Could not open backup")
                         input.use { source ->
                             destFile.outputStream().use { out ->
-                                val buffer = ByteArray(EncryptUtil.BUFFER_SIZE)
-                                var copied = 0L
-                                while (true) {
-                                    val read = source.read(buffer)
-                                    if (read < 0) break
-                                    if (read > 0) {
-                                        copied += read
-                                        if (copied > MAX_ENCRYPTED_BACKUP_BYTES) {
-                                            throw java.io.IOException("Backup file is too large")
-                                        }
-                                        out.write(buffer, 0, read)
-                                    }
+                                copyBackupBytes(source, out, MAX_ENCRYPTED_BACKUP_BYTES) {
+                                    previewOwner.ensureActive()
+                                    operation.ensureActive()
                                 }
                             }
                         }
@@ -610,7 +659,7 @@ object BackupHelper {
             RestoreTarget.requireEmpty(
                 directory = File(context.filesDir, "wallets"),
                 walletName = WalletProfile.MAIN.walletName,
-                hasWrappedSecret = WalletKey.exists(context, WalletProfile.MAIN.walletName),
+                hasWrappedSecret = WalletKey.state(context, WalletProfile.MAIN.walletName) != WrappedSecretState.ABSENT,
                 hasCredentials =
                     walletPrefs.contains(PREFS_PIN_HASH) ||
                         walletPrefs.contains(PREFS_PASSPHRASE_HASH) || walletPrefs.contains(RESTORE_HEIGHT),
@@ -626,63 +675,14 @@ object BackupHelper {
             val wallet = backupPayload.backup.wallet
             val restoreHeight = wallet.restoreHeight ?: 0L
             require(restoreHeight in 0..MAX_RESTORE_HEIGHT) { "Invalid restore height" }
-            val v1Node = backupPayload.backup.node
-            val nodes = backupPayload.backup.nodes
-            val expectedNetworkType = AnonConfig.getNetworkType()
-
-            fun normalizedTls(
-                host: String,
-                useTls: Boolean,
-            ): Boolean =
-                useTls ||
-                    (NodeNetwork.fromHost(host) == NodeNetwork.CLEARNET && !ProxyEndpoint.isLoopback(host))
-            // Backup JSON is untrusted. Do not let a malformed host or port reach wallet2
-            // or SharedPreferences; drop invalid records and keep the wallet restore.
-            val v1Host = BackupNodePolicy.normalizeHost(v1Node.host)
-            val v1Port = BackupNodePolicy.normalizePort(v1Node.rpcPort)
-            val v1Candidate =
-                if (v1Host != null && v1Port != null) {
-                    Node().apply {
-                        host = v1Host
-                        rpcPort = v1Port
-                        username = v1Node.username
-                        password = v1Node.password
-                        useTls = normalizedTls(v1Host, false)
-                        trusted = false
-                        networkType = expectedNetworkType
-                    }
-                } else {
-                    null
-                }
-            val activeV1 =
-                v1Candidate?.takeIf {
-                    NodeSelectionPolicy.accepts(transportController.config.value, it, expectedNetworkType)
-                }
-            val safeNodes =
-                nodes.mapNotNull { node ->
-                    val host = BackupNodePolicy.normalizeHost(node.host) ?: return@mapNotNull null
-                    val port = BackupNodePolicy.normalizePort(node.rpcPort) ?: return@mapNotNull null
-                    node.host = host
-                    node.rpcPort = port
-                    node.useTls = normalizedTls(host, node.useTls)
-                    node.trusted = false
-                    node.networkType = expectedNetworkType
-                    node
-                }
-            if (safeNodes.size != nodes.size) {
-                Timber.tag(TAG).w("restore: dropped malformed backup node records")
-            }
-            val hasSharedNodeSettings = (v1Host != null && v1Port != null) || safeNodes.isNotEmpty()
-            if (hasSharedNodeSettings && !WalletProfileStore.isDecoyTargetEmpty(context, walletPrefs)) {
-                // Shared RPC/node preferences belong to the device. Never overwrite or merge
-                // them while a decoy target exists; fail closed instead.
-                Timber.tag(TAG).w("restore: shared node settings blocked by another profile")
-                return false
-            }
-
+            // No archive can authorize a connection, including authenticated legacy
+            // backups. The onboarding screen asks the user to select a route and node.
+            currentCoroutineContext().ensureActive()
             val main = WalletProfile.MAIN.walletName
             val installed =
                 manager.withWalletPathClosed(File(anonDir, main).path) {
+                    WalletProfileStore.resetEndpointConsent(walletPrefs, WalletProfile.MAIN, keepOnboardingNode = false)
+                    transportController.reloadProfile(WalletProfile.MAIN)
                     BackupArchive.installWalletFiles(extractDestination, anonDir, main)
                     true
                 }
@@ -709,39 +709,35 @@ object BackupHelper {
                     }
                     return false
                 }
-                // Persist node settings only after the wallet is bound. A failed restore must
-                // not leave a malicious or stale v1 node as the active configuration.
+                // The shared catalog is optional. Skip it on ambiguous ownership or
+                // any decoy state, and never roll back a bound wallet on catalog failure.
                 try {
-                    var nodesStored = true
-                    val activeNode = activeV1 ?: v1Candidate?.takeIf { safeNodes.isEmpty() }
-                    if (activeNode != null && activeV1 != null) {
-                        val persisted =
-                            walletPrefs.commitEdit {
-                                putString(nodePreferenceKey(NodeFields.RPC_HOST, WalletProfile.MAIN), activeNode.host)
-                                putBoolean(nodePreferenceKey(NodeFields.NODE_TLS, WalletProfile.MAIN), activeNode.useTls)
-                                putInt(nodePreferenceKey(NodeFields.RPC_PORT, WalletProfile.MAIN), activeNode.rpcPort)
-                                putString(nodePreferenceKey(NodeFields.RPC_USERNAME, WalletProfile.MAIN), activeNode.username)
-                                putString(nodePreferenceKey(NodeFields.RPC_PASSWORD, WalletProfile.MAIN), activeNode.password)
-                                putString(
-                                    nodePreferenceKey(NodeFields.RPC_NETWORK, WalletProfile.MAIN),
-                                    expectedNetworkType.toString(),
-                                )
+                    if (WalletProfileStore.isDecoyTargetEmpty(context, walletPrefs)) {
+                        val network = AnonConfig.getNetworkType()
+                        val legacy = backupPayload.backup.node
+                        val candidates = buildSet {
+                            restoredLegacyNodeCandidate(legacy, network)?.let { add(it) }
+                            for (node in backupPayload.backup.nodes) {
+                                restoredNodeCandidate(
+                                    rawHost = node.host,
+                                    rawPort = node.rpcPort,
+                                    tls = node.useTls,
+                                    network = network,
+                                    recordNetwork = node.networkType,
+                                )?.let { add(it) }
                             }
-                        if (!persisted) nodesStored = false
+                        }
+                        for (candidate in candidates) {
+                            if (!nodeRepository.addItem(candidate)) {
+                                Timber.tag(TAG).w("Could not save optional backup nodes")
+                                break
+                            }
+                        }
                     }
-                    safeNodes.forEach { if (!nodeRepository.addItem(it)) nodesStored = false }
-                    if (activeNode != null) {
-                        if (!nodeRepository.addItem(activeNode)) nodesStored = false
-                    }
-                    if (!nodesStored) {
-                        Timber.tag(TAG).w("restore: failed to persist backup node settings")
-                    }
-                } catch (e: CancellationException) {
-                    throw e
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
-                    // The wallet is already restored and bound; a node-list failure must not
-                    // remove it. The user can configure a node from Settings.
-                    Timber.tag(TAG).w("restore: failed to persist backup node settings")
+                    Timber.tag(TAG).w("Could not save optional backup nodes")
                 }
                 return true
             }

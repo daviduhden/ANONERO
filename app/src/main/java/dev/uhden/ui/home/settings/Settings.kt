@@ -19,25 +19,28 @@
 package dev.uhden.ui.home.settings
 
 import android.content.SharedPreferences
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,24 +56,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
-import com.dokar.sonner.ToastType
-import com.dokar.sonner.Toaster
-import com.dokar.sonner.rememberToasterState
 import dev.uhden.AnonConfig
 import dev.uhden.BuildConfig
 import dev.uhden.R
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
 import dev.uhden.ui.components.SettingsActionItem
-import dev.uhden.ui.components.SettingsSectionHeader
+import dev.uhden.ui.components.SettingsChoiceRow
+import dev.uhden.ui.components.SettingsGroup
 import dev.uhden.ui.components.SettingsSwitchItem
 import dev.uhden.ui.home.LockScreen
 import dev.uhden.ui.home.LockScreenMode
@@ -88,6 +88,8 @@ import dev.uhden.ui.onboard.PinSetup
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.ThemeMode
 import dev.uhden.ui.theme.ThemeStore
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.AppLanguage
 import dev.uhden.util.LocaleController
 import dev.uhden.util.PinHash
@@ -100,16 +102,55 @@ import dev.uhden.util.WalletProfileStore
 import dev.uhden.util.WalletSession
 import dev.uhden.util.commitEdit
 import dev.uhden.util.safeString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
-import timber.log.Timber
 
 typealias NavigateTo<T> = (to: T) -> Unit
 
-private const val TAG = "SettingsPage"
+/**
+ * Called under WalletProfileStore's provisioning guard. Even a failed
+ * commit can replace the active PIN in memory. Restore that exact gate
+ * before releasing the guard and never treat rollback as a successful edit.
+ */
+internal fun SharedPreferences.replacePinHash(
+    key: String,
+    replacement: String,
+): Boolean {
+    val previous = safeString(key, null)
+    if (previous.isNullOrEmpty() || replacement.isEmpty()) return false
+    var saved = false
+    try {
+        saved = commitEdit { putString(key, replacement) }
+        return saved
+    } finally {
+        if (!saved) commitEdit { putString(key, previous) }
+    }
+}
+
+private fun updateWalletPin(
+    owner: WalletPinSession,
+    newPin: String,
+    walletState: WalletState,
+    prefs: SharedPreferences,
+): Boolean =
+    WalletProfileStore.tryProfileMutation(onBusy = { false }) {
+        val context = AnonConfig.context ?: return@tryProfileMutation false
+        val other = if (owner.profile.isDecoy) WalletProfile.MAIN else WalletProfile.DECOY
+        val otherKey = WalletProfileStore.pinHashKey(other)
+        val otherHash = prefs.safeString(otherKey, null)
+        if ((prefs.contains(otherKey) && (otherHash.isNullOrEmpty() || PinHash.matches(newPin, otherHash))) ||
+            !WalletKey.exists(context, owner.profile.walletName)
+        ) {
+            return@tryProfileMutation false
+        }
+        val hash = PinHash.hash(newPin)
+        owner.current() && !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
+            prefs.replacePinHash(WalletProfileStore.pinHashKey(owner.profile), hash)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,415 +160,352 @@ fun SettingsPage(
     navigateTo: (param: Any) -> Unit = {},
 ) {
     val prefs = koinInject<SharedPreferences>(named(WALLET_PREFERENCES))
-    val toastState = rememberToasterState()
+    val walletState = koinInject<WalletState>()
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val stealthEnabled by StealthMode.enabled.collectAsState()
+    val stealthAutoLock by StealthMode.autoLockEnabled.collectAsState()
+    val themeMode by ThemeStore.mode.collectAsState()
+    var language by remember { mutableStateOf(LocaleController.load(prefs)) }
+    val activity = LocalActivity.current
+    val settingsScope = rememberCoroutineScope()
     var showLockScreen by remember { mutableStateOf(false) }
     var pinChangeOwner by remember { mutableStateOf<WalletPinSession?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var stealthEnabled by remember { mutableStateOf(StealthMode.isEnabled(prefs)) }
-    var stealthAutoLock by remember { mutableStateOf(StealthMode.autoLock(prefs)) }
-    val themeMode by ThemeStore.mode.collectAsState()
-    val language = remember { LocaleController.load(prefs) }
-    val activity = LocalActivity.current
-    val pinChangedMessage = stringResource(R.string.pin_changed_success)
-    val pinChangeErrorMessage = stringResource(R.string.pin_change_error)
+    var notice by remember { mutableStateOf<Int?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val editable = !locked && !saving
 
-    // Dialogs are windows of their own and draw above the lock screen overlay. If the
-    // wallet locks while one is open, close it: otherwise whoever picks the phone up
-    // next finds the new-PIN prompt on top of the lock and sets a PIN of their own.
-    val walletState = koinInject<WalletState>()
-    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
-    val settingsScope = rememberCoroutineScope()
-    var pinChangeInProgress by remember { mutableStateOf(false) }
+    BackHandler(enabled = saving) {}
+
+    // Dialogs are separate windows. Revoke PIN verification and drop all
+    // pending dialogs before the wallet can become interactive again.
     LaunchedEffect(locked) {
         if (locked) {
             showLockScreen = false
             pinChangeOwner = null
             showThemeDialog = false
             showLanguageDialog = false
+            notice = null
         }
     }
 
-    if (showLockScreen && !locked) {
-        Dialog(
-            properties =
-                DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    dismissOnClickOutside = true,
-                    dismissOnBackPress = true,
-                    decorFitsSystemWindows = false,
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                ),
-            onDismissRequest = {
-                showLockScreen = false
-            },
-        ) {
-            LockScreen(
-                mode = LockScreenMode.VERYFY_PIN,
-                modifier = Modifier.fillMaxHeight(0.95f),
-                onCancel = { showLockScreen = false },
-                onVerified = { owner, _, _ ->
-                    showLockScreen = false
-                    pinChangeOwner = owner
-                },
-            )
+    fun saveSetting(
+        failure: Int = R.string.settings_save_failed,
+        afterSave: () -> Unit = {},
+        persist: () -> Boolean,
+    ) {
+        if (saving || walletState.backgroundSync || walletState.backgroundSyncRunning) return
+        saving = true
+        settingsScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { persist() }
+                if (!walletState.backgroundSync) {
+                    if (saved) afterSave() else notice = failure
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (!walletState.backgroundSync) notice = failure
+            } finally {
+                saving = false
+                pinChangeOwner = null
+            }
         }
     }
+
     val owner = pinChangeOwner
-    if (owner != null && !locked) {
+    if ((showLockScreen || owner != null) && !locked) {
+        fun cancelPinChange() {
+            if (!saving) {
+                showLockScreen = false
+                pinChangeOwner = null
+            }
+        }
         Dialog(
             properties =
                 DialogProperties(
                     usePlatformDefaultWidth = false,
-                    dismissOnClickOutside = true,
-                    dismissOnBackPress = true,
+                    dismissOnClickOutside = !saving,
+                    dismissOnBackPress = !saving,
                     decorFitsSystemWindows = false,
                     securePolicy = SecureFlagPolicy.SecureOn,
                 ),
-            onDismissRequest = {
-                if (!pinChangeInProgress) pinChangeOwner = null
-            },
+            onDismissRequest = ::cancelPinChange,
         ) {
-            PinSetup(
-                changePin = true,
-                onBackPress = { if (!pinChangeInProgress) pinChangeOwner = null },
-                onNext = { newPin ->
-                    if (!pinChangeInProgress) {
-                        pinChangeInProgress = true
-                        settingsScope.launch {
-                            // setPassword and the Keystore/wallet checks are blocking native
-                            // or file operations; never run them on the main thread.
-                            val changed =
-                                withContext(Dispatchers.IO) {
-                                    try {
-                                        WalletProfileStore.tryProfileMutation(onBusy = { false }) {
-                                            val context = AnonConfig.context ?: return@tryProfileMutation false
-                                            val other = if (owner.profile.isDecoy) WalletProfile.MAIN else WalletProfile.DECOY
-                                            val otherHash = prefs.safeString(WalletProfileStore.pinHashKey(other), null)
-                                            if ((!otherHash.isNullOrEmpty() && PinHash.matches(newPin, otherHash)) ||
-                                                !WalletKey.exists(context, owner.profile.walletName)
-                                            ) {
-                                                return@tryProfileMutation false
-                                            }
-                                            val hash = PinHash.hash(newPin)
-                                            owner.current() && !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
-                                                prefs.commitEdit { putString(WalletProfileStore.pinHashKey(owner.profile), hash) }
-                                        }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        // Do not log wallet2's raw error text.
-                                        Timber.tag(TAG).e("PIN change failed")
-                                        false
-                                    }
-                                }
-                            if (changed) {
-                                toastState.show(pinChangedMessage, type = ToastType.Success)
-                            } else {
-                                toastState.show(pinChangeErrorMessage, type = ToastType.Error)
+            when {
+                saving -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                owner == null -> {
+                    LockScreen(
+                        mode = LockScreenMode.VERYFY_PIN,
+                        modifier = Modifier.fillMaxHeight(0.95f),
+                        onCancel = ::cancelPinChange,
+                        onVerified = { session, _, _ ->
+                            if (showLockScreen && session.current() && !walletState.backgroundSync) {
+                                showLockScreen = false
+                                pinChangeOwner = session
                             }
-                            pinChangeOwner = null
-                            pinChangeInProgress = false
-                        }
+                        },
+                    )
+                }
+                else -> {
+                    PinSetup(
+                        changePin = true,
+                        onBackPress = ::cancelPinChange,
+                        onNext = { newPin ->
+                            if (pinChangeOwner === owner) {
+                                saveSetting(
+                                    failure = R.string.pin_change_error,
+                                    afterSave = { notice = R.string.pin_changed_success },
+                                ) { updateWalletPin(owner, newPin, walletState, prefs) }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+    if (showThemeDialog && !locked) {
+        SettingsChoiceDialog(
+            title = stringResource(R.string.theme),
+            options = ThemeMode.entries,
+            selected = themeMode,
+            label = { themeLabel(it) },
+            onDismiss = { showThemeDialog = false },
+            onSelect = { mode ->
+                showThemeDialog = false
+                if (themeMode != mode) saveSetting { ThemeStore.set(prefs, mode) }
+            },
+        )
+    }
+    if (showLanguageDialog && !locked) {
+        SettingsChoiceDialog(
+            title = stringResource(R.string.language),
+            options = AppLanguage.entries,
+            selected = language,
+            label = { stringResource(it.labelRes) },
+            onDismiss = { showLanguageDialog = false },
+            onSelect = { option ->
+                showLanguageDialog = false
+                if (activity != null && language != option) {
+                    saveSetting(
+                        afterSave = {
+                            LocaleController.applyLanguage(activity, option)
+                            language = option
+                        },
+                    ) { LocaleController.saveLanguage(prefs, option) }
+                }
+            },
+        )
+    }
+    if (!locked) {
+        notice?.let { message ->
+            CenteredAlertDialog(
+                onDismissRequest = { notice = null },
+                title = { Text(stringResource(R.string.settings), style = MaterialTheme.typography.titleMedium) },
+                text = {
+                    Text(
+                        stringResource(message),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { notice = null }, modifier = Modifier.heightIn(min = WalletLayout.touch)) {
+                        Text(stringResource(R.string.close))
                     }
                 },
             )
         }
     }
 
-    if (showThemeDialog && !locked) {
-        CenteredAlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text(stringResource(R.string.theme)) },
-            text = {
-                Column {
-                    ThemeMode.entries.forEach { mode ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .selectable(
-                                        selected = themeMode == mode,
-                                        role = Role.RadioButton,
-                                        onClick = {
-                                            ThemeStore.set(prefs, mode)
-                                            showThemeDialog = false
-                                        },
-                                    ).padding(vertical = 8.dp),
-                        ) {
-                            RadioButton(
-                                selected = themeMode == mode,
-                                onClick = null,
-                            )
-                            Text(themeLabel(mode))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showThemeDialog = false }) {
-                    Text(stringResource(R.string.close))
-                }
-            },
-        )
-    }
-
-    if (showLanguageDialog && !locked) {
-        CenteredAlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            title = { Text(stringResource(R.string.language)) },
-            text = {
-                Column {
-                    AppLanguage.entries.forEach { option ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .selectable(
-                                        selected = language == option,
-                                        role = Role.RadioButton,
-                                        onClick = {
-                                            showLanguageDialog = false
-                                            if (activity != null && option != language) {
-                                                LocaleController.setLanguage(activity, prefs, option)
-                                            }
-                                        },
-                                    ).padding(vertical = 8.dp),
-                        ) {
-                            RadioButton(
-                                selected = language == option,
-                                onClick = null,
-                            )
-                            Text(stringResource(option.labelRes))
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text(stringResource(R.string.close))
-                }
-            },
-        )
-    }
-
-    Toaster(
-        state = toastState,
-        maxVisibleToasts = 2,
-        alignment = Alignment.TopCenter,
-        darkTheme = true,
-    )
     Scaffold(
         modifier = modifier,
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(
-                        onClick = onBackPress,
-                    ) {
+                    IconButton(onClick = onBackPress, enabled = editable) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
-                title = {
-                    Text(stringResource(R.string.settings))
-                },
+                title = { Text(stringResource(R.string.settings)) },
             )
         },
-    ) {
+    ) { padding ->
         Box(
-            modifier =
-                Modifier
-                    .padding(it)
-                    .fillMaxSize(),
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Column {
-                LazyColumn(
-                    modifier =
-                        Modifier
-                            .padding(
-                                horizontal = 12.dp,
-                            ),
-                ) {
-                    item {
-                        SettingsSectionHeader(stringResource(R.string.settings_appearance_privacy))
-                    }
-                    item {
+            LazyColumn(
+                modifier = Modifier.widthIn(max = WalletLayout.maxWidth).fillMaxWidth(),
+                contentPadding = PaddingValues(start = WalletLayout.gutter, end = WalletLayout.gutter, bottom = WalletLayout.section),
+                verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+            ) {
+                item {
+                    SettingsGroup(stringResource(R.string.settings_appearance_privacy)) {
                         SettingsSwitchItem(
                             title = stringResource(R.string.stealth_mode),
-                            checked = stealthEnabled,
                             supporting = stringResource(R.string.stealth_mode_supporting),
+                            checked = stealthEnabled,
+                            enabled = editable,
                             onCheckedChange = { enabled ->
-                                if (StealthMode.setEnabled(prefs, enabled)) {
-                                    stealthEnabled = enabled
-                                    if (enabled) walletState.setHideAmounts(true)
-                                } else {
-                                    stealthEnabled = StealthMode.isEnabled(prefs)
-                                }
+                                if (enabled) walletState.setHideAmounts(true)
+                                saveSetting(failure = R.string.privacy_save_failed) { StealthMode.setEnabled(prefs, enabled) }
                             },
                         )
-                    }
-                    item {
                         SettingsSwitchItem(
                             title = stringResource(R.string.auto_lock_stealth),
-                            checked = stealthAutoLock,
                             supporting = stringResource(R.string.auto_lock_stealth_supporting),
+                            checked = stealthAutoLock,
+                            enabled = editable,
                             onCheckedChange = { enabled ->
-                                if (StealthMode.setAutoLock(prefs, enabled)) {
-                                    stealthAutoLock = enabled
-                                } else {
-                                    stealthAutoLock = StealthMode.autoLock(prefs)
-                                }
+                                saveSetting(failure = R.string.privacy_save_failed) { StealthMode.setAutoLock(prefs, enabled) }
                             },
                         )
-                    }
-                    item {
                         SettingsActionItem(
                             title = stringResource(R.string.theme),
                             supporting = themeLabel(themeMode),
+                            enabled = editable,
                             onClick = { showThemeDialog = true },
                         )
-                    }
-                    item {
                         SettingsActionItem(
                             title = stringResource(R.string.language),
                             supporting = stringResource(language.labelRes),
+                            enabled = editable && activity != null,
                             onClick = { showLanguageDialog = true },
                         )
                     }
-                    if (!offline) {
-                        item {
-                            SettingsSectionHeader(stringResource(R.string.settings_connection))
-                        }
-                    }
-                    if (!offline) {
-                        item {
-                            HorizontalDivider(
-                                thickness = 2.5.dp,
-                            )
-                            SettingsMenuItem(
-                                title = stringResource(R.string.settings_node_settings),
-                                onClick = {
-                                    navigateTo(SettingsNodeRoute)
-                                },
-                            )
-                            HorizontalDivider(
-                                thickness = 2.5.dp,
-                            )
-                        }
-                    }
-                    item {
-                        SettingsMenuItem(title = stringResource(R.string.settings_network_nodes), onClick = {
-                            navigateTo(NetworkSettingsRoute)
-                        })
-                        HorizontalDivider(
-                            thickness = 2.5.dp,
+                }
+                item {
+                    SettingsGroup(stringResource(R.string.settings_connection)) {
+                        SettingsActionItem(
+                            title = stringResource(R.string.settings_network_nodes),
+                            enabled = editable,
+                            onClick = { navigateTo(NetworkSettingsRoute) },
                         )
-                    }
-                    item {
+                        if (!offline) {
+                            SettingsActionItem(
+                                title = stringResource(R.string.settings_node_settings),
+                                enabled = editable,
+                                onClick = { navigateTo(SettingsNodeRoute) },
+                            )
+                        }
                         SettingsActionItem(
                             title = stringResource(R.string.lws_settings_title),
                             supporting = stringResource(R.string.lws_settings_supporting),
+                            enabled = editable,
                             onClick = { navigateTo(LwsSettingsRoute) },
-                        )
-                        HorizontalDivider(thickness = 2.5.dp)
-                    }
-                    item {
-                        SettingsSectionHeader(stringResource(R.string.settings_security))
-                    }
-                    item {
-                        SettingsActionItem(
-                            title = stringResource(R.string.accounts_settings_title),
-                            supporting = stringResource(R.string.accounts_settings_supporting),
-                            onClick = { navigateTo(AccountsRoute) },
-                        )
-                        HorizontalDivider(thickness = 2.5.dp)
-                    }
-                    item {
-                        SettingsActionItem(
-                            title = stringResource(R.string.sign_verify_settings_title),
-                            supporting = stringResource(R.string.sign_verify_settings_supporting),
-                            onClick = { navigateTo(SignVerifyRoute) },
-                        )
-                        HorizontalDivider(thickness = 2.5.dp)
-                    }
-                    if (!AnonConfig.viewOnly) {
-                        item {
-                            SettingsMenuItem(title = stringResource(R.string.settings_seed), onClick = {
-                                navigateTo(SettingsViewSeedRoute)
-                            })
-                            HorizontalDivider(
-                                thickness = 2.5.dp,
-                            )
-                        }
-                    }
-                    item {
-                        SettingsMenuItem(title = stringResource(R.string.settings_change_pin), onClick = {
-                            showLockScreen = true
-                        })
-                        HorizontalDivider(
-                            thickness = 2.5.dp,
-                        )
-                    }
-                    if (!WalletSession.isDecoy && !AnonConfig.viewOnly) {
-                        item {
-                            SettingsMenuItem(title = stringResource(R.string.settings_export_backup), onClick = {
-                                navigateTo(SettingsExportBackUp)
-                            })
-                            HorizontalDivider(
-                                thickness = 2.5.dp,
-                            )
-                        }
-                    }
-                    if (!WalletSession.isDecoy && !AnonConfig.viewOnly) {
-                        item {
-                            SettingsActionItem(
-                                title = stringResource(R.string.decoy_settings_title),
-                                supporting = stringResource(R.string.decoy_settings_supporting),
-                                onClick = { navigateTo(DecoySettingsRoute) },
-                            )
-                            HorizontalDivider(thickness = 2.5.dp)
-                        }
-                    }
-                    item {
-                        SettingsMenuItem(
-                            title = stringResource(R.string.settings_secure_wipe),
-                            onClick = {
-                                navigateTo(SecureWipeRoute)
-                            },
-                        )
-                        HorizontalDivider(
-                            thickness = 2.5.dp,
-                        )
-                    }
-                    item {
-                        Text(
-                            stringResource(R.string.settings_app_version, stringResource(R.string.app_name), BuildConfig.VERSION_NAME),
-                            style =
-                                MaterialTheme.typography.labelLarge.copy(
-                                    color =
-                                        MaterialTheme.colorScheme.onBackground.copy(
-                                            alpha = 0.6f,
-                                        ),
-                                    fontSize = 12.sp,
-                                ),
-                            textAlign = TextAlign.Center,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = stringResource(R.string.logs),
-                                    ) { navigateTo(SettingsLogs) }
-                                    .padding(vertical = 20.dp, horizontal = 8.dp),
                         )
                     }
                 }
+                item {
+                    SettingsGroup(stringResource(R.string.wallet_title)) {
+                        SettingsActionItem(
+                            title = stringResource(R.string.accounts_settings_title),
+                            supporting = stringResource(R.string.accounts_settings_supporting),
+                            enabled = editable,
+                            onClick = { navigateTo(AccountsRoute) },
+                        )
+                        SettingsActionItem(
+                            title = stringResource(if (AnonConfig.viewOnly) R.string.verify_signature else R.string.sign_verify_settings_title),
+                            supporting = stringResource(R.string.sign_verify_settings_supporting),
+                            enabled = editable,
+                            onClick = { navigateTo(SignVerifyRoute) },
+                        )
+                    }
+                }
+                item {
+                    SettingsGroup(stringResource(R.string.settings_security)) {
+                        SettingsActionItem(
+                            title = stringResource(R.string.settings_change_pin),
+                            enabled = editable,
+                            onClick = { showLockScreen = true },
+                        )
+                        if (!AnonConfig.viewOnly) {
+                            SettingsActionItem(
+                                title = stringResource(R.string.settings_seed),
+                                enabled = editable,
+                                onClick = { navigateTo(SettingsViewSeedRoute) },
+                            )
+                            if (!WalletSession.isDecoy) {
+                                SettingsActionItem(
+                                    title = stringResource(R.string.settings_export_backup),
+                                    enabled = editable,
+                                    onClick = { navigateTo(SettingsExportBackUp) },
+                                )
+                                SettingsActionItem(
+                                    title = stringResource(R.string.decoy_settings_title),
+                                    supporting = stringResource(R.string.decoy_settings_supporting),
+                                    enabled = editable,
+                                    onClick = { navigateTo(DecoySettingsRoute) },
+                                )
+                            }
+                        }
+                        SettingsActionItem(
+                            title = stringResource(R.string.settings_secure_wipe),
+                            supporting = stringResource(R.string.settings_wipe_supporting),
+                            destructive = true,
+                            enabled = editable,
+                            onClick = { navigateTo(SecureWipeRoute) },
+                        )
+                    }
+                }
+                item {
+                    SettingsActionItem(
+                        title = stringResource(R.string.view_logs),
+                        supporting = stringResource(R.string.settings_app_version, stringResource(R.string.app_name), BuildConfig.VERSION_NAME),
+                        supportingStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = robotoMonoFamily),
+                        enabled = editable,
+                        onClick = { navigateTo(SettingsLogs) },
+                    )
+                }
             }
+            if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
+}
+
+@Composable
+private fun <T> SettingsChoiceDialog(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+    var submitted by remember { mutableStateOf(false) }
+    CenteredAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { option ->
+                    SettingsChoiceRow(
+                        label = label(option),
+                        selected = selected == option,
+                        enabled = !submitted,
+                        onSelect = {
+                            if (!submitted) {
+                                submitted = true
+                                onSelect(option)
+                            }
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = WalletLayout.touch)) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
 }
 
 @Composable
@@ -536,20 +514,8 @@ private fun themeLabel(mode: ThemeMode): String =
         ThemeMode.SYSTEM -> stringResource(R.string.theme_system)
         ThemeMode.LIGHT -> stringResource(R.string.theme_light)
         ThemeMode.DARK -> stringResource(R.string.theme_dark)
+        ThemeMode.OLED -> stringResource(R.string.theme_oled)
     }
-
-@Composable
-fun SettingsMenuItem(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit = {},
-    title: String = "",
-) {
-    SettingsActionItem(
-        title = title,
-        onClick = onClick,
-        modifier = modifier,
-    )
-}
 
 @Preview(device = "id:pixel_5")
 @Composable

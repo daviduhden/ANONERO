@@ -19,27 +19,24 @@
 package dev.uhden.ui.home.settings
 
 import android.content.SharedPreferences
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -47,19 +44,23 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -77,25 +78,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.dokar.sonner.ToastType
-import com.dokar.sonner.Toaster
-import com.dokar.sonner.rememberToasterState
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import dev.uhden.model.Wallet
 import dev.uhden.model.WalletManager
 import dev.uhden.model.node.Node
 import dev.uhden.model.node.NodeFields
@@ -104,12 +100,16 @@ import dev.uhden.network.NodeSelectionPolicy
 import dev.uhden.network.TransportConfig
 import dev.uhden.network.TransportController
 import dev.uhden.services.AnonWalletHandler
+import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
 import dev.uhden.store.NodesRepository
-import dev.uhden.ui.components.DaemonStatus
+import dev.uhden.ui.components.CenteredAlertDialog
+import dev.uhden.ui.components.SettingsSectionHeader
 import dev.uhden.ui.components.WalletProgressIndicator
-import dev.uhden.ui.theme.AnonNeroTheme
-import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.components.walletContentWidth
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
+import dev.uhden.util.LwsConfig
 import dev.uhden.util.WalletSession
 import dev.uhden.util.nodePreferenceKey
 import dev.uhden.util.safeBoolean
@@ -120,17 +120,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import org.koin.java.KoinJavaComponent.inject
 import timber.log.Timber
-import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "NodeSettings"
 
@@ -140,6 +141,8 @@ enum class NodeValidationError(
     EMPTY_URL(R.string.url_cannot_be_empty),
     INVALID_URL(R.string.invalid_url),
     LWS_ACTIVE(R.string.disable_lws_restart),
+    LWS_REPAIR(R.string.network_lws_repair),
+    TRANSPORT_INVALID(R.string.network_error_config),
     CONNECT_FAILED(R.string.connection_failed),
     STORAGE_UNAVAILABLE(R.string.node_storage_unavailable),
     NETWORK_MISMATCH(R.string.node_network_mismatch),
@@ -161,7 +164,13 @@ class NodeSettingsViewModel(
     val nodes: StateFlow<List<Node>> = _nodes
     val transportConfig: StateFlow<TransportConfig> = transportController.config
 
+    private val _busy = MutableStateFlow(false)
+    internal val busy = _busy.asStateFlow()
     private val _prefsRevision = MutableStateFlow(0L)
+    internal val prefsRevision = _prefsRevision.asStateFlow()
+    internal val backend =
+        backendSnapshots(prefs, walletState.profile, _prefsRevision)
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
     private val prefsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             _prefsRevision.update { it + 1 }
@@ -176,7 +185,7 @@ class NodeSettingsViewModel(
             nodeList.firstOrNull {
                 it.hostPort == address && it.useTls == useTls && it.username == username && it.password == password
             }
-        }.stateIn(
+        }.flowOn(Dispatchers.IO).stateIn(
             scope = viewModelScope,
             started = SharingStarted.Lazily,
             initialValue = null,
@@ -220,28 +229,19 @@ class NodeSettingsViewModel(
                 uriValidationError.postValue(NodeValidationError.INVALID_URL)
                 return null
             }
-            val nodeJson =
-                JSONObject()
-                    .apply {
-                        put(NodeFields.RPC_HOST.value, parsed.host)
-                        put(NodeFields.NODE_TLS.value, parsed.useTls)
-                        put(NodeFields.RPC_PORT.value, parsed.port)
-                        put(NodeFields.RPC_USERNAME.value, rpcUsername)
-                        put(NodeFields.RPC_PASSWORD.value, rpcPassPhrase)
-                        put(
-                            NodeFields.RPC_NETWORK.value,
-                            AnonConfig.getNetworkType().toString(),
-                        )
-                        put(NodeFields.NODE_NAME.value, "anon")
-                    }
-
-            val node = Node.fromJson(nodeJson)
-            if (node != null) {
-                val error = policyError(node)
-                if (error != null) {
-                    uriValidationError.postValue(error)
-                    return null
-                }
+            val node =
+                Node.fromSettings(
+                    host = parsed.host,
+                    rpcPort = parsed.port,
+                    username = rpcUsername,
+                    password = rpcPassPhrase,
+                    lws = false,
+                    useTls = parsed.useTls,
+                )
+            val error = policyError(node)
+            if (error != null) {
+                uriValidationError.postValue(error)
+                return null
             }
             return node
         } catch (_: Exception) {
@@ -255,107 +255,121 @@ class NodeSettingsViewModel(
         val config = transportController.config.value
         if (NodeSelectionPolicy.accepts(config, node, AnonConfig.getNetworkType())) return null
         return when {
+            config.validationError() != null -> NodeValidationError.TRANSPORT_INVALID
+            config.nodeNetwork != node.network -> NodeValidationError.NETWORK_MISMATCH
             NodeSelectionPolicy.clearnetTlsRequired(config, node) -> NodeValidationError.CLEARNET_TLS_REQUIRED
-            NodeSelectionPolicy.remoteProxyTlsRequired(config) -> NodeValidationError.REMOTE_PROXY_TLS_REQUIRED
+            !node.useTls && NodeSelectionPolicy.remoteProxyTlsRequired(config) -> NodeValidationError.REMOTE_PROXY_TLS_REQUIRED
             else -> NodeValidationError.NETWORK_MISMATCH
         }
     }
 
-    suspend fun connect(node: Node) {
-        val profile = WalletSession.profile
-        val manager = WalletManager.instance
-        val wallet = manager?.wallet
-        withContext(Dispatchers.IO) {
-            if (WalletSession.profile != profile || WalletManager.instance !== manager || manager?.wallet !== wallet) return@withContext
-            if (walletState.backgroundSync || walletState.backgroundSyncRunning) {
-                uriValidationError.postValue(NodeValidationError.CONNECT_FAILED)
-                return@withContext
-            }
-            if (dev.uhden.util.LwsConfig
-                    .load(prefs, profile)
-                    .enabled ||
-                wallet?.isLightWallet == true
-            ) {
-                // Changing backends requires a restart; do not mutate the active LWS.
-                uriValidationError.postValue(NodeValidationError.LWS_ACTIVE)
-                return@withContext
-            }
-            policyError(node)?.let { error ->
-                uriValidationError.postValue(error)
-                return@withContext
-            }
+    /** Capture one unlocked owner and reject duplicate taps instead of queueing obsolete catalog changes. */
+    private fun submitChange(operation: suspend (WalletAccount) -> Unit) {
+        val owner = walletState.accountOwner.value
+        if (owner == null || !walletState.isCurrentAccount(owner)) {
+            uriValidationError.postValue(NodeValidationError.CONNECT_FAILED)
+            return
+        }
+        if (!_busy.compareAndSet(false, true)) return
+        uriValidationError.postValue(null)
+        viewModelScope.launch {
             try {
-                walletHandler.connectRpcNode(node, checkNotNull(wallet) { "Wallet unavailable" }, profile)
+                withContext(Dispatchers.IO) {
+                    if (!walletState.isCurrentAccount(owner)) return@withContext
+                    val saved = LwsConfig.loadForSession(prefs, owner.profile)
+                    if (saved == null) {
+                        walletHandler.failClosedWalletRoute(owner.wallet, owner.profile)
+                        uriValidationError.postValue(NodeValidationError.LWS_REPAIR)
+                        return@withContext
+                    }
+                    if (saved.enabled || owner.wallet.isLightWallet) {
+                        uriValidationError.postValue(NodeValidationError.LWS_ACTIVE)
+                        return@withContext
+                    }
+                    operation(owner)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (walletState.isCurrentAccount(owner)) {
+                    uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
+                }
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    private suspend fun connect(
+        node: Node,
+        owner: WalletAccount,
+    ) {
+        val profile = owner.profile
+        val manager = WalletManager.instance ?: return
+        val wallet = owner.wallet
+        if (!walletState.isCurrentAccount(owner) || manager.wallet !== wallet) return
+        policyError(node)?.let { error ->
+            uriValidationError.postValue(error)
+            return
+        }
+        try {
+            walletHandler.connectRpcNode(node, wallet, profile)
+            walletState.walletNetworkMutex.withLock {
+                if (!walletState.isCurrentAccount(owner)) return@withLock
                 walletState.setLoading(false)
                 walletState.update()
                 uriValidationError.postValue(null)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                if (WalletSession.profile != profile || WalletManager.instance !== manager || manager?.wallet !== wallet) {
-                    return@withContext
-                }
-                wallet?.pauseRefresh()
-                wallet?.setOffline(true)
-                walletState.setOffline(true)
-                val trustCleared =
-                    wallet?.let { runCatching { it.setTrustedDaemon(false) }.getOrDefault(false) } == true
-                if (!trustCleared && wallet != null) {
-                    walletState.recordBackgroundSyncFault()
-                }
-                walletState.setConnectionStatus(dev.uhden.model.Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
-                walletState.setLoading(false)
-                walletState.clearSyncState()
-                Timber.tag(TAG).w("Node connection failed")
-                uriValidationError.postValue(NodeValidationError.CONNECT_FAILED)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (WalletSession.profile != profile || WalletManager.instance !== manager || manager.wallet !== wallet) return
+            walletHandler.failClosedWalletRoute(wallet, profile)
+            Timber.tag(TAG).w("Node connection failed")
+            uriValidationError.postValue(NodeValidationError.CONNECT_FAILED)
         }
     }
 
-    // Add a new item
     fun addItem(item: Node) {
-        viewModelScope.launch {
-            if (nodesRepository.addItem(item)) {
-                uriValidationError.postValue(null)
-            } else {
-                uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
-            }
-        }
-    }
-
-    // Store and connect in one serialized operation so the catalog cannot race the
-    // active-endpoint write or connect a node that failed to persist.
-    fun addAndConnect(item: Node) {
-        viewModelScope.launch {
-            uriValidationError.postValue(null)
+        submitChange {
             if (!nodesRepository.addItem(item)) {
                 uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
-                return@launch
             }
-            connect(item)
         }
     }
 
-    // Remove an inactive catalog entry by exact record. The active endpoint is kept until
-    // another node is selected so the wallet cannot keep using an orphaned preference.
+    fun connect(node: Node) {
+        submitChange { owner -> connect(node, owner) }
+    }
+
+    fun addAndConnect(item: Node) {
+        submitChange { owner ->
+            val validation = policyError(item)
+            if (validation != null) {
+                uriValidationError.postValue(validation)
+                return@submitChange
+            }
+            if (!nodesRepository.addItem(item)) {
+                uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
+                return@submitChange
+            }
+            connect(item, owner)
+        }
+    }
+
     fun removeItem(item: Node) {
-        if (activeNode.value == item) return
-        viewModelScope.launch {
+        submitChange {
+            if (activeNode.value == item) return@submitChange
             if (!nodesRepository.removeItem(item)) {
                 uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
             }
         }
     }
 
-    // Remove inactive records by URL
     fun removeItem(nodeString: String) {
-        viewModelScope.launch {
-            val active = activeNode.value
-            if (active != null && active.toNodeString() == nodeString) return@launch
-            if (!nodesRepository.removeItemByNodeString(nodeString)) {
-                uriValidationError.postValue(NodeValidationError.STORAGE_UNAVAILABLE)
-            }
-        }
+        // A URL cannot distinguish records that use different RPC credentials.
+        val exact = nodes.value.singleOrNull { it.toNodeString() == nodeString } ?: return
+        removeItem(exact)
     }
 }
 
@@ -363,34 +377,47 @@ class NodeSettingsViewModel(
 @Composable
 fun NodeSettings(onBackPress: () -> Unit = {}) {
     val nodeSettingsVM = koinViewModel<NodeSettingsViewModel>()
-    var showNodeDetails by remember { mutableStateOf(false) }
     val walletState = koinInject<WalletState>()
-    var showMenu by remember { mutableStateOf(false) }
-    val availableNodes by nodeSettingsVM.nodes.collectAsState(arrayListOf())
-    val transportConfig by nodeSettingsVM.transportConfig.collectAsState()
-    val compatibleNodes =
-        remember(availableNodes, transportConfig) {
-            NodeSelectionPolicy.compatibleNodes(
-                availableNodes,
-                transportConfig,
-                AnonConfig.getNetworkType(),
-            )
-        }
-    val activeNode by nodeSettingsVM.activeNode.collectAsState(null)
-    val connectionError by nodeSettingsVM.connectionError.observeAsState(null)
-    val scope = rememberCoroutineScope()
-    val toastState = rememberToasterState()
-    val resources = LocalResources.current
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            showNodeDetails = false
-            showMenu = false
+    if (locked) return
+    val owner by walletState.accountOwner.collectAsState()
+    val lightWallet by walletState.lightWallet.collectAsStateWithLifecycle()
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val profile by walletState.profile.collectAsState(initial = WalletSession.profile)
+    val availableNodes by nodeSettingsVM.nodes.collectAsStateWithLifecycle()
+    val config by nodeSettingsVM.transportConfig.collectAsStateWithLifecycle()
+    val revision by nodeSettingsVM.prefsRevision.collectAsState()
+    val backend by nodeSettingsVM.backend.collectAsStateWithLifecycle()
+    val state =
+        backend?.takeIf { it.profile == profile && it.revision == revision }?.let { backendState(it.session, lightWallet) }
+    val compatibleNodes =
+        remember(availableNodes, config) {
+            NodeSelectionPolicy.compatibleNodes(availableNodes, config, AnonConfig.getNetworkType())
         }
+    val activeNode by nodeSettingsVM.activeNode.collectAsStateWithLifecycle()
+    val active = activeNode?.takeIf { it in compatibleNodes }
+    val inactive = remember(compatibleNodes, active) { compatibleNodes.filterNot { it == active } }
+    val connectionError by nodeSettingsVM.connectionError.observeAsState(null)
+    val busy by nodeSettingsVM.busy.collectAsState()
+    val connection by walletState.connectionStatus.collectAsStateWithLifecycle(walletState.connectionStatusValue)
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    var showNodeDetails by remember(owner, config) { mutableStateOf(false) }
+    var rescan by remember(owner, config) { mutableStateOf(false) }
+    var rescanning by remember(owner, config) { mutableStateOf(false) }
+    var removal by remember(owner, config) { mutableStateOf<Node?>(null) }
+    val editable = state == BackendState.RPC && owner != null && config.validationError() == null
+    val canEdit = editable && !busy && !rescanning
+    val canRescan = canEdit && !offline && connection == Wallet.ConnectionStatus.ConnectionStatus_Connected
+    BackHandler(enabled = busy || rescanning) { }
+
+    fun addNode() {
+        nodeSettingsVM.clearError()
+        showNodeDetails = true
     }
 
-    if (showNodeDetails && !locked) {
+    if (showNodeDetails && editable) {
         Dialog(
             properties =
                 DialogProperties(
@@ -405,221 +432,178 @@ fun NodeSettings(onBackPress: () -> Unit = {}) {
                 nodeSettingsVM.clearError()
             },
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-            ) {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Text(stringResource(R.string.add_node))
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = {
-                                    showNodeDetails = false
-                                    nodeSettingsVM.clearError()
-                                },
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
-                            }
-                        },
-                    )
-                    NodeForm(
-                        onBackPress = {
+            Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.add_node)) },
+                    navigationIcon = {
+                        IconButton(onClick = {
                             showNodeDetails = false
                             nodeSettingsVM.clearError()
-                        },
-                        onConnect = { nodeSettingsVM.addAndConnect(it) },
-                        nodeSettingsVM,
-                    )
-                }
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                        }
+                    },
+                )
+                NodeForm(
+                    onBackPress = { showNodeDetails = false },
+                    onConnect = { nodeSettingsVM.addAndConnect(it) },
+                    nodeSettingsVM = nodeSettingsVM,
+                )
             }
         }
     }
 
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBackPress,
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
-                        }
-                    },
-                    actions = {
-                        TextButton(
-                            onClick = {
-                                nodeSettingsVM.clearError()
-                                showNodeDetails = true
-                            },
-                        ) { Text(stringResource(R.string.add_node)) }
-                        IconButton(
-                            colors =
-                                IconButtonDefaults.iconButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.onBackground,
-                                ),
-                            onClick = {
-                                showMenu = !showMenu
-                            },
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
-                            DropdownMenu(
-                                expanded = showMenu && !locked,
-                                containerColor = MaterialTheme.colorScheme.background,
-                                modifier =
-                                    Modifier
-                                        .border(
-                                            1.dp,
-                                            color =
-                                                MaterialTheme.colorScheme.onBackground.copy(
-                                                    alpha = .2f,
-                                                ),
-                                            shape = MaterialTheme.shapes.medium,
-                                        ),
-                                onDismissRequest = { showMenu = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.resync_blockchain)) },
-                                    onClick = {
-                                        showMenu = false
-                                        if (locked ||
-                                            walletState.backgroundSync ||
-                                            walletState.backgroundSyncRunning
-                                        ) {
-                                            return@DropdownMenuItem
-                                        }
-                                        scope.launch {
-                                            val result =
-                                                withContext(Dispatchers.IO) {
-                                                    try {
-                                                        walletState.resyncBlockchain()
-                                                    } catch (cancelled: CancellationException) {
-                                                        throw cancelled
-                                                    } catch (_: Exception) {
-                                                        Result.failure(Exception("Resync failed"))
-                                                    }
-                                                }
-                                            if (result.isFailure) {
-                                                toastState.show(
-                                                    resources.getString(R.string.resync_failed),
-                                                    type = ToastType.Warning,
-                                                    duration = 6.seconds,
-                                                )
-                                            } else {
-                                                toastState.show(
-                                                    resources.getString(R.string.resync_initiated_this_may_take_a_while),
-                                                    type = ToastType.Success,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
+    if (rescan) {
+        CenteredAlertDialog(
+            title = { Text(stringResource(R.string.resync_blockchain)) },
+            text = { Text(stringResource(R.string.history_rescan_warning)) },
+            onDismissRequest = { rescan = false },
+            confirmButton = {
+                Button(
+                    enabled = canRescan,
+                    onClick = {
+                        rescan = false
+                        val captured = owner ?: return@Button
+                        if (rescanning || !walletState.isCurrentAccount(captured)) return@Button
+                        rescanning = true
+                        scope.launch {
+                            val accepted =
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        walletState.isCurrentAccount(captured) &&
+                                            walletState.resyncBlockchain().getOrNull() == true
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                } finally {
+                                    rescanning = false
+                                }
+                            if (walletState.isCurrentAccount(captured)) {
+                                val label =
+                                    if (accepted) R.string.resync_initiated_this_may_take_a_while else R.string.resync_failed
+                                snackbar.showSnackbar(resources.getString(label))
                             }
                         }
                     },
-                    title = {
-                        Text(stringResource(R.string.nodes))
+                ) { Text(stringResource(R.string.resync_blockchain)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { rescan = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    removal?.let { node ->
+        CenteredAlertDialog(
+            title = { Text(stringResource(R.string.remove_node)) },
+            text = {
+                Text(stringResource(R.string.network_remove_warning))
+                Text(node.toNodeString(), fontFamily = robotoMonoFamily, style = MaterialTheme.typography.bodyMedium)
+            },
+            onDismissRequest = { removal = null },
+            confirmButton = {
+                Button(
+                    enabled = canEdit && node in inactive,
+                    onClick = {
+                        removal = null
+                        nodeSettingsVM.removeItem(node)
                     },
-                )
-                WalletProgressIndicator()
-            }
-        },
-    ) {
-        LazyColumn(modifier = Modifier.padding(it)) {
-            connectionError?.let { validationError ->
-                item(key = "error") {
-                    Text(
-                        text = stringResource(validationError.messageRes),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            if (activeNode != null) {
-                item(key = activeNode?.toNodeString() ?: "active") {
-                    NodeListItem(
-                        activeNode!!,
-                        modifier = Modifier.animateItem(),
-                        active = true,
-                        nodeSettingsVM = nodeSettingsVM,
-                        onRemove = { nodeSettingsVM.removeItem(it) },
-                    )
-                }
-            }
-            if (activeNode == null && compatibleNodes.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        stringResource(R.string.network_no_nodes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
-                    )
-                }
-            }
-            if (compatibleNodes.isNotEmpty()) {
-                item(key = "header") {
-                    Column(
-                        modifier =
-                            Modifier
-                                .padding(
-                                    vertical = 12.dp,
-                                    horizontal = 12.dp,
-                                ).background(color = MaterialTheme.colorScheme.background),
-                    ) {
-                        Text(stringResource(R.string.available_nodes), style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.padding(4.dp))
-                        HorizontalDivider()
+                ) { Text(stringResource(R.string.remove_node)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removal = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBackPress, enabled = !busy && !rescanning) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
-                }
-            }
-            if (compatibleNodes.isNotEmpty()) {
-                items(
-                    compatibleNodes.size,
-                    key = { i -> "${compatibleNodes[i].toNodeString()} :$i" },
-                ) { index ->
-                    val node = compatibleNodes[index]
-                    if (activeNode != node) {
-                        NodeListItem(
-                            node,
-                            modifier = Modifier.animateItem(),
-                            active = false,
-                            nodeSettingsVM = nodeSettingsVM,
-                            onConnect = {
-                                nodeSettingsVM.viewModelScope
-                                    .launch {
-                                        try {
-                                            nodeSettingsVM.connect(node)
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            Timber.tag(TAG).w("Node connection failed")
-                                        }
-                                    }
-                            },
-                            onRemove = { nodeSettingsVM.removeItem(node) },
+                },
+                title = { Text(stringResource(R.string.nodes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    IconButton(onClick = { rescan = true }, enabled = canRescan) {
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.resync_blockchain))
+                    }
+                    IconButton(onClick = ::addNode, enabled = canEdit) {
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_node))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).walletContentWidth(),
+            contentPadding = PaddingValues(WalletLayout.gutter),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                    Text(stringResource(config.mode.labelRes), style = MaterialTheme.typography.titleMedium)
+                    if (config.validationError() != null) {
+                        NetworkWarning(R.string.network_error_config)
+                    } else {
+                        Text(
+                            stringResource(R.string.network_node_network, stringResource(config.nodeNetwork.labelRes())),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    if (state == null) {
+                        Text(stringResource(R.string.history_checking))
+                    } else {
+                        state.notice?.let { NetworkWarning(it) }
+                        if (state == BackendState.LWS) NetworkWarning(R.string.disable_lws_restart)
+                    }
+                    if (owner == null && state == BackendState.RPC) NetworkWarning(R.string.wallet_not_open)
+                    if (busy || rescanning) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.network_applying))
+                    } else {
+                        WalletProgressIndicator()
+                    }
+                    connectionError?.let { NetworkWarning(it.messageRes) }
+                }
+            }
+            if (editable) {
+                if (active != null) {
+                    item {
+                        NodeListItem(
+                            node = active,
+                            active = true,
+                            nodeSettingsVM = nodeSettingsVM,
+                            onConnect = { nodeSettingsVM.connect(it) },
+                        )
+                    }
+                }
+                if (compatibleNodes.isEmpty()) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                            Text(stringResource(R.string.network_no_nodes), style = MaterialTheme.typography.bodyLarge)
+                            Button(modifier = Modifier.fillMaxWidth(), onClick = ::addNode, enabled = canEdit) {
+                                Text(stringResource(R.string.add_node))
+                            }
+                        }
+                    }
+                }
+                if (inactive.isNotEmpty()) item { SettingsSectionHeader(stringResource(R.string.available_nodes)) }
+                // Lazy saved-state keys must not carry a daemon URL or credentials.
+                items(inactive) { node ->
+                    NodeListItem(
+                        node = node,
+                        nodeSettingsVM = nodeSettingsVM,
+                        onConnect = { nodeSettingsVM.connect(it) },
+                        onRemove = { removal = it },
+                    )
                 }
             }
         }
     }
-    Toaster(
-        state = toastState,
-        maxVisibleToasts = 4,
-        alignment = Alignment.BottomCenter,
-        darkTheme = true,
-        richColors = true,
-        containerPadding =
-            PaddingValues(
-                bottom = 64.dp,
-            ),
-    )
 }
 
 @Composable
@@ -631,104 +615,97 @@ fun NodeListItem(
     onConnect: (node: Node) -> Unit = {},
     onRemove: (node: Node) -> Unit = {},
 ) {
-    var menu by remember { mutableStateOf(false) }
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val daemonStatus by nodeSettingsVM.daemonStatusFlow.collectAsState(null)
-    LaunchedEffect(locked) {
-        if (locked) menu = false
-    }
+    val busy by nodeSettingsVM.busy.collectAsState()
+    var menu by remember(node, locked, active, busy) { mutableStateOf(false) }
+    if (locked) return
 
-    ListItem(
-        modifier =
-            modifier
-                .padding(
-                    vertical = 8.dp,
-                    horizontal = 8.dp,
-                ).border(
-                    1.dp,
-                    color =
-                        MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = .2f,
-                        ),
-                    shape = MaterialTheme.shapes.medium,
-                ).clickable(enabled = !locked && !active) {
-                    if (!locked && !active) menu = !menu
-                },
-        content = {
-            Text(
-                node.toNodeString(),
-                style =
-                    MaterialTheme
-                        .typography.bodySmall,
-            )
-        },
-        supportingContent = {
-            if (active) {
-                Text(
-                    stringResource(
-                        R.string.daemon_height,
-                        daemonStatus?.daemonHeight?.takeIf { it >= 0L }?.toString() ?: "",
-                    ),
-                    style =
-                        MaterialTheme
-                            .typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        },
-        trailingContent = {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = if (active) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(WalletLayout.gutter),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+        ) {
             Row(
-                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap),
             ) {
-                if (active) {
-                    DaemonStatus(daemonStatus?.connectionStatus)
-                } else {
-                    val inactiveLabel = stringResource(R.string.node_status_inactive)
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(12.dp)
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant, shape = CircleShape)
-                                .semantics { contentDescription = inactiveLabel },
-                    )
-                }
-                DropdownMenu(
-                    expanded = menu && !locked && !active,
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color =
-                                MaterialTheme.colorScheme.onBackground.copy(
-                                    alpha = .2f,
-                                ),
-                        ),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    onDismissRequest = { menu = false },
-                ) {
-                    if (!active) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.connect)) },
-                            onClick = {
-                                onConnect(node)
-                                menu = false
-                            },
-                        )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.remove_node)) },
-                            onClick = {
-                                onRemove(node)
-                                menu = false
-                            },
-                        )
+                Text(
+                    node.toNodeString(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = WalletLayout.touch)
+                            .then(
+                                if (!active) {
+                                    Modifier.clickable(enabled = !busy, onClickLabel = stringResource(R.string.more)) { menu = true }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = robotoMonoFamily,
+                )
+                if (!active) {
+                    Box {
+                        IconButton(onClick = { menu = true }, enabled = !busy) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.more))
+                        }
+                        DropdownMenu(
+                            expanded = menu && !locked && !active && !busy,
+                            onDismissRequest = { menu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.connect)) },
+                                onClick = {
+                                    menu = false
+                                    onConnect(node)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.remove_node)) },
+                                onClick = {
+                                    menu = false
+                                    onRemove(node)
+                                },
+                            )
+                        }
                     }
                 }
             }
-        },
-    )
+            if (node.trusted) {
+                Text(stringResource(R.string.network_catalog_trusted), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (active) {
+                val daemon by nodeSettingsVM.daemonStatusFlow.collectAsStateWithLifecycle(initialValue = null)
+                val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+                val status = daemon?.takeIf { it.daemon == node.hostPort }
+                val connected = !offline && status?.connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_Connected
+                val label =
+                    when {
+                        offline -> R.string.offline
+                        status == null -> R.string.node_status_checking
+                        connected -> R.string.node_status_connected
+                        status.connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_WrongVersion ->
+                            R.string.node_status_wrong_version
+                        else -> R.string.node_status_disconnected
+                    }
+                Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
+                if (connected) {
+                    status?.daemonHeight?.takeIf { it > 0L }?.let {
+                        Text(stringResource(R.string.daemon_height, it.toString()), style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    TextButton(onClick = { onConnect(node) }, enabled = !busy) { Text(stringResource(R.string.retry)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -738,184 +715,114 @@ fun NodeForm(
     nodeSettingsVM: NodeSettingsViewModel,
 ) {
     val connectionError by nodeSettingsVM.connectionError.observeAsState(null)
+    val config by nodeSettingsVM.transportConfig.collectAsStateWithLifecycle()
+    val busy by nodeSettingsVM.busy.collectAsState()
     var rpcHost by remember { mutableStateOf("") }
     var rpcUsername by remember { mutableStateOf("") }
+    var credentialsCleared by remember { mutableStateOf(false) }
     val rpcPassPhrase = remember { TextFieldState() }
+    val passwordText = rpcPassPhrase.text
 
     fun clearPassphrase() {
         rpcPassPhrase.clearText()
         rpcPassPhrase.undoState.clearHistory()
     }
 
+    LaunchedEffect(passwordText) {
+        if (credentialsCleared && passwordText.isNotEmpty()) credentialsCleared = false
+    }
+
     DisposableEffect(Unit) {
         onDispose { clearPassphrase() }
     }
 
-    val labelColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
     Column(
         modifier =
             Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
+                .fillMaxSize()
+                .walletContentWidth()
                 .imePadding()
-                .navigationBarsPadding(),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally,
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(WalletLayout.gutter),
+        verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(8f)
-                    .verticalScroll(
-                        rememberScrollState(),
-                    ),
-            verticalArrangement = Arrangement.Top,
-        ) {
-            ListItem(
-                content = {
-                    Text(
-                        text = stringResource(R.string.node_label),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                },
-                supportingContent = {
-                    OutlinedTextField(
-                        value = rpcHost,
-                        shape = MaterialTheme.shapes.medium,
-                        onValueChange = {
-                            rpcHost = it
-                        },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Next,
-                            ),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.onion_address_example),
-                                color = labelColor,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusable(),
-                    )
-                },
-            )
-            ListItem(
-                content = {
-                    Text(
-                        text = stringResource(R.string.username),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                },
-                supportingContent = {
-                    OutlinedTextField(
-                        value = rpcUsername,
-                        shape = MaterialTheme.shapes.medium,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.optional),
-                                color = labelColor,
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Next,
-                            ),
-                        onValueChange = {
-                            rpcUsername = it
-                        },
-                    )
-                },
-            )
-            ListItem(
-                content = {
-                    Text(
-                        text = stringResource(R.string.password),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                },
-                supportingContent = {
-                    OutlinedSecureTextField(
-                        state = rpcPassPhrase,
-                        shape = MaterialTheme.shapes.medium,
-                        textObfuscationMode = TextObfuscationMode.Hidden,
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Done,
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                            ),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.optional),
-                                color = labelColor,
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                connectionError?.let { validationError ->
-                    Text(
-                        stringResource(validationError.messageRes),
-                        modifier =
-                            Modifier.padding(
-                                vertical = 12.dp,
-                                horizontal = 8.dp,
-                            ),
-                        textAlign = TextAlign.Center,
-                        style =
-                            MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.error,
-                            ),
-                    )
-                }
-            }
-        }
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1.5f)
-                    .padding(bottom = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnonOutlineButton(
-                modifier =
-                    Modifier
-                        .fillMaxWidth(
-                            .9f,
-                        ),
-                onClick = {
-                    val node = nodeSettingsVM.validate(rpcHost, rpcUsername, rpcPassPhrase.text.toString())
-                    if (node != null) {
+        Text(
+            stringResource(R.string.network_node_network, stringResource(config.nodeNetwork.labelRes())),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(stringResource(R.string.network_node_help), style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            value = rpcHost,
+            onValueChange = { value ->
+                if (!busy && value != rpcHost) {
+                    if (rpcUsername.isNotEmpty() || rpcPassPhrase.text.isNotEmpty()) {
+                        rpcUsername = ""
                         clearPassphrase()
-                        onConnect(node)
-                        onBackPress.invoke()
+                        credentialsCleared = true
                     }
-                },
-            ) {
-                Text(stringResource(R.string.connect))
-            }
+                    rpcHost = value
+                    nodeSettingsVM.clearError()
+                }
+            },
+            label = { Text(stringResource(R.string.node_label)) },
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+                imeAction = ImeAction.Next,
+            ),
+            enabled = !busy,
+            isError = connectionError != null,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (credentialsCleared) {
+            Text(
+                stringResource(R.string.onboard_credentials_cleared),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-    }
-}
-
-@Preview(device = "id:pixel_5")
-@Composable
-private fun SeedSettingsPre() {
-    AnonNeroTheme {
-        NodeSettings()
+        connectionError?.let { NetworkWarning(it.messageRes) }
+        OutlinedTextField(
+            value = rpcUsername,
+            label = { Text(stringResource(R.string.username)) },
+            placeholder = { Text(stringResource(R.string.optional)) },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+            onValueChange = {
+                if (!busy) {
+                    rpcUsername = it
+                    credentialsCleared = false
+                }
+            },
+            enabled = !busy,
+            singleLine = true,
+        )
+        OutlinedSecureTextField(
+            state = rpcPassPhrase,
+            textObfuscationMode = TextObfuscationMode.Hidden,
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Done,
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+            ),
+            label = { Text(stringResource(R.string.password)) },
+            placeholder = { Text(stringResource(R.string.optional)) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(stringResource(R.string.network_catalog_help), style = MaterialTheme.typography.bodyMedium)
+        Button(
+            enabled = !busy && rpcHost.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = WalletLayout.touch),
+            onClick = {
+                val node = nodeSettingsVM.validate(rpcHost, rpcUsername, rpcPassPhrase.text.toString())
+                if (node != null) {
+                    clearPassphrase()
+                    onConnect(node)
+                    onBackPress()
+                }
+            },
+        ) { Text(stringResource(R.string.connect)) }
     }
 }

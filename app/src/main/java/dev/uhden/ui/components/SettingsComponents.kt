@@ -19,24 +19,32 @@
 package dev.uhden.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ListItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import dev.uhden.ui.theme.WalletLayout
 
-// Reusable settings section header used across the settings surface.
 @Composable
 fun SettingsSectionHeader(
     title: String,
@@ -44,12 +52,27 @@ fun SettingsSectionHeader(
 ) {
     Text(
         title,
-        style =
-            MaterialTheme.typography.titleLarge.copy(
-                color = MaterialTheme.colorScheme.primary,
-            ),
-        modifier = modifier.padding(vertical = 12.dp, horizontal = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(WalletLayout.gap).semantics { heading() },
     )
+}
+
+@Composable
+internal fun SettingsGroup(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column {
+        SettingsSectionHeader(title)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column { content() }
+        }
+    }
 }
 
 @Composable
@@ -61,26 +84,19 @@ fun SettingsSwitchItem(
     supporting: String? = null,
     enabled: Boolean = true,
 ) {
-    ListItem(
+    SettingsRow(
+        title = title,
+        supporting = supporting,
         modifier =
-            modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = checked,
-                    enabled = enabled,
-                    role = Role.Switch,
-                    onValueChange = onCheckedChange,
-                ),
-        content = { Text(title, style = MaterialTheme.typography.titleMedium) },
-        supportingContent = {
-            if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        trailingContent = {
-            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-        },
-    )
+            modifier.toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
+    ) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
 }
 
 @Composable
@@ -89,22 +105,79 @@ fun SettingsActionItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     supporting: String? = null,
+    supportingStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
 ) {
-    ListItem(
+    SettingsRow(
+        title = title,
+        supporting = supporting,
+        supportingStyle = supportingStyle,
+        destructive = destructive,
+        modifier = modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        // The entire row already announces the action and label.
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    supporting: String?,
+    modifier: Modifier,
+    supportingStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    destructive: Boolean = false,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(),
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-        content = { Text(title, style = MaterialTheme.typography.titleMedium) },
-        supportingContent = {
+                .heightIn(min = WalletLayout.touch)
+                .padding(horizontal = WalletLayout.gutter, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
             if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodySmall)
+                Text(supporting, style = supportingStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-    )
+        }
+        trailing()
+    }
+}
+
+@Composable
+internal fun SettingsChoiceRow(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = WalletLayout.touch)
+                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+                .padding(vertical = WalletLayout.gap),
+        horizontalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
 }

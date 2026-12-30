@@ -17,6 +17,7 @@
 
 package dev.uhden.util
 
+import android.content.SharedPreferences
 import dev.uhden.testutil.FakeSharedPreferences
 import dev.uhden.ui.theme.ThemeMode
 import dev.uhden.ui.theme.ThemeStore
@@ -41,6 +42,18 @@ class LocaleAndStealthPersistenceTest {
         assertEquals(AppLanguage.SYSTEM, LocaleController.load(unknown.prefs))
         assertEquals(AppLanguage.SYSTEM, LocaleController.load(corrupt.prefs))
         assertEquals(listOf("", "en", "es-ES", "ru-RU", "zh-Hans"), AppLanguage.entries.map { it.tag })
+    }
+
+    @Test
+    fun `language change restores a missing or previously selected locale on failure`() {
+        val store = FakeSharedPreferences()
+        store.failNextCommit()
+        assertFalse(LocaleController.saveLanguage(store.prefs, AppLanguage.RUSSIAN))
+        assertFalse(store.prefs.contains(LocaleController.PREFS_LANGUAGE))
+        assertTrue(LocaleController.saveLanguage(store.prefs, AppLanguage.SPANISH))
+        store.failNextCommit()
+        assertFalse(LocaleController.saveLanguage(store.prefs, AppLanguage.SYSTEM))
+        assertEquals(AppLanguage.SPANISH, LocaleController.load(store.prefs))
     }
 
     @Test
@@ -74,15 +87,60 @@ class LocaleAndStealthPersistenceTest {
     }
 
     @Test
-    fun `failed stealth commit leaves the published flag unchanged`() {
+    fun `failed disable preserves redaction and auto lock through reload`() {
         val store = FakeSharedPreferences()
         assertTrue(StealthMode.setEnabled(store.prefs, true))
-        assertTrue(StealthMode.enabled.value)
+        assertTrue(StealthMode.setAutoLock(store.prefs, true))
         store.failNextCommit()
         assertFalse(StealthMode.setEnabled(store.prefs, false))
-        assertTrue(StealthMode.enabled.value)
+        store.failNextCommit()
+        assertFalse(StealthMode.setAutoLock(store.prefs, false))
+        assertEquals(true, store.rawValue(PREFS_STEALTH_MODE))
+        assertEquals(true, store.rawValue(PREFS_STEALTH_AUTO_LOCK))
         StealthMode.load(store.prefs)
+        assertTrue(StealthMode.enabled.value)
+        assertTrue(StealthMode.autoLockEnabled.value)
+    }
+
+    @Test
+    fun `observers never see an unconfirmed privacy downgrade during commit`() {
+        val store = FakeSharedPreferences()
+        assertTrue(StealthMode.setEnabled(store.prefs, true))
+        assertTrue(StealthMode.setAutoLock(store.prefs, true))
+        val reads = mutableListOf<Boolean>()
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+                when (key) {
+                    PREFS_STEALTH_MODE -> reads.add(StealthMode.isEnabled(prefs))
+                    PREFS_STEALTH_AUTO_LOCK -> reads.add(StealthMode.autoLock(prefs))
+                }
+            }
+        store.prefs.registerOnSharedPreferenceChangeListener(listener)
+        assertTrue(StealthMode.setEnabled(store.prefs, false))
+        assertTrue(StealthMode.setAutoLock(store.prefs, false))
+        store.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        assertEquals(listOf(true, true), reads)
+        assertFalse(StealthMode.isEnabled(store.prefs))
+        assertFalse(StealthMode.autoLock(store.prefs))
+    }
+
+    @Test
+    fun `failed privacy repair stays guarded until a successful retry`() {
+        val store = FakeSharedPreferences()
+        store.failCommits(2)
+        assertFalse(StealthMode.setEnabled(store.prefs, true))
+        store.failCommits(2)
+        assertFalse(StealthMode.setAutoLock(store.prefs, false))
+        // Simulate storage still returning the previous, less private value.
+        store.putRaw(PREFS_STEALTH_MODE, false)
+        store.putRaw(PREFS_STEALTH_AUTO_LOCK, false)
+        StealthMode.load(store.prefs)
+        assertTrue(StealthMode.enabled.value)
+        assertTrue(StealthMode.autoLockEnabled.value)
+        assertTrue(StealthMode.setEnabled(store.prefs, false))
+        assertTrue(StealthMode.setAutoLock(store.prefs, false))
         assertFalse(StealthMode.enabled.value)
+        assertFalse(StealthMode.autoLockEnabled.value)
     }
 
     @Test
@@ -92,20 +150,22 @@ class LocaleAndStealthPersistenceTest {
         assertEquals(ThemeMode.DARK, ThemeMode.fromStored("dark"))
         assertEquals(ThemeMode.LIGHT, ThemeMode.fromStored("LIGHT"))
         assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStored("SYSTEM"))
+        assertEquals(ThemeMode.OLED, ThemeMode.fromStored("OLED"))
 
         val store = FakeSharedPreferences(mapOf(PREFS_THEME_MODE to "LIGHT"))
         ThemeStore.load(store.prefs)
         assertEquals(ThemeMode.LIGHT, ThemeStore.mode.value)
-        ThemeStore.set(store.prefs, ThemeMode.SYSTEM)
-        assertEquals(ThemeMode.SYSTEM, ThemeStore.mode.value)
-        assertEquals("SYSTEM", store.rawValue(PREFS_THEME_MODE))
+        assertTrue(ThemeStore.set(store.prefs, ThemeMode.OLED))
+        ThemeStore.load(store.prefs)
+        assertEquals(ThemeMode.OLED, ThemeStore.mode.value)
+        assertEquals("OLED", store.rawValue(PREFS_THEME_MODE))
 
         store.failNextCommit()
         val previous = ThemeStore.mode.value
-        ThemeStore.set(store.prefs, ThemeMode.DARK)
+        assertFalse(ThemeStore.set(store.prefs, ThemeMode.DARK))
         assertEquals(previous, ThemeStore.mode.value)
         ThemeStore.load(store.prefs)
-        assertEquals(ThemeMode.DARK, ThemeStore.mode.value)
+        assertEquals(ThemeMode.OLED, ThemeStore.mode.value)
         ThemeStore.set(FakeSharedPreferences().prefs, ThemeMode.SYSTEM)
         assertEquals(ThemeMode.SYSTEM, ThemeStore.mode.value)
         ThemeStore.load(FakeSharedPreferences().prefs)

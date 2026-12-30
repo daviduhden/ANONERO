@@ -19,6 +19,7 @@ package dev.uhden.util
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
@@ -42,6 +43,50 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 /**
+ * State of a stored wrapped-wallet-secret preference reference.
+ *
+ * Only [ABSENT] may enter a legacy PIN open or restore migration snapshots.
+ * [PRESENT] must be unwrapped normally and [CORRUPT] must fail closed.
+ */
+enum class WrappedSecretState {
+    ABSENT,
+    PRESENT,
+    CORRUPT,
+}
+
+private const val WRAPPED_SECRET_IV_BYTES = 12
+private const val WRAPPED_SECRET_TAG_BYTES = 16
+private const val MIN_WRAPPED_SECRET_BYTES = WRAPPED_SECRET_IV_BYTES + WRAPPED_SECRET_TAG_BYTES
+
+/**
+ * Pure preference inspection for wrapped-secret references.
+ *
+ * Missing keys are [WrappedSecretState.ABSENT]. Present entries that are empty,
+ * wrong-typed, invalid Base64 or too short for IV and GCM tag are
+ * [WrappedSecretState.CORRUPT]. This helper does not access Android Keystore.
+ */
+internal fun wrappedSecretState(
+    prefs: SharedPreferences,
+    preferenceKey: String,
+): WrappedSecretState {
+    if (!prefs.contains(preferenceKey)) return WrappedSecretState.ABSENT
+    val encoded = prefs.safeString(preferenceKey, null) ?: return WrappedSecretState.CORRUPT
+    if (encoded.isEmpty()) return WrappedSecretState.CORRUPT
+    val decoded =
+        try {
+            java.util.Base64.getDecoder().decode(encoded)
+        } catch (_: IllegalArgumentException) {
+            return WrappedSecretState.CORRUPT
+        }
+    if (decoded.size < MIN_WRAPPED_SECRET_BYTES) {
+        decoded.fill(0)
+        return WrappedSecretState.CORRUPT
+    }
+    decoded.fill(0)
+    return WrappedSecretState.PRESENT
+}
+
+/**
  * Android Keystore integration for the legacy CrAzYpass gate and the modern
  * Keystore-wrapped wallet secret.
  *
@@ -62,7 +107,7 @@ object KeyStoreHelper {
     private const val WALLET_SECRET_PREFIX = "walletSecret-"
     private const val AES_GCM = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
-    private const val GCM_IV_BYTES = 12
+    private const val GCM_IV_BYTES = WRAPPED_SECRET_IV_BYTES
 
     init {
         System.loadLibrary("anonero")
@@ -379,16 +424,30 @@ object KeyStoreHelper {
         context: Context,
         wallet: String,
     ): String {
+        val prefs =
+            context.getSharedPreferences(
+                SecurityConstants.WALLET_PASS_PREFS_NAME,
+                Context.MODE_PRIVATE,
+            )
+        val preferenceKey = WALLET_SECRET_PREFIX + wallet
+        when (wrappedSecretState(prefs, preferenceKey)) {
+            WrappedSecretState.ABSENT -> throw GeneralSecurityException("no wallet secret stored")
+            WrappedSecretState.CORRUPT -> throw GeneralSecurityException("wrapped wallet secret is corrupt")
+            WrappedSecretState.PRESENT -> Unit
+        }
         val encoded =
-            context
-                .getSharedPreferences(
-                    SecurityConstants.WALLET_PASS_PREFS_NAME,
-                    Context.MODE_PRIVATE,
-                ).safeString(WALLET_SECRET_PREFIX + wallet, "")
-                .orEmpty()
-        if (encoded.isEmpty()) throw GeneralSecurityException("no wallet secret stored")
-        val all = Base64.decode(encoded, Base64.NO_WRAP)
-        if (all.size < GCM_IV_BYTES) throw GeneralSecurityException("wrapped wallet secret is too short")
+            prefs.safeString(preferenceKey, null)
+                ?: throw GeneralSecurityException("wrapped wallet secret is corrupt")
+        val all =
+            try {
+                Base64.decode(encoded, Base64.NO_WRAP)
+            } catch (e: IllegalArgumentException) {
+                throw GeneralSecurityException("wrapped wallet secret is corrupt", e)
+            }
+        if (all.size < MIN_WRAPPED_SECRET_BYTES) {
+            all.fill(0)
+            throw GeneralSecurityException("wrapped wallet secret is corrupt")
+        }
         val iv = all.copyOfRange(0, GCM_IV_BYTES)
         val ciphertext = all.copyOfRange(GCM_IV_BYTES, all.size)
         val ks = KeyStore.getInstance(SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE)
@@ -416,16 +475,27 @@ object KeyStoreHelper {
         }
     }
 
+    /** Typed wrapped-secret inspection for the preference file; no Keystore access. */
+    fun walletSecretState(
+        context: Context,
+        wallet: String,
+    ): WrappedSecretState =
+        wrappedSecretState(
+            context.getSharedPreferences(
+                SecurityConstants.WALLET_PASS_PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ),
+            WALLET_SECRET_PREFIX + wallet,
+        )
+
+    /**
+     * Compatibility predicate for callers that only branch on presence. Present and
+     * corrupt references both return true so legacy PIN paths are never entered.
+     */
     fun walletSecretExists(
         context: Context,
         wallet: String,
-    ): Boolean =
-        !context
-            .getSharedPreferences(
-                SecurityConstants.WALLET_PASS_PREFS_NAME,
-                Context.MODE_PRIVATE,
-            ).safeString(WALLET_SECRET_PREFIX + wallet, "")
-            .isNullOrEmpty()
+    ): Boolean = walletSecretState(context, wallet) != WrappedSecretState.ABSENT
 
     /**
      * Removes the wrapped secret and Keystore alias independently; failures are thrown.

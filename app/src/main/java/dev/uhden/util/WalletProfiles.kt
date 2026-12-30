@@ -138,15 +138,83 @@ object WalletProfileStore {
     fun restoreHeightKey(profile: WalletProfile): String = if (profile.isDecoy) DECOY_RESTORE_HEIGHT else RESTORE_HEIGHT
 
     /**
-     * Checks setup markers, including the duress PIN hash, wallet file and stored
-     * ciphertext. Opening the wallet separately checks that its secret can be unwrapped.
+     * Call under [provisioning] after proving the target has no wallet files or keys.
+     * Consent belongs to a wallet, not to the next occupant of its filename. Only
+     * interactive MAIN onboarding has already presented and saved an RPC choice.
+     */
+    internal fun resetEndpointConsent(
+        prefs: SharedPreferences,
+        profile: WalletProfile,
+        keepOnboardingNode: Boolean,
+    ) {
+        require(!profile.isDecoy || !keepOnboardingNode)
+        check(!prefs.contains(pinHashKey(profile)) && !prefs.contains(passphraseHashKey(profile)) &&
+            !prefs.contains(restoreHeightKey(profile)) && (!profile.isDecoy || !prefs.contains(PREFS_DECOY_CONFIGURED))
+        ) { "Wallet credentials already exist" }
+        val keysToClear =
+            buildList {
+                addAll(LwsConfig.preferenceKeys(profile))
+                add(LwsConfig.repairPreferenceKey(profile))
+                if (!keepOnboardingNode) {
+                    // Explicit MAIN onboarding retains its chosen route and node; targets
+                    // provisioned without that choice must not inherit stale transport keys.
+                    addAll(TransportConfig.preferenceKeys(profile))
+                    NodeFields.entries.forEach { add(nodePreferenceKey(it, profile)) }
+                }
+            }.distinct()
+        val previous = prefs.all
+        val previousValues = keysToClear.filter(previous::containsKey).associateWith { previous[it] }
+        val cleared =
+            try {
+                prefs.commitEdit { keysToClear.forEach { remove(it) } }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+        if (cleared) return
+        val restored =
+            try {
+                prefs.commitEdit {
+                    keysToClear.forEach { key ->
+                        val value = previousValues[key]
+                        when (value) {
+                            null -> remove(key)
+                            is Boolean -> putBoolean(key, value)
+                            is Int -> putInt(key, value)
+                            is Long -> putLong(key, value)
+                            is Float -> putFloat(key, value)
+                            is String -> putString(key, value)
+                            is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+                            else -> remove(key)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+        check(restored) { "Cannot reset wallet endpoint consent; endpoint rollback failed" }
+        error("Cannot reset wallet endpoint consent")
+    }
+
+    /** Complete durable decoy credentials required before reporting a usable decoy. */
+    internal fun hasCompleteDecoyCredentials(prefs: SharedPreferences): Boolean =
+        prefs.safeBoolean(PREFS_DECOY_CONFIGURED, false) &&
+            !prefs.safeString(PREFS_DURESS_PIN_HASH, "").isNullOrEmpty() &&
+            !prefs.safeString(PREFS_DECOY_PASSPHRASE_HASH, "").isNullOrEmpty()
+
+    /**
+     * Checks setup markers, including the duress PIN hash, passphrase verifier, wallet
+     * file and stored ciphertext. Opening the wallet separately checks that its secret
+     * can be unwrapped.
      */
     fun isDecoyConfigured(
         context: Context,
         prefs: SharedPreferences,
     ): Boolean {
-        if (!prefs.safeBoolean(PREFS_DECOY_CONFIGURED, false)) return false
-        if (prefs.safeString(PREFS_DURESS_PIN_HASH, "").isNullOrEmpty()) return false
+        if (!hasCompleteDecoyCredentials(prefs)) return false
         val file = walletFile(context, WalletProfile.DECOY)
         return file.exists() && WalletKey.exists(context, file.name)
     }
@@ -278,6 +346,7 @@ object WalletProfileStore {
             try {
                 val editor = prefs.edit()
                 LwsConfig.preferenceKeys(profile).forEach { editor.remove(it) }
+                editor.remove(LwsConfig.repairPreferenceKey(profile))
                 TransportConfig.preferenceKeys(profile).forEach { editor.remove(it) }
                 NodeFields.entries.forEach { editor.remove(nodePreferenceKey(it, profile)) }
                 if (profile.isDecoy) {

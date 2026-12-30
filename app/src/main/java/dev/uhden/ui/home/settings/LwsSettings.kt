@@ -20,19 +20,23 @@ package dev.uhden.ui.home.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -49,10 +53,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.uhden.R
 import dev.uhden.model.WalletManager
 import dev.uhden.network.TransportController
@@ -64,25 +71,40 @@ import dev.uhden.services.LwsSettingsException
 import dev.uhden.services.LwsSettingsFailure
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
+import dev.uhden.ui.components.SettingsGroup
 import dev.uhden.ui.components.SettingsSwitchItem
-import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.components.walletContentWidth
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.LwsConfig
 import dev.uhden.util.LwsConsentApproval
 import dev.uhden.util.LwsValidationError
 import dev.uhden.util.WALLET_PREFERENCES
+import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
 
-/**
- * Profile/wallet-bound LWS editor. Loads the saved config and consent baseline; enabling
- * or changing a server requires exact consent; disabling preserves the stored endpoint;
- * edits reset on lock or session change.
- */
+private class LwsBaseline(
+    val editor: LwsConfig,
+    val session: LwsConfig?,
+)
+
+/** Editor values are never evidence that a session was authorized. */
+private suspend fun readBaseline(
+    prefs: android.content.SharedPreferences,
+    profile: WalletProfile,
+): LwsBaseline =
+    withContext(Dispatchers.IO) {
+        val session = LwsConfig.loadForSession(prefs, profile)
+        LwsBaseline(session ?: LwsConfig.load(prefs, profile), session)
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LwsSettingsScreen(
@@ -94,47 +116,60 @@ fun LwsSettingsScreen(
     val transportController = koinInject<TransportController>()
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    if (locked) return
     val profile by walletState.profile.collectAsState(initial = WalletSession.profile)
-    val scope = rememberCoroutineScope()
     val wallet = WalletManager.instance?.wallet
     val stateKey = profile to wallet
+    val scope = rememberCoroutineScope()
+    var baseline by remember(stateKey) { mutableStateOf<LwsBaseline?>(null) }
+    LaunchedEffect(stateKey) { baseline = readBaseline(prefs, profile) }
+    val loaded = baseline
+    if (loaded == null) {
+        LinearProgressIndicator(modifier = modifier.fillMaxWidth())
+        return
+    }
+    val previous = loaded.editor
+    val repair = loaded.session == null
+    val transport by transportController.config.collectAsState()
+    val lightWallet by walletState.lightWallet.collectAsStateWithLifecycle()
     var saving by remember(stateKey) { mutableStateOf(false) }
-    // Both the editable fields and the consent baseline belong to this profile/wallet.
-    val loaded = remember(stateKey) { LwsConfig.load(prefs, profile) }
-    var enabled by remember(stateKey) { mutableStateOf(loaded.enabled) }
-    var host by remember(stateKey) { mutableStateOf(loaded.host) }
-    var portText by remember(stateKey) { mutableStateOf(loaded.port.toString()) }
-    var useTls by remember(stateKey) { mutableStateOf(loaded.useTls) }
+    var enabled by remember(stateKey, loaded) { mutableStateOf(previous.enabled) }
+    var host by remember(stateKey, loaded) { mutableStateOf(previous.host) }
+    var portText by remember(stateKey, loaded) { mutableStateOf(previous.port.toString()) }
+    var useTls by remember(stateKey, loaded) { mutableStateOf(previous.useTls) }
     var error by remember(stateKey) { mutableStateOf<Int?>(null) }
     var saved by remember(stateKey) { mutableStateOf(false) }
     var pendingConsent by remember(stateKey) { mutableStateOf<LwsConsentApproval?>(null) }
-    val transport by transportController.config.collectAsState()
-    val parsedPort = parseNetworkPort(portText)
-    val candidateHost = LwsConfig.normalizeHost(host)
-    val transportCompatible =
-        parsedPort != null && LwsConfig.validate(candidateHost, parsedPort, useTls) == null &&
-            LwsConfig.validateTransport(LwsConfig(true, candidateHost, parsedPort, useTls), transport) == null
+    val hostError = if (enabled) LwsConfig.validateHost(host) else null
+    val port = parseNetworkPort(portText)
+    val candidate =
+        if (enabled && port != null && hostError == null) {
+            LwsConfig(true, LwsConfig.normalizeHost(host), port, useTls)
+        } else {
+            null
+        }
+    val incompatibility =
+        candidate?.let {
+            LwsConfig.validate(it.host, it.port, it.useTls) ?: LwsConfig.validateTransport(it, transport)
+        }
+    val valid = !enabled || (candidate != null && incompatibility == null)
+    val modified = repair || enabled != previous.enabled || (enabled && candidate != previous)
 
-    fun resetFromSaved() {
-        val current = LwsConfig.load(prefs, profile)
-        enabled = current.enabled
-        host = current.host
-        portText = current.port.toString()
-        useTls = current.useTls
-    }
-
-    LaunchedEffect(locked, stateKey) {
-        pendingConsent = null
+    fun clearFeedback() {
         error = null
         saved = false
-        if (locked) resetFromSaved()
     }
-    BackHandler(enabled = !locked && pendingConsent != null) { pendingConsent = null }
-    BackHandler(enabled = !locked && pendingConsent == null) {
-        if (!saving) onBackPress()
+
+    LaunchedEffect(transport) {
+        val consent = pendingConsent
+        if (consent != null && !consent.transport.sameRoute(transport)) {
+            pendingConsent = null
+            error = R.string.lws_error_transport_changed
+        }
     }
-    BackHandler(enabled = !locked && saving) { }
-    if (locked) return
+    BackHandler {
+        if (pendingConsent != null) pendingConsent = null else if (!saving) onBackPress()
+    }
 
     fun persist(
         config: LwsConfig,
@@ -144,28 +179,26 @@ fun LwsSettingsScreen(
         val currentWallet = wallet
         if (profile != WalletSession.profile || currentWallet == null || WalletManager.instance?.wallet !== currentWallet) {
             error = R.string.lws_error_session_changed
-            resetFromSaved()
             return
         }
         saving = true
+        pendingConsent = null
         scope.launch {
             try {
                 withContext(NonCancellable) {
                     handler.saveLwsSettings(profile, currentWallet, config, consent)
                 }
-                host = config.host
-                portText = config.port.toString()
-                useTls = config.useTls
-                enabled = config.enabled
-                pendingConsent = null
-                saved = true
-                error = null
+                val result = readBaseline(prefs, profile)
+                if (walletState.backgroundSync || profile != WalletSession.profile || WalletManager.instance?.wallet !== currentWallet) {
+                    return@launch
+                }
+                baseline = result
+                saved = result.session == config
+                error = if (saved) null else R.string.lws_error_consent_changed
             } catch (cancelled: CancellationException) {
-                pendingConsent = null
                 throw cancelled
             } catch (e: Exception) {
-                pendingConsent = null
-                resetFromSaved()
+                baseline = readBaseline(prefs, profile)
                 error =
                     if (e is IllegalArgumentException) {
                         LwsConfig.validate(config.host, config.port, config.useTls)?.messageRes()
@@ -181,35 +214,18 @@ fun LwsSettingsScreen(
     }
 
     fun save() {
-        error = null
-        saved = false
+        if (saving || !valid || !modified) return
+        clearFeedback()
         if (!enabled) {
-            // Disabling must work even when the editor contains an invalid endpoint.
-            val previous = LwsConfig.load(prefs, profile)
+            // An explicit disabled save also repairs incomplete preferences without using a draft host.
             persist(previous.copy(enabled = false), null)
             return
         }
-        val port = parsedPort
-        if (port == null) {
-            error = R.string.lws_error_port_range
-            return
-        }
-        val candidate = LwsConfig(true, candidateHost, port, useTls)
-        val validation = LwsConfig.validate(candidate.host, port, useTls)
-        if (validation != null) {
-            error = validation.messageRes()
-            return
-        }
-        val compatibility = LwsConfig.validateTransport(candidate, transport)
-        if (compatibility != null) {
-            error = compatibility.messageRes()
-            return
-        }
-        val baseline = LwsConfig.load(prefs, profile)
-        if (LwsConfig.requiresConsent(baseline, candidate)) {
-            pendingConsent = LwsConsentApproval(baseline, candidate, transport)
+        val next = candidate ?: return
+        if (repair || LwsConfig.requiresConsent(previous, next)) {
+            pendingConsent = LwsConsentApproval(previous, next, transport)
         } else {
-            persist(candidate, null)
+            persist(next, null)
         }
     }
 
@@ -217,29 +233,50 @@ fun LwsSettingsScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.lws_title)) },
+                title = { Text(stringResource(R.string.lws_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBackPress, enabled = !saving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
-                actions = {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 12.dp).size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                    TextButton(enabled = !saving, onClick = { save() }) { Text(stringResource(R.string.save)) }
-                },
             )
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.padding(padding).imePadding(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).walletContentWidth().imePadding(),
+            contentPadding = PaddingValues(WalletLayout.gutter),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
+            item {
+                SettingsGroup(stringResource(R.string.network_status)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(WalletLayout.gutter),
+                        verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.network_mode_status,
+                                stringResource(transport.mode.labelRes),
+                                stringResource(transport.nodeNetwork.labelRes()),
+                            ),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        val state = backendState(loaded.session, lightWallet)
+                        state.notice?.let { NetworkWarning(it) }
+                        if (!repair) {
+                            Text(
+                                stringResource(
+                                    R.string.network_lws_status,
+                                    stringResource(
+                                        if (previous.enabled) R.string.network_lws_enabled else R.string.network_lws_disabled,
+                                    ),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
             item {
                 SettingsSwitchItem(
                     title = stringResource(R.string.use_lws),
@@ -247,120 +284,105 @@ fun LwsSettingsScreen(
                     enabled = !saving,
                     checked = enabled,
                     onCheckedChange = {
-                        saved = false
-                        error = null
+                        clearFeedback()
                         enabled = it
                     },
                 )
             }
-            item {
-                if (error != null || saved) {
-                    Text(
-                        text =
-                            if (error != null) {
-                                stringResource(error!!)
-                            } else {
-                                stringResource(R.string.lws_saved_restart, stringResource(R.string.app_name))
-                            },
-                        color =
-                            if (error != null) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            item {
-                OutlinedTextField(
-                    enabled = !saving && enabled,
-                    value = host,
-                    onValueChange = {
-                        saved = false
-                        error = null
-                        host = it.trim()
-                    },
-                    label = { Text(stringResource(R.string.lws_host)) },
-                    placeholder = { Text(stringResource(R.string.lws_host_example)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item {
-                OutlinedTextField(
-                    enabled = !saving && enabled,
-                    value = portText,
-                    onValueChange = {
-                        saved = false
-                        error = null
-                        portText = it
-                    },
-                    label = { Text(stringResource(R.string.lws_port)) },
-                    singleLine = true,
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                            keyboardType = KeyboardType.Number,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item {
-                SettingsSwitchItem(
-                    title = stringResource(R.string.lws_tls),
-                    supporting = stringResource(R.string.lws_tls_supporting),
-                    enabled = !saving && enabled,
-                    checked = useTls,
-                    onCheckedChange = {
-                        saved = false
-                        error = null
-                        useTls = it
-                    },
-                )
-            }
-            item {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.lws_transport_network,
-                            stringResource(transport.nodeNetwork.labelRes()),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
             if (enabled) {
                 item {
-                    Text(
-                        text =
-                            stringResource(
-                                if (transportCompatible) {
-                                    R.string.lws_transport_compatible
-                                } else {
-                                    R.string.lws_transport_incompatible
-                                },
-                            ),
-                        color =
-                            if (transportCompatible) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
-                        style = MaterialTheme.typography.bodySmall,
+                    OutlinedTextField(
+                        enabled = !saving,
+                        value = host,
+                        onValueChange = {
+                            clearFeedback()
+                            host = it
+                        },
+                        label = { Text(stringResource(R.string.lws_host)) },
+                        supportingText = {
+                            Text(stringResource(hostError?.messageRes() ?: R.string.network_lws_host_help))
+                        },
+                        isError = hostError != null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            }
-            item {
-                Text(
-                    stringResource(R.string.lws_privacy_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                item {
+                    OutlinedTextField(
+                        enabled = !saving,
+                        value = portText,
+                        onValueChange = {
+                            clearFeedback()
+                            portText = it
+                        },
+                        label = { Text(stringResource(R.string.lws_port)) },
+                        isError = port == null,
+                        supportingText = { if (port == null) Text(stringResource(R.string.lws_error_port_range)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    SettingsSwitchItem(
+                        title = stringResource(R.string.lws_tls),
+                        supporting = stringResource(R.string.lws_tls_supporting),
+                        enabled = !saving,
+                        checked = useTls,
+                        onCheckedChange = {
+                            clearFeedback()
+                            useTls = it
+                        },
+                    )
+                }
+                if (candidate != null) {
+                    item {
+                        if (incompatibility != null) {
+                            NetworkWarning(incompatibility.messageRes())
+                        } else {
+                            Text(candidate.address, style = MaterialTheme.typography.bodyLarge, fontFamily = robotoMonoFamily)
+                            Text(stringResource(R.string.lws_transport_compatible), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                item { Text(stringResource(R.string.lws_privacy_warning), style = MaterialTheme.typography.bodyMedium) }
             }
             item {
                 Text(
                     stringResource(R.string.lws_restart_warning, stringResource(R.string.app_name)),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                    if (saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    error?.let { NetworkWarning(it) }
+                    if (saved) {
+                        Text(
+                            stringResource(R.string.lws_saved_restart, stringResource(R.string.app_name)),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                    Button(
+                        enabled = !saving && valid && modified && pendingConsent == null,
+                        onClick = ::save,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = WalletLayout.touch),
+                    ) {
+                        val label =
+                            when {
+                                repair && !enabled -> R.string.network_lws_confirm_disabled
+                                enabled -> R.string.network_lws_review
+                                else -> R.string.save
+                            }
+                        Text(stringResource(label))
+                    }
+                }
             }
         }
     }
@@ -383,28 +405,23 @@ fun LwsSettingsScreen(
                         ),
                         stringResource(R.string.lws_privacy_warning),
                     ),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingConsent = null
-                        persist(config, consent)
-                    },
-                ) {
-                    Text(stringResource(R.string.confirm))
-                }
+                Button(
+                    enabled = !saving && consent.transport.sameRoute(transport) && consent.approved == candidate && valid,
+                    onClick = { persist(config, consent) },
+                ) { Text(stringResource(R.string.confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingConsent = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
+                TextButton(onClick = { pendingConsent = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
 }
 
-private fun LwsValidationError.messageRes(): Int =
+internal fun LwsValidationError.messageRes(): Int =
     when (this) {
         LwsValidationError.HOST_EMPTY -> R.string.lws_error_host_empty
         LwsValidationError.HOST_TOO_LONG -> R.string.lws_error_host_too_long
@@ -446,10 +463,4 @@ private fun Throwable.lwsErrorRes(): Int {
         "Transport configuration changed" -> R.string.lws_error_transport_changed
         else -> R.string.network_status_error
     }
-}
-
-@Preview(device = "id:pixel_5")
-@Composable
-private fun LwsSettingsPreview() {
-    AnonNeroTheme { LwsSettingsScreen() }
 }

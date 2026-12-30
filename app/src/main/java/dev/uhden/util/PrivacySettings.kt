@@ -50,41 +50,101 @@ import java.util.UUID
  * MainActivity) is the actual protection for the recents thumbnail and screenshots.
  */
 object StealthMode {
-    private val _enabled = MutableStateFlow(false)
-    val enabled: StateFlow<Boolean> = _enabled
+    private val stealth = PrivacySwitch(PREFS_STEALTH_MODE, default = false)
+    private val lock = PrivacySwitch(PREFS_STEALTH_AUTO_LOCK, default = true)
+    val enabled: StateFlow<Boolean> = stealth.published
+    val autoLockEnabled: StateFlow<Boolean> = lock.published
 
-    fun isEnabled(prefs: SharedPreferences): Boolean =
-        try {
-            prefs.getBoolean(PREFS_STEALTH_MODE, false)
-        } catch (_: ClassCastException) {
-            // A corrupted privacy preference must not disable redaction.
-            true
-        }
+    fun isEnabled(prefs: SharedPreferences): Boolean = stealth.read(prefs)
 
     fun load(prefs: SharedPreferences) {
-        _enabled.value = isEnabled(prefs)
+        stealth.load(prefs)
+        lock.load(prefs)
     }
 
     fun setEnabled(
         prefs: SharedPreferences,
         enabled: Boolean,
-    ): Boolean {
-        val persisted = prefs.commitEdit { putBoolean(PREFS_STEALTH_MODE, enabled) }
-        if (persisted) _enabled.value = enabled
-        return persisted
-    }
+    ): Boolean = stealth.save(prefs, enabled)
 
-    fun autoLock(prefs: SharedPreferences): Boolean =
-        try {
-            prefs.getBoolean(PREFS_STEALTH_AUTO_LOCK, true)
-        } catch (_: ClassCastException) {
-            true
-        }
+    fun autoLock(prefs: SharedPreferences): Boolean = lock.read(prefs)
 
     fun setAutoLock(
         prefs: SharedPreferences,
         enabled: Boolean,
-    ): Boolean = prefs.commitEdit { putBoolean(PREFS_STEALTH_AUTO_LOCK, enabled) }
+    ): Boolean = lock.save(prefs, enabled)
+
+    /**
+     * SharedPreferences updates its memory map before confirming a disk write.
+     * Notification, logging and onStop readers must never see a tentative disable
+     * or block on that write. A new snapshot also invalidates overlapping reads.
+     */
+    private class PrivacySwitch(
+        private val key: String,
+        private val default: Boolean,
+    ) {
+        private class Snapshot(
+            val protectedStore: SharedPreferences? = null,
+        )
+
+        @Volatile
+        private var snapshot = Snapshot()
+        private val publicationLock = Any()
+        val published = MutableStateFlow(default)
+
+        fun read(prefs: SharedPreferences): Boolean {
+            val before = snapshot
+            if (before.protectedStore === prefs) return true
+            return try {
+                prefs.getBoolean(key, default) || before !== snapshot
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                true
+            }
+        }
+
+        fun load(prefs: SharedPreferences) {
+            val before = snapshot
+            val value = read(prefs)
+            synchronized(publicationLock) {
+                if (before === snapshot) published.value = value
+            }
+        }
+
+        // Only writers serialize across disk IO. Keep protection on until a
+        // successful commit, even if persisting the safer value also fails.
+        @Synchronized
+        fun save(
+            prefs: SharedPreferences,
+            enabled: Boolean,
+        ): Boolean {
+            synchronized(publicationLock) {
+                snapshot = Snapshot(prefs)
+                published.value = true
+            }
+            val saved = commit(prefs, enabled)
+            if (saved || commit(prefs, true)) {
+                synchronized(publicationLock) {
+                    snapshot = Snapshot()
+                    published.value = !saved || enabled
+                }
+            }
+            return saved
+        }
+
+        private fun commit(
+            prefs: SharedPreferences,
+            enabled: Boolean,
+        ): Boolean =
+            try {
+                prefs.commitEdit { putBoolean(key, enabled) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+    }
 
     fun notificationTitle(
         context: Context,
@@ -366,31 +426,62 @@ data class LwsConfig(
                 listOf(PREFS_LWS_ENABLED, PREFS_LWS_HOST, PREFS_LWS_PORT, PREFS_LWS_TLS)
             }
 
+        internal fun repairPreferenceKey(profile: WalletProfile): String =
+            if (profile.isDecoy) PREFS_DECOY_LWS_REPAIR_REQUIRED else PREFS_LWS_REPAIR_REQUIRED
+
+        /** Editor defaults never confer consent to contact either backend. */
         fun load(
             prefs: SharedPreferences,
             profile: WalletProfile = WalletSession.profile,
-        ): LwsConfig {
+        ): LwsConfig = readSettings(prefs, profile).editor
+
+        /** Only a pristine profile or an explicit, intact choice may authorize a session. */
+        internal fun loadForSession(
+            prefs: SharedPreferences,
+            profile: WalletProfile,
+        ): LwsConfig? = readSettings(prefs, profile).let { stored -> stored.editor.takeIf { stored.usable } }
+
+        private class StoredSettings(
+            val editor: LwsConfig,
+            val usable: Boolean,
+        )
+
+        private fun readSettings(
+            prefs: SharedPreferences,
+            profile: WalletProfile,
+        ): StoredSettings {
             val keys = preferenceKeys(profile)
-            return try {
-                val host = prefs.getString(keys[1], "").orEmpty()
-                val loaded =
-                    LwsConfig(
-                        enabled = prefs.getBoolean(keys[0], false),
-                        host = normalizeHost(host),
-                        port = prefs.getInt(keys[2], DEFAULT_PORT),
-                        useTls = prefs.getBoolean(keys[3], false),
-                    )
-                // Editor defaults cannot authorize disclosure to a different port or a TLS downgrade.
-                if (loaded.enabled && (!keys.all(prefs::contains) || validate(loaded.host, loaded.port, loaded.useTls) != null)) {
-                    loaded.copy(enabled = false)
-                } else {
-                    loaded
-                }
-            } catch (_: ClassCastException) {
-                // Type corruption must not keep a view-key server enabled or crash startup.
-                // The user has to enter and save a valid configuration again.
-                LwsConfig(enabled = false, host = "", port = DEFAULT_PORT, useTls = false)
+            val repairKey = repairPreferenceKey(profile)
+            val defaults = LwsConfig(enabled = false, host = "", port = DEFAULT_PORT, useTls = false)
+            // Read one snapshot. Separate reads can mix a new host with an earlier TLS or consent flag.
+            val fields = prefs.all
+            val repairRequired = fields.containsKey(repairKey)
+            if (keys.none(fields::containsKey)) {
+                return StoredSettings(defaults, usable = !repairRequired)
             }
+            val enabled = fields[keys[0]]
+            val host = fields[keys[1]]
+            val port = fields[keys[2]]
+            val tls = fields[keys[3]]
+            if ((enabled != null && enabled !is Boolean) || (host != null && host !is String) ||
+                (port != null && port !is Int) || (tls != null && tls !is Boolean)
+            ) {
+                return StoredSettings(defaults, usable = false)
+            }
+            val loaded =
+                LwsConfig(
+                    enabled = enabled == true,
+                    host = normalizeHost(host as? String ?: ""),
+                    port = port as? Int ?: DEFAULT_PORT,
+                    useTls = tls == true,
+                )
+            val complete = enabled is Boolean && host is String && port is Int && tls is Boolean
+            val usable =
+                !repairRequired && complete && (
+                    !loaded.enabled ||
+                        (host == loaded.host && validate(loaded.host, loaded.port, loaded.useTls) == null)
+                )
+            return StoredSettings(if (usable) loaded else loaded.copy(enabled = false), usable)
         }
 
         fun save(
@@ -399,6 +490,7 @@ data class LwsConfig(
             profile: WalletProfile = WalletSession.profile,
         ) {
             val keys = preferenceKeys(profile)
+            val repairKey = repairPreferenceKey(profile)
             val host = normalizeHost(config.host)
             if (config.enabled) {
                 require(validate(host, config.port, config.useTls) == null) {
@@ -407,24 +499,50 @@ data class LwsConfig(
             }
             val previous = load(prefs, profile)
             val saved =
-                prefs.commitEdit {
-                    putBoolean(keys[0], config.enabled)
-                    putString(keys[1], host)
-                    putInt(keys[2], config.port)
-                    putBoolean(keys[3], config.useTls)
+                try {
+                    prefs.commitEdit {
+                        putBoolean(keys[0], config.enabled)
+                        putString(keys[1], host)
+                        putInt(keys[2], config.port)
+                        putBoolean(keys[3], config.useTls)
+                        remove(repairKey)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    false
                 }
             if (!saved) {
                 // A failed commit may already have changed the in-memory preferences.
-                // Restore the saved endpoint fields but force LWS off so a failed write
-                // cannot leave view-key disclosure enabled.
-                check(
-                    prefs.commitEdit {
-                        putBoolean(keys[0], false)
-                        putString(keys[1], previous.host)
-                        putInt(keys[2], previous.port)
-                        putBoolean(keys[3], previous.useTls)
-                    },
-                ) { "Could not disable LWS after write failure" }
+                // Keep the previous endpoint editable, remove the decision and persist a
+                // repair marker so a later process cannot authorize the old server.
+                val disabled =
+                    try {
+                        prefs.commitEdit {
+                            remove(keys[0])
+                            putString(keys[1], previous.host)
+                            putInt(keys[2], previous.port)
+                            putBoolean(keys[3], previous.useTls)
+                            putBoolean(repairKey, true)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: RuntimeException) {
+                        false
+                    }
+                if (!disabled) {
+                    val markerSaved =
+                        try {
+                            prefs.commitEdit { putBoolean(repairKey, true) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: RuntimeException) {
+                            false
+                        }
+                    check(markerSaved) {
+                        "Could not disable LWS or save repair state after write failure"
+                    }
+                }
                 error("Could not persist LWS configuration")
             }
         }

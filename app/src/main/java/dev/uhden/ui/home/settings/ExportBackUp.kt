@@ -18,22 +18,17 @@
 
 package dev.uhden.ui.home.settings
 
-import android.view.HapticFeedbackConstants
-import android.widget.Toast
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
@@ -43,133 +38,258 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.uhden.AnonConfig
 import dev.uhden.R
-import dev.uhden.icons.AnonIcons
-import dev.uhden.model.WalletManager
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
-import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.components.walletContentWidth
 import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.Formats
-import dev.uhden.util.ShakeConfig
-import dev.uhden.util.WalletSession
+import dev.uhden.util.WalletProfile
 import dev.uhden.util.backup.BackupHelper
 import dev.uhden.util.backup.BackupPassword
-import dev.uhden.util.rememberShakeController
-import dev.uhden.util.shake
+import dev.uhden.util.backup.BackupSizeException
+import dev.uhden.util.backup.copyBackupBytes
+import dev.uhden.util.backup.requireBackupSize
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import org.koin.java.KoinJavaComponent.inject
 import timber.log.Timber
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 
 private const val TAG = "ExportBackUp"
 
+/** One document picker launch authorizes only the same in-memory archive, once. */
+internal class BackupPicker<T : Any> {
+    private var selected by mutableStateOf<T?>(null)
+    val waiting get() = selected != null
+
+    fun claim(item: T): Boolean {
+        if (waiting) return false
+        selected = item
+        return true
+    }
+
+    fun consume(current: T?): T? {
+        val requested = selected
+        selected = null
+        return requested?.takeIf { it === current }
+    }
+}
+
+internal class PreparedBackup(
+    val file: File,
+    val size: Long,
+)
+
+private fun discardScratch(file: File) {
+    // The helper creates a private parent directory per attempt. Never delete its siblings.
+    try {
+        Files.deleteIfExists(file.toPath())
+        file.parentFile?.delete()
+    } catch (_: Exception) {
+        Timber.tag(TAG).w("Backup scratch cleanup failed")
+    }
+}
+
 /**
- * Exposes the encrypted archive or an export error after [BackupHelper] finishes.
- * The helper enforces profile and flavor eligibility and performs the wallet copy
- * on the IO dispatcher used here.
+ * The navigation entry owns generation, the picker grant and any active write, including
+ * during rotation. A lock or account transition revokes them without waiting for a provider.
+ * Passwords and URIs are never written to Android saved state.
  */
 class ExportBackUpViewModel : ViewModel() {
-    private val backupFile = MutableLiveData<File?>(null)
-    private val backupError = MutableLiveData<Boolean>(false)
-    private var backupPath: String? = null
+    private val walletState: WalletState by inject(WalletState::class.java)
+    private val owner = walletState.accountOwner.value
+    private val submitting = mutableStateOf(false)
+    private val picker = BackupPicker<PreparedBackup>()
+    private var operation: Job? = null
+    private var cleanup: Job? = null
 
-    val backupFileLive: LiveData<File?> = backupFile
-    val backupErrorLive: LiveData<Boolean> = backupError
+    internal val creating get() = submitting.value
+    internal val waiting get() = picker.waiting
+    internal var prepared by mutableStateOf<PreparedBackup?>(null)
+        private set
+    internal var saving by mutableStateOf(false)
+        private set
+    internal var saved by mutableStateOf(false)
+        private set
+    internal var failure by mutableStateOf<Int?>(null)
+        private set
 
-    private val submitting = MutableLiveData(false)
-    val submittingLive: LiveData<Boolean> = submitting
+    internal fun current(): Boolean =
+        !AnonConfig.viewOnly && owner != null && owner.profile == WalletProfile.MAIN &&
+            walletState.isCurrentAccount(owner)
 
-    fun discardBackup() {
-        val path = backupPath
-        backupPath = null
-        if (path != null) {
-            val file = File(path)
-            if (file.exists() && !file.delete()) {
-                Timber.tag(TAG).e("Backup scratch cleanup failed")
+    internal fun discardBackup() {
+        picker.consume(null)
+        operation?.cancel()
+        operation = null
+        cleanup?.cancel()
+        cleanup = null
+        prepared = null
+        submitting.value = false
+        saving = false
+        saved = false
+        failure = null
+    }
+
+    internal fun createBackUp(passPhrase: String, archivePassword: String) {
+        if (submitting.value == true || prepared != null || saved || !current()) return
+        if (!BackupPassword.accepts(passPhrase, archivePassword)) return
+        submitting.value = true
+        failure = null
+        operation = viewModelScope.launch {
+            var generated: File? = null
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    check(current())
+                    val path = BackupHelper.createBackUp(
+                        passPhrase, archivePassword, checkNotNull(AnonConfig.context), checkNotNull(owner).wallet,
+                    )
+                    val file = File(path)
+                    generated = file
+                    PreparedBackup(file, requireBackupSize(file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES))
+                }
+                if (!current()) return@launch
+                retain(result)
+                generated = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: BackupSizeException) {
+                if (isActive && current()) failure = R.string.backup_size_limit
+            } catch (_: Exception) {
+                if (isActive && current()) failure = R.string.backup_failed_generic
+            } finally {
+                if (isActive) submitting.value = false
+                generated?.let { file -> withContext(NonCancellable + Dispatchers.IO) { discardScratch(file) } }
             }
         }
-        backupFile.value = null
     }
 
-    override fun onCleared() {
-        discardBackup()
-    }
-
-    // Button and IME callbacks run on Main. Claim the request before dispatching
-    // any slow work, even if a second callback arrives before recomposition.
-    fun createBackUp(
-        passPhrase: String,
-        archivePassword: String,
-    ) {
-        if (submitting.value == true || backupFile.value != null) return
-        submitting.value = true
-        backupError.value = false
-        val owner = WalletManager.instance?.wallet
-        viewModelScope.launch {
+    // The cleanup job captures only the prepared archive, never the creation credentials.
+    private fun retain(backup: PreparedBackup) {
+        cleanup = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val path =
-                    withContext(Dispatchers.IO) {
-                        BackupHelper.createBackUp(passPhrase, archivePassword, AnonConfig.context!!, checkNotNull(owner))
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { discardScratch(backup.file) }
+            }
+        }
+        prepared = backup
+    }
+
+    internal fun beginPicker(backup: PreparedBackup): Boolean {
+        if (prepared !== backup || !current() || saving || saved || !picker.claim(backup)) return false
+        failure = null
+        return true
+    }
+
+    internal fun pickerFailed() {
+        if (picker.consume(prepared) != null && current()) failure = R.string.could_not_save_file
+    }
+
+    internal fun saveTo(uri: Uri?, resolver: ContentResolver) {
+        val backup = picker.consume(prepared) ?: return
+        if (uri == null) return
+        if (!current() || saving || saved || uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            failure = R.string.could_not_save_file
+            return
+        }
+        saving = true
+        failure = null
+        operation = viewModelScope.launch {
+            var providerOpened = false
+            try {
+                withContext(Dispatchers.IO) {
+                    fun checkCurrent() {
+                        ensureActive()
+                        check(current() && prepared === backup)
                     }
-                Timber.tag(TAG).i("Backup created")
-                backupPath = path
-                backupFile.value = File(path)
+                    checkCurrent()
+                    check(requireBackupSize(backup.file, BackupHelper.MAX_ENCRYPTED_BACKUP_BYTES) == backup.size)
+                    // Open the exact private source before the external provider may truncate a destination.
+                    Files.newInputStream(backup.file.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
+                        checkCurrent()
+                        providerOpened = true
+                        checkNotNull(resolver.openOutputStream(uri)).use { output ->
+                            copyBackupBytes(input, output, backup.size, backup.size, ::checkCurrent)
+                        }
+                    }
+                    checkCurrent()
+                }
+                if (current() && prepared === backup) {
+                    saved = true
+                    prepared = null
+                    cleanup?.cancel()
+                    cleanup = null
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                Timber.tag(TAG).e("Backup export failed")
-                backupError.value = true
+                if (isActive && current() && prepared === backup) {
+                    failure = if (providerOpened) R.string.backup_partial_save else R.string.could_not_save_file
+                }
             } finally {
-                submitting.value = false
+                if (isActive) saving = false
+            }
+        }
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(walletState.accountOwner, walletState.backgroundSyncFlow) { account, locked ->
+                account != owner || locked
+            }.collect { revoked ->
+                if (revoked) discardBackup()
             }
         }
     }
@@ -178,291 +298,125 @@ class ExportBackUpViewModel : ViewModel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportBackUp(onBackPress: () -> Unit = {}) {
-    if (AnonConfig.viewOnly) {
-        Text(
-            text = stringResource(R.string.backup_unavailable_view_only),
-            modifier = Modifier.padding(16.dp),
-            color = MaterialTheme.colorScheme.error,
-        )
-        return
-    }
-    val exportViewModel = viewModel<ExportBackUpViewModel>()
+    val vm = viewModel<ExportBackUpViewModel>()
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val accountOwner by walletState.accountOwner.collectAsState(null)
-    val profileState by walletState.profile.collectAsState(initial = WalletSession.profile)
-    val wallet = remember { WalletManager.instance?.wallet }
-    val profile = remember { WalletSession.profile }
-    val initialAccount = remember { wallet?.getAccountIndex() }
-
-    fun current() =
-        wallet != null && WalletManager.instance?.wallet === wallet && WalletSession.profile == profile &&
-            profileState == profile && accountOwner?.wallet === wallet && accountOwner?.index == initialAccount &&
-            !walletState.backgroundSync && !walletState.backgroundSyncRunning
-
-    fun closeScreen() {
-        exportViewModel.discardBackup()
-        onBackPress.invoke()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { exportViewModel.discardBackup() }
-    }
-    val focusRequester = remember { FocusRequester() }
+    val owner by walletState.accountOwner.collectAsState()
+    val eligible = owner != null && !locked && vm.current()
+    val context = LocalContext.current
     val passPhraseState = remember { TextFieldState() }
     val passwordState = remember { TextFieldState() }
     val confirmPassPhraseState = remember { TextFieldState() }
-    val errorShake = rememberShakeController()
-    val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val backupFile by exportViewModel.backupFileLive.observeAsState()
-    val backupError by exportViewModel.backupErrorLive.observeAsState()
-    val submitting by exportViewModel.submittingLive.observeAsState(false)
-    val passPhraseDialog = !locked && !submitting && backupFile == null
-    val backupFailedMessage = stringResource(R.string.backup_failed_generic)
-    LaunchedEffect(backupError) {
-        if (backupError == true) {
-            errorShake.shake(ShakeConfig(6, translateX = 5f))
-            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-            android.widget.Toast
-                .makeText(context, backupFailedMessage, android.widget.Toast.LENGTH_LONG)
-                .show()
-        }
-    }
+    val focusRequester = remember { FocusRequester() }
+    val prepared = vm.prepared
+    val failure = vm.failure
+    val busy = vm.creating || vm.saving || vm.waiting
+    val passPhraseDialog = eligible && !vm.creating && prepared == null && !vm.saved
+    val saveBackup = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri -> vm.saveTo(uri, context.applicationContext.contentResolver) }
 
-    val backgroundBlur: Float by animateFloatAsState(
-        if (passPhraseDialog) 6f else 0f,
-        label = "blur-radius",
-    )
-
-    val ready =
-        passPhraseDialog && !AnonConfig.viewOnly &&
-            BackupPassword.accepts(passPhraseState.text, passwordState.text) &&
-            passwordState.text.contentEquals(confirmPassPhraseState.text)
-
-    fun createBackUp() {
-        if (!ready || !current()) return
-        val candidate = passPhraseState.text.toString()
-        val password = passwordState.text.toString()
-        if (!BackupPassword.accepts(candidate, password) || !password.contentEquals(confirmPassPhraseState.text)) return
-        exportViewModel.createBackUp(candidate, password)
+    fun clearCredentials() {
         for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
             field.clearText()
             field.undoState.clearHistory()
         }
     }
 
-    LaunchedEffect(locked, accountOwner, profileState, backupFile) {
-        val wrongOwner =
-            accountOwner == null || accountOwner?.wallet !== wallet || accountOwner?.index != initialAccount
-        if (locked || wrongOwner || profileState != profile) {
-            for (field in listOf(passPhraseState, passwordState, confirmPassPhraseState)) {
-                field.clearText()
-                field.undoState.clearHistory()
-            }
-            exportViewModel.discardBackup()
-        }
+    fun closeScreen() {
+        // Keep a backup write or open picker alive so its result is reported instead of discarded.
+        if (vm.creating || vm.saving || vm.waiting) return
+        clearCredentials()
+        vm.discardBackup()
+        onBackPress()
     }
 
-    LaunchedEffect(passPhraseDialog) {
-        if (passPhraseDialog) {
-            delay(100)
-            focusRequester.requestFocus()
+    DisposableEffect(Unit) {
+        onDispose { clearCredentials() }
+    }
+    LaunchedEffect(eligible) {
+        if (!eligible) {
+            clearCredentials()
+            vm.discardBackup()
         }
     }
+    BackHandler { closeScreen() }
+    if (locked) return
 
-    // write the backup to the place picked in the system save dialog
-    val saveBackup =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("application/octet-stream"),
-        ) { uri ->
-            val file = backupFile
-            if (uri != null && file != null) {
-                scope.launch(Dispatchers.IO) {
-                    val saved =
-                        try {
-                            walletState.backgroundSyncFlow.first { !it }
-                            check(current())
-                            check(file.isFile && file.length() > 0L)
-                            file.inputStream().use { input ->
-                                context.contentResolver.openOutputStream(uri)?.use { out ->
-                                    input.copyTo(out)
-                                } != null
-                            }
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            Timber.tag(TAG).e("Backup export failed")
-                            false
-                        }
-                    if (saved && file.exists() && !file.delete()) {
-                        Timber.tag(TAG).e("Backup scratch cleanup failed")
-                    }
-                    withContext(Dispatchers.Main) {
-                        Toast
-                            .makeText(
-                                context,
-                                if (saved) {
-                                    resources.getString(R.string.file_saved)
-                                } else {
-                                    resources.getString(R.string.could_not_save_file)
-                                },
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        if (saved) {
-                            exportViewModel.discardBackup()
-                            onBackPress.invoke()
-                        }
-                    }
-                }
-            }
-        }
-
-    fun exportToExternDir() {
-        val file = backupFile ?: return
-        if (current()) saveBackup.launch(file.name)
-    }
     if (passPhraseDialog) {
+        val mismatch = confirmPassPhraseState.text.isNotEmpty() &&
+            !passwordState.text.contentEquals(confirmPassPhraseState.text)
+        val ready = BackupPassword.accepts(passPhraseState.text, passwordState.text) &&
+            passwordState.text.contentEquals(confirmPassPhraseState.text)
+
+        fun submit() {
+            if (!ready || !vm.current()) return
+            val candidate = passPhraseState.text.toString()
+            val password = passwordState.text.toString()
+            if (!BackupPassword.accepts(candidate, password) || !password.contentEquals(confirmPassPhraseState.text)) return
+            vm.createBackUp(candidate, password)
+            clearCredentials()
+        }
+
         CenteredAlertDialog(
-            modifier =
-                Modifier
-                    .shake(errorShake)
-                    .border(
-                        1.dp,
-                        color =
-                            MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = .2f,
-                            ),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            properties =
-                DialogProperties(
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                ),
-            title = {
-                Text(
-                    text = stringResource(R.string.encrypted_backup),
-                    style =
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 18.sp,
-                        ),
-                )
-            },
+            properties = DialogProperties(
+                securePolicy = SecureFlagPolicy.SecureOn,
+                dismissOnBackPress = !busy,
+                dismissOnClickOutside = false,
+            ),
+            title = { Text(stringResource(R.string.encrypted_backup)) },
             text = {
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.imePadding().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
                 ) {
+                    if (failure != null) BackupError(failure)
                     Text(stringResource(R.string.backup_password_policy))
                     OutlinedSecureTextField(
                         state = passPhraseState,
                         label = { Text(stringResource(R.string.original_seed_passphrase)) },
-                        shape = MaterialTheme.shapes.small,
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                            ),
                         textObfuscationMode = TextObfuscationMode.Hidden,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                                .padding(
-                                    top = 8.dp,
-                                ),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Next,
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                            ),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Next,
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                     )
                     OutlinedSecureTextField(
                         state = passwordState,
                         label = { Text(stringResource(R.string.archive_password)) },
                         textObfuscationMode = TextObfuscationMode.Hidden,
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Next,
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                            ),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Next,
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    val mismatch =
-                        confirmPassPhraseState.text.isNotEmpty() &&
-                            !passwordState.text.contentEquals(confirmPassPhraseState.text)
                     OutlinedSecureTextField(
                         state = confirmPassPhraseState,
                         label = { Text(stringResource(R.string.confirm_archive_password)) },
                         textObfuscationMode = TextObfuscationMode.Hidden,
                         isError = mismatch,
-                        supportingText = {
-                            if (mismatch) Text(stringResource(R.string.passphrases_do_not_match))
-                        },
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Done,
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                            ),
-                        onKeyboardAction = { createBackUp() },
+                        supportingText = { if (mismatch) BackupError(R.string.passphrases_do_not_match) },
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Done,
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                        ),
+                        onKeyboardAction = { submit() },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    LaunchedEffect(Unit) { focusRequester.requestFocus() }
                 }
             },
-            onDismissRequest = { closeScreen() },
+            onDismissRequest = ::closeScreen,
             confirmButton = {
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    enabled = ready,
-                    onClick = {
-                        createBackUp()
-                    },
-                ) { Text(stringResource(R.string.create)) }
+                Button(enabled = ready && !busy, onClick = ::submit) { Text(stringResource(R.string.create)) }
             },
             dismissButton = {
-                Button(
-                    onClick = {
-                        closeScreen()
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(R.string.cancel),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color =
-                                    MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = 0.8f,
-                                    ),
-                            ),
-                    )
-                }
+                TextButton(enabled = !busy, onClick = ::closeScreen) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -471,130 +425,80 @@ fun ExportBackUp(onBackPress: () -> Unit = {}) {
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(
-                        onClick = { closeScreen() },
-                    ) {
+                    IconButton(onClick = ::closeScreen, enabled = !busy) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
                 },
-                title = {
-                    Text(stringResource(R.string.encrypted_backup))
-                },
+                title = { Text(stringResource(R.string.encrypted_backup)) },
             )
         },
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(it)
-                    .blur(backgroundBlur.dp)
-                    .padding(
-                        horizontal = 8.dp,
-                    ),
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).walletContentWidth().verticalScroll(rememberScrollState()).padding(WalletLayout.gutter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
         ) {
-            if (!passPhraseDialog && backupFile == null) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(
-                            all = 12.dp,
-                        ),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(220.dp),
-                        strokeWidth = 2.dp,
+            when {
+                AnonConfig.viewOnly -> BackupError(R.string.backup_unavailable_view_only)
+                !eligible -> BackupError(R.string.wallet_operation_failed)
+                vm.creating || vm.saving -> {
+                    CircularProgressIndicator()
+                    Text(
+                        stringResource(if (vm.creating) R.string.generating_backup else R.string.backup_saving),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Text(stringResource(R.string.generating_backup))
+                    if (vm.saving) Text(stringResource(R.string.backup_provider_warning))
                 }
-            } else {
-                backupFile?.let { generatedFile ->
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(
-                                    horizontal = 12.dp,
-                                ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Spacer(Modifier.fillMaxWidth())
-                        Column {
-                            ListItem(
-                                modifier =
-                                    Modifier
-                                        .border(
-                                            1.dp,
-                                            color =
-                                                MaterialTheme.colorScheme.primary.copy(
-                                                    alpha = 1f,
-                                                ),
-                                            shape = MaterialTheme.shapes.medium,
-                                        ),
-                                content = {
-                                    Text(
-                                        generatedFile.name,
-                                        style =
-                                            MaterialTheme.typography
-                                                .titleSmall,
-                                    )
-                                },
-                                trailingContent = {
-                                    Text(Formats.formatFileSize(generatedFile.length()))
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        AnonIcons.FileEarmarkLock,
-                                        contentDescription = stringResource(R.string.encrypted_backup),
-                                        modifier = Modifier.size(24.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                            )
-                            Text(
-                                stringResource(R.string.backup_generated_successfully),
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            top = 24.dp,
-                                            bottom = 4.dp,
-                                        ),
-                            )
-                            Text(
-                                stringResource(R.string.save_backup_instruction),
-                                textAlign = TextAlign.Center,
-                                style =
-                                    MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ),
-                            )
-                        }
-                        AnonOutlineButton(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(0.9f),
-                            onClick = {
-                                exportToExternDir()
-                            },
-                        ) { Text(stringResource(R.string.export_to_file)) }
-                    }
+
+                vm.saved -> {
+                    Text(
+                        stringResource(R.string.file_saved),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Text(stringResource(R.string.backup_verify))
+                    AnonOutlineButton(onClick = ::closeScreen) { Text(stringResource(R.string.close)) }
+                }
+
+                prepared != null -> {
+                    Text(
+                        stringResource(R.string.backup_generated_successfully),
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(prepared.file.name, fontFamily = robotoMonoFamily)
+                    Text(Formats.formatFileSize(prepared.size), fontFamily = robotoMonoFamily)
+                    Text(stringResource(R.string.save_backup_instruction))
+                    Text(
+                        stringResource(R.string.backup_provider_warning),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (failure != null) BackupError(failure)
+                    AnonOutlineButton(
+                        enabled = !vm.waiting,
+                        onClick = {
+                            if (vm.beginPicker(prepared)) {
+                                try {
+                                    saveBackup.launch(prepared.file.name)
+                                } catch (_: RuntimeException) {
+                                    vm.pickerFailed()
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(R.string.export_to_file)) }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Preview(device = "id:pixel_5")
 @Composable
-private fun SeedSettingsPre() {
-    AnonNeroTheme {
-    }
+private fun BackupError(message: Int) {
+    Text(
+        stringResource(message),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }

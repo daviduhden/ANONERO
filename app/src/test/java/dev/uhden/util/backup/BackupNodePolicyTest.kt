@@ -17,6 +17,7 @@
 
 package dev.uhden.util.backup
 
+import dev.uhden.model.NetworkType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -61,5 +62,19 @@ class BackupNodePolicyTest {
         assertNull(BackupNodePolicy.normalizePort(0))
         assertNull(BackupNodePolicy.normalizePort(-1))
         assertNull(BackupNodePolicy.normalizePort(65536))
+    }
+
+    @Test
+    fun `parses current and historical backup network metadata`() {
+        assertEquals(NetworkType.NetworkType_Mainnet, BackupNodePolicy.parseNetworkType("mainnet"))
+        assertEquals(NetworkType.NetworkType_Mainnet, BackupNodePolicy.parseNetworkType("NetworkType_Mainnet"))
+        assertEquals(NetworkType.NetworkType_Testnet, BackupNodePolicy.parseNetworkType("testnet"))
+        assertEquals(NetworkType.NetworkType_Testnet, BackupNodePolicy.parseNetworkType("NetworkType_Testnet"))
+        assertEquals(NetworkType.NetworkType_Stagenet, BackupNodePolicy.parseNetworkType("stagenet"))
+        assertEquals(NetworkType.NetworkType_Stagenet, BackupNodePolicy.parseNetworkType("NetworkType_Stagenet"))
+        assertNull(BackupNodePolicy.parseNetworkType(null))
+        assertNull(BackupNodePolicy.parseNetworkType(""))
+        assertNull(BackupNodePolicy.parseNetworkType("Mainnet"))
+        assertNull(BackupNodePolicy.parseNetworkType("NetworkType_Unknown"))
     }
 }

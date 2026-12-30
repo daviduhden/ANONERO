@@ -182,7 +182,7 @@ object EncryptUtil {
         var offset = 0
         while (offset < buffer.size) {
             val read = input.read(buffer, offset, buffer.size - offset)
-            if (read < 0) return false
+            if (read <= 0) return false
             offset += read
         }
         return true
@@ -242,11 +242,10 @@ object EncryptUtil {
                         while (true) {
                             val read = encrypted.read(buffer)
                             if (read < 0) break
-                            if (read > 0) {
-                                val updated = cipher.update(buffer, 0, read)
-                                if (updated != null && updated.isNotEmpty()) {
-                                    writeBounded(updated, updated.size)
-                                }
+                            if (read == 0) throw IllegalArgumentException("Backup stream stalled")
+                            val updated = cipher.update(buffer, 0, read)
+                            if (updated != null && updated.isNotEmpty()) {
+                                writeBounded(updated, updated.size)
                             }
                         }
                         val finalBytes = cipher.doFinal()
@@ -303,13 +302,12 @@ object EncryptUtil {
                     while (true) {
                         val read = decrypted.read(buffer)
                         if (read < 0) break
-                        if (read > 0) {
-                            written += read
-                            if (written > maxOutputBytes) {
-                                throw IllegalArgumentException("Backup plaintext is too large")
-                            }
-                            out.write(buffer, 0, read)
+                        if (read == 0) throw IllegalArgumentException("Backup stream stalled")
+                        written += read
+                        if (written > maxOutputBytes) {
+                            throw IllegalArgumentException("Backup plaintext is too large")
                         }
+                        out.write(buffer, 0, read)
                     }
                 }
             }

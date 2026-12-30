@@ -42,10 +42,8 @@ object Formats {
         return compactDecimalFormat.format(number)
     }
 
-    fun maskAmount(amount: Long): String {
-        val plain = getDisplayAmount(amount)
-        return "#".repeat(plain.length)
-    }
+    // A hidden amount must not reveal the number of digits.
+    const val HIDDEN_AMOUNT = "••••••"
 
     fun getDisplayAmount(amount: Long): String {
         if (amount == 0L) return "0.00000000"

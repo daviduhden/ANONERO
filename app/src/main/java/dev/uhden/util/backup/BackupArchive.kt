@@ -20,12 +20,61 @@ package dev.uhden.util.backup
 
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.ZipFile
+
+internal class BackupSizeException : IOException("Backup exceeds the supported size")
+
+/** Match both import limits before allowing an encrypted file to leave private staging. */
+internal fun requireBackupSize(file: File, maximum: Long): Long {
+    if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Backup file unavailable")
+    val size = Files.size(file.toPath())
+    if (size <= 0L) throw IOException("Empty backup file")
+    if (size > maximum) throw BackupSizeException()
+    return size
+}
+
+/**
+ * Check actual bytes even when no trustworthy length exists. Never treat a zero read
+ * as progress or write a chunk after the caller has lost the preview or wallet.
+ */
+internal fun copyBackupBytes(
+    source: InputStream,
+    destination: OutputStream,
+    limit: Long,
+    expected: Long? = null,
+    checkCurrent: () -> Unit = {},
+): Long {
+    if (limit < 0 || (expected != null && expected !in 0..limit)) throw BackupSizeException()
+    val maximum = expected ?: limit
+    val buffer = ByteArray(64 * 1024)
+    var count = 0L
+    try {
+        while (true) {
+            checkCurrent()
+            val read = source.read(buffer)
+            if (read == -1) break
+            if (read !in 1..buffer.size) throw IOException("Backup stream stalled")
+            if (read > maximum - count) throw BackupSizeException()
+            checkCurrent()
+            destination.write(buffer, 0, read)
+            count += read
+        }
+        checkCurrent()
+        if (expected != null && count != expected) throw IOException("Incomplete backup file")
+        return count
+    } finally {
+        buffer.fill(0)
+    }
+}
 
 /**
  * Extracts the flat MAIN-wallet layout emitted by ANONERO, without replacing files.
@@ -38,7 +87,7 @@ internal object BackupArchive {
     // Metadata, wallet cache, keys and optional address sidecar exhaust the flat layout.
     private const val MAX_ENTRIES = 4
     private const val METADATA_NAME = "anon.json"
-    private const val MAX_ENTRY_BYTES = 256L * 1024 * 1024
+    internal const val MAX_ENTRY_BYTES = 256L * 1024 * 1024
     internal const val MAX_TOTAL_BYTES = 512L * 1024 * 1024
 
     private fun isAllowedName(
@@ -68,6 +117,28 @@ internal object BackupArchive {
             files.any { it.name == "$walletName.keys" }
     }
 
+    /** A successful export must fit the entry and aggregate limits of this same reader. */
+    fun requireExportable(directory: File, walletName: String): List<File> {
+        if (!isValidDirectory(directory, walletName)) throw IOException("Invalid backup staging directory")
+        val entries = directory.listFiles()?.toList() ?: throw IOException("Could not list backup files")
+        var total = 0L
+        for (file in entries) {
+            val size = requireBackupSize(file, MAX_ENTRY_BYTES)
+            if (size > MAX_TOTAL_BYTES - total) throw BackupSizeException()
+            total += size
+        }
+        return entries
+    }
+
+    fun copyEntry(source: File, destination: File, checkCurrent: () -> Unit) {
+        val size = requireBackupSize(source, MAX_ENTRY_BYTES)
+        Files.newInputStream(source.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
+            Files.newOutputStream(destination.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE).use { output ->
+                copyBackupBytes(input, output, MAX_ENTRY_BYTES, size, checkCurrent)
+            }
+        }
+    }
+
     /** Install only wallet files from the locked preview. Roll back files created by this attempt. */
     fun installWalletFiles(
         source: File,
@@ -76,14 +147,46 @@ internal object BackupArchive {
     ) {
         if (!isValidDirectory(source, walletName)) throw IOException("Invalid backup staging directory")
         val entries = source.listFiles() ?: throw IOException("Could not list backup files")
+        var totalSize = 0L
+        val installable =
+            entries.filter { it.name != METADATA_NAME }.sortedBy { it.name }.map { entry ->
+                val attributes =
+                    try {
+                        Files.readAttributes(
+                            entry.toPath(),
+                            BasicFileAttributes::class.java,
+                            LinkOption.NOFOLLOW_LINKS,
+                        )
+                    } catch (_: IOException) {
+                        throw IOException("Backup file unavailable")
+                    }
+                if (!attributes.isRegularFile) throw IOException("Backup file unavailable")
+                val size = attributes.size()
+                if (size > MAX_ENTRY_BYTES || size > MAX_TOTAL_BYTES - totalSize) {
+                    throw BackupSizeException()
+                }
+                totalSize += size
+                entry to size
+            }
         val created = mutableListOf<File>()
         try {
-            for (entry in entries.sortedBy { it.name }) {
-                if (entry.name == METADATA_NAME) continue
+            var totalCopied = 0L
+            for ((entry, size) in installable) {
                 val output = File(target, entry.name)
                 if (!output.createNewFile()) throw IOException("Restore target is occupied")
                 created.add(output)
-                entry.inputStream().use { input -> output.outputStream().use { input.copyTo(it) } }
+                val limit = minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - totalCopied)
+                totalCopied +=
+                    Files.newInputStream(entry.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
+                        Files.newOutputStream(
+                            output.toPath(),
+                            LinkOption.NOFOLLOW_LINKS,
+                            StandardOpenOption.WRITE,
+                            StandardOpenOption.TRUNCATE_EXISTING,
+                        ).use { out ->
+                            copyBackupBytes(input, out, limit, expected = size)
+                        }
+                    }
             }
         } catch (failure: Exception) {
             for (file in created) {
@@ -131,20 +234,12 @@ internal object BackupArchive {
                     }
                     zip.getInputStream(entry).use { input ->
                         output.outputStream().use { out ->
-                            val buffer = ByteArray(64 * 1024)
                             // Bound actual decompression even when the archive's size
                             // metadata is absent or inaccurate.
-                            var entryTotal = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                entryTotal += read
-                                total += read
-                                if (entryTotal > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) {
-                                    throw IOException("Backup archive is too large")
-                                }
-                                out.write(buffer, 0, read)
-                            }
+                            total += copyBackupBytes(
+                                input, out, minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total),
+                                expected = entry.size.takeIf { it >= 0L },
+                            )
                         }
                     }
                 }
@@ -187,7 +282,7 @@ internal object BackupArchive {
     // Removes only a generated staging tree; symbolic links are never followed.
     fun removeExtractionDirectory(directory: File) {
         val path = directory.toPath()
-        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
         Files.walkFileTree(
             path,
             object : SimpleFileVisitor<Path>() {

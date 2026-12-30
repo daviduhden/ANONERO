@@ -28,8 +28,6 @@ class FormatsAndListTest {
     fun `display masks and exact values preserve atomic units`() {
         assertEquals("0.00000000", Formats.getDisplayAmount(0L))
         assertEquals("1.00000000", Formats.getDisplayAmount(1_000_000_000_000L))
-        assertEquals("##########", Formats.maskAmount(0L))
-        assertEquals(Formats.getDisplayAmount(1_000_000_000_000L).length, Formats.maskAmount(1_000_000_000_000L).length)
         assertEquals("0", Formats.getExactDisplayAmount(0L))
         assertEquals("0.000000000001", Formats.getExactDisplayAmount(1L))
         assertEquals("1", Formats.getExactDisplayAmount(1_000_000_000_000L))

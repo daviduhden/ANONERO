@@ -57,12 +57,14 @@ const val PREFS_LWS_ENABLED = "lwsEnabled"
 const val PREFS_LWS_HOST = "lwsHost"
 const val PREFS_LWS_PORT = "lwsPort"
 const val PREFS_LWS_TLS = "lwsTls"
+const val PREFS_LWS_REPAIR_REQUIRED = "lwsRepairRequired"
 
 // Decoy LWS consent/configuration never inherits MAIN's legacy lws* keys.
 const val PREFS_DECOY_LWS_ENABLED = "decoyLwsEnabled"
 const val PREFS_DECOY_LWS_HOST = "decoyLwsHost"
 const val PREFS_DECOY_LWS_PORT = "decoyLwsPort"
 const val PREFS_DECOY_LWS_TLS = "decoyLwsTls"
+const val PREFS_DECOY_LWS_REPAIR_REQUIRED = "decoyLwsRepairRequired"
 
 /**
  * Active RPC/node preference keys are profile-scoped. MAIN keeps the legacy key names;

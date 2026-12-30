@@ -54,11 +54,18 @@ object WalletKey {
         wallet: String,
     ): String = KeyStoreHelper.loadWalletSecret(context, wallet)
 
-    // Checks for a stored ciphertext. Only load() verifies that it can be unwrapped.
+    // Typed preference reference state. Inspection is separate from Keystore unwrapping.
+    fun state(
+        context: Context,
+        wallet: String,
+    ): WrappedSecretState = KeyStoreHelper.walletSecretState(context, wallet)
+
+    // Compatibility predicate. Present and corrupt references both return true so
+    // callers never treat a malformed wrapped secret as an absent legacy wallet.
     fun exists(
         context: Context,
         wallet: String,
-    ): Boolean = KeyStoreHelper.walletSecretExists(context, wallet)
+    ): Boolean = state(context, wallet) != WrappedSecretState.ABSENT
 
     fun remove(
         context: Context,
@@ -74,16 +81,27 @@ object WalletKey {
         walletBasePath: String,
         wallet: String,
     ) {
-        recoverLegacyFiles(walletBasePath, exists(context, wallet))
+        recoverLegacyFiles(walletBasePath, state(context, wallet))
     }
 
     internal fun recoverLegacyFiles(
         walletBasePath: String,
         wrappedSecretPresent: Boolean,
     ) {
-        // Ciphertext presence selects the normal unwrap/open path. Only a successful
-        // authenticated open can retire a fallback if the Keystore key is unavailable.
-        if (wrappedSecretPresent) return
+        recoverLegacyFiles(
+            walletBasePath,
+            if (wrappedSecretPresent) WrappedSecretState.PRESENT else WrappedSecretState.ABSENT,
+        )
+    }
+
+    internal fun recoverLegacyFiles(
+        walletBasePath: String,
+        state: WrappedSecretState,
+    ) {
+        // Only a genuinely absent wrapped secret can be a legacy migration. A corrupt
+        // reference fails closed by preserving both the live files and the snapshots;
+        // callers must reject it instead of attempting a legacy PIN open.
+        if (state != WrappedSecretState.ABSENT) return
         val (keys, cache) = migrationSnapshots(walletBasePath)
         if (!isSnapshotPresent(keys.first)) return
         keys.first.copyTo(keys.second, overwrite = true)

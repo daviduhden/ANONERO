@@ -28,9 +28,111 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ProfileKeyIsolationTest {
+    @Test
+    fun `a newly provisioned wallet cannot reuse view key consent or stale nodes`() {
+        for (profile in WalletProfile.entries) {
+            val other = WalletProfile.entries.single { it != profile }
+            val store = FakeSharedPreferences()
+            val old = LwsConfig(true, "previous.example.onion", 8443, true)
+            WalletProfile.entries.forEach {
+                LwsConfig.save(store.prefs, old, it)
+                NodeFields.entries.forEach { field -> store.putRaw(nodePreferenceKey(field, it), "previous") }
+            }
+            WalletProfileStore.resetEndpointConsent(store.prefs, profile, keepOnboardingNode = false)
+            assertEquals(false, LwsConfig.loadForSession(store.prefs, profile)?.enabled)
+            assertEquals(old, LwsConfig.loadForSession(store.prefs, other))
+            NodeFields.entries.forEach {
+                assertFalse(store.prefs.contains(nodePreferenceKey(it, profile)))
+                assertTrue(store.prefs.contains(nodePreferenceKey(it, other)))
+            }
+        }
+    }
+
+    @Test
+    fun `only interactive main onboarding keeps its chosen node and any reset failure stops provisioning`() {
+        val store = FakeSharedPreferences(mapOf(PREFS_LWS_ENABLED to "corrupt"))
+        val node = nodePreferenceKey(NodeFields.RPC_HOST, WalletProfile.MAIN)
+        store.putRaw(node, "chosen.example.onion")
+        store.failNextCommit()
+        assertThrows(IllegalStateException::class.java) {
+            WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.MAIN, keepOnboardingNode = true)
+        }
+        assertEquals("corrupt", store.rawValue(PREFS_LWS_ENABLED))
+        assertEquals("chosen.example.onion", store.rawValue(node))
+        WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.MAIN, keepOnboardingNode = true)
+        assertFalse(store.prefs.contains(PREFS_LWS_ENABLED))
+        assertEquals("chosen.example.onion", store.rawValue(node))
+        assertThrows(IllegalArgumentException::class.java) {
+            WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.DECOY, keepOnboardingNode = true)
+        }
+        store.putRaw(PREFS_PIN_HASH, "occupied")
+        assertThrows(IllegalStateException::class.java) {
+            WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.MAIN, keepOnboardingNode = false)
+        }
+        assertEquals("chosen.example.onion", store.rawValue(node))
+    }
+
+    @Test
+    fun `decoy provisioning clears stale transport keys while main onboarding keeps its route`() {
+        val store = FakeSharedPreferences()
+        val mainKeys = TransportConfig.preferenceKeys(WalletProfile.MAIN)
+        val decoyKeys = TransportConfig.preferenceKeys(WalletProfile.DECOY)
+        mainKeys.forEach { store.putRaw(it, "synthetic-main") }
+        decoyKeys.forEach { store.putRaw(it, "synthetic-decoy") }
+
+        WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.DECOY, keepOnboardingNode = false)
+        decoyKeys.forEach { assertFalse(it, store.prefs.contains(it)) }
+        mainKeys.forEach { assertTrue(it, store.prefs.contains(it)) }
+
+        WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.MAIN, keepOnboardingNode = true)
+        mainKeys.forEach { assertTrue(it, store.prefs.contains(it)) }
+
+        WalletProfileStore.resetEndpointConsent(store.prefs, WalletProfile.MAIN, keepOnboardingNode = false)
+        mainKeys.forEach { assertFalse(it, store.prefs.contains(it)) }
+    }
+
+    @Test
+    fun `decoy configuration requires complete credentials including the passphrase verifier`() {
+        val incomplete =
+            FakeSharedPreferences(
+                mapOf(
+                    PREFS_DECOY_CONFIGURED to true,
+                    PREFS_DURESS_PIN_HASH to "synthetic-pin-verifier",
+                ),
+            )
+        assertFalse(WalletProfileStore.hasCompleteDecoyCredentials(incomplete.prefs))
+
+        incomplete.putRaw(PREFS_DECOY_PASSPHRASE_HASH, "")
+        assertFalse(WalletProfileStore.hasCompleteDecoyCredentials(incomplete.prefs))
+
+        incomplete.putRaw(PREFS_DECOY_PASSPHRASE_HASH, "synthetic-passphrase-verifier")
+        assertTrue(WalletProfileStore.hasCompleteDecoyCredentials(incomplete.prefs))
+
+        val unconfigured =
+            FakeSharedPreferences(
+                mapOf(
+                    PREFS_DECOY_CONFIGURED to false,
+                    PREFS_DURESS_PIN_HASH to "synthetic-pin-verifier",
+                    PREFS_DECOY_PASSPHRASE_HASH to "synthetic-passphrase-verifier",
+                ),
+            )
+        assertFalse(WalletProfileStore.hasCompleteDecoyCredentials(unconfigured.prefs))
+
+        val wrongTypes =
+            FakeSharedPreferences(
+                mapOf(
+                    PREFS_DECOY_CONFIGURED to 1,
+                    PREFS_DURESS_PIN_HASH to "synthetic-pin-verifier",
+                    PREFS_DECOY_PASSPHRASE_HASH to "synthetic-passphrase-verifier",
+                ),
+            )
+        assertFalse(WalletProfileStore.hasCompleteDecoyCredentials(wrongTypes.prefs))
+    }
+
     @Test
     fun `credential and restore-height keys are profile scoped`() {
         assertEquals(PREFS_PIN_HASH, WalletProfileStore.pinHashKey(WalletProfile.MAIN))

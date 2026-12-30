@@ -23,56 +23,56 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.core.content.ContextCompat
@@ -95,8 +95,8 @@ import dev.uhden.store.NodesRepository
 import dev.uhden.ui.components.CenteredAlertDialog
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
 import dev.uhden.util.SecureClipboard
-import dev.uhden.util.ShakeConfig
 import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletProfileStore
 import dev.uhden.util.WalletSession
@@ -104,19 +104,19 @@ import dev.uhden.util.backup.BackupHelper
 import dev.uhden.util.commitEdit
 import dev.uhden.util.rememberShakeController
 import dev.uhden.util.shake
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import timber.log.Timber
-import java.io.File
-import java.io.IOException
 
 private const val TAG = "SecureWipe"
 
@@ -143,14 +143,29 @@ class SecureWipeViewModel(
 
     internal enum class WipeResult { REJECTED, FAILED, COMPLETED }
 
-    private var activeWipe: Deferred<WipeResult>? = null
+    // Retain the operation until the current screen observes its terminal result.
+    // A replacement composition must neither resubmit nor lose a completed wipe.
+    private var activeWipe: Deferred<WipeResult>? by mutableStateOf(null)
+    internal val pending: Deferred<WipeResult>? get() = activeWipe
+    internal var result: WipeResult? by mutableStateOf(null)
+        private set
+
+    internal fun finish(
+        operation: Deferred<WipeResult>,
+        outcome: WipeResult,
+    ) {
+        if (operation !== activeWipe) return
+        result = outcome
+        activeWipe = null
+    }
 
     internal fun wipe(
         wallet: Wallet,
         profile: WalletProfile,
         passPhrase: String,
     ): Deferred<WipeResult> {
-        activeWipe?.takeIf { !it.isCompleted }?.let { return it }
+        activeWipe?.let { return it }
+        result = null
         return viewModelScope
             .async(Dispatchers.IO) {
                 try {
@@ -212,8 +227,8 @@ class SecureWipeViewModel(
                         requireNoReplacement()
                         BackupHelper.cleanCacheDir()
                         AnonConfig.disposeState()
+                        requireNoReplacement()
                         _wipeProgress.postValue(1f)
-                        _wipeProgressMessage.postValue(R.string.wallet_wiped_successfully)
                         WipeResult.COMPLETED
                     }
                 } catch (cancelled: CancellationException) {
@@ -236,7 +251,6 @@ class SecureWipeViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SecureWipe(
     modifier: Modifier = Modifier,
@@ -244,298 +258,252 @@ fun SecureWipe(
     requestClearScreen: (bool: Boolean) -> Unit = {},
     goToHome: () -> Unit = {},
 ) {
-    val secureWipeViewModel = koinViewModel<SecureWipeViewModel>()
+    val model = koinViewModel<SecureWipeViewModel>()
     val walletState = koinInject<WalletState>()
-    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val focusRequester = remember { FocusRequester() }
-    var passPhraseDialog by remember { mutableStateOf(true) }
-    var dialogSuspendedByLock by remember { mutableStateOf(false) }
-    val passPhraseState = remember { TextFieldState() }
-    var errorRes by remember { mutableStateOf<Int?>(null) }
-    var wipeStarted by remember { mutableStateOf(false) }
-    val errorShake = rememberShakeController()
-    val scope = rememberCoroutineScope()
-    val progressMessage by secureWipeViewModel.wipeProgressMessage.observeAsState(null)
-    val wipeProgress by secureWipeViewModel.wipeProgress.observeAsState(.1f)
+    val dialogSuspendedByLock by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val operation = model.pending
+    val result = model.result
+    val progressMessage by model.wipeProgressMessage.observeAsState(null)
+    val wipeProgress by model.wipeProgress.observeAsState(.1f)
     val view = LocalView.current
-    val activity = LocalActivity.current
+    val failed = result == SecureWipeViewModel.WipeResult.FAILED
+    val completed = result == SecureWipeViewModel.WipeResult.COMPLETED
 
-    BackHandler(enabled = wipeStarted) {}
+    fun leave() {
+        // Cleanup may fail after the native wallet has already closed.
+        if (WalletManager.instance?.wallet == null) goToHome() else onBackPress()
+    }
 
+    BackHandler {
+        if (model.pending == null && !completed && !dialogSuspendedByLock) leave()
+    }
+
+    LaunchedEffect(operation) {
+        if (operation == null) return@LaunchedEffect
+        requestClearScreen(false)
+        val outcome =
+            try {
+                operation.await()
+            } catch (cancelled: CancellationException) {
+                // A disposed screen leaves the retained operation for its successor.
+                // If only the worker was canceled, surface an explicit failure.
+                currentCoroutineContext().ensureActive()
+                SecureWipeViewModel.WipeResult.FAILED
+            }
+        val checked =
+            when (outcome) {
+                SecureWipeViewModel.WipeResult.COMPLETED -> {
+                    val idle = withContext(Dispatchers.IO) { WalletManager.instance?.isManagedWalletIdle() == true }
+                    if (idle && WalletManager.instance?.wallet == null) outcome else SecureWipeViewModel.WipeResult.FAILED
+                }
+                SecureWipeViewModel.WipeResult.REJECTED -> {
+                    if (AnonConfig.viewOnly) SecureWipeViewModel.WipeResult.FAILED else outcome
+                }
+                SecureWipeViewModel.WipeResult.FAILED -> outcome
+            }
+        model.finish(operation, checked)
+    }
+    LaunchedEffect(completed) {
+        if (completed) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            goToHome()
+        }
+    }
+
+    if (operation == null && !failed && !completed && !dialogSuspendedByLock) {
+        val wallet = remember { WalletManager.instance?.wallet }
+        val profile = remember { WalletSession.profile }
+        if (wallet != null && WalletManager.instance?.wallet === wallet && WalletSession.profile == profile) {
+            WipeConfirmationDialog(
+                viewOnly = AnonConfig.viewOnly,
+                rejected = result == SecureWipeViewModel.WipeResult.REJECTED,
+                onCancel = { if (model.pending == null) onBackPress() },
+                onWipe = { candidate ->
+                    if (model.pending == null && !walletState.backgroundSync && !walletState.backgroundSyncRunning &&
+                        WalletManager.instance?.wallet === wallet && WalletSession.profile == profile
+                    ) {
+                        model.wipe(wallet, profile, candidate)
+                    } else if (model.pending == null && !walletState.backgroundSync) {
+                        leave()
+                    }
+                },
+            )
+            return
+        }
+    }
+
+    if (dialogSuspendedByLock) return
     val animatedProgress by animateFloatAsState(
         targetValue = wipeProgress,
-        animationSpec =
-            tween(
-                durationMillis = 300, // animation duration
-                delayMillis = 50, // delay before animation start
-                easing = LinearOutSlowInEasing,
-            ),
-        label = "animatedProgress",
+        animationSpec = tween(durationMillis = 300, easing = LinearOutSlowInEasing),
+        label = "wipe-progress",
     )
-
-    val backgroundBlur: Float by animateFloatAsState(
-        if (passPhraseDialog) 6f else 0f,
-        label = "blur-radius",
-    )
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            dialogSuspendedByLock = passPhraseDialog && !wipeStarted
-            passPhraseDialog = false
-            passPhraseState.clearText()
-            passPhraseState.undoState.clearHistory()
-        } else if (dialogSuspendedByLock && !wipeStarted && errorRes == null) {
-            dialogSuspendedByLock = false
-            passPhraseDialog = true
-        }
-    }
-
-    LaunchedEffect(passPhraseDialog, wipeStarted) {
-        if (passPhraseDialog && !wipeStarted && !locked && !AnonConfig.viewOnly) {
-            delay(100)
-            focusRequester.requestFocus()
-        }
-    }
-
-    fun clearWallet() {
-        if (wipeStarted) return
-        if (activity == null) return
-        val wallet = WalletManager.instance?.wallet ?: return
-        val profile = WalletSession.profile
-        val candidate = if (AnonConfig.viewOnly) "" else passPhraseState.text.toString()
-        wipeStarted = true
-        errorRes = null
-        requestClearScreen(false)
-        scope.launch {
-            try {
-                when (secureWipeViewModel.wipe(wallet, profile, candidate).await()) {
-                    SecureWipeViewModel.WipeResult.REJECTED -> {
-                        errorRes = R.string.incorrect_passphrase
-                        passPhraseState.clearText()
-                        passPhraseState.undoState.clearHistory()
-                        errorShake.shake(ShakeConfig(6, translateX = 5f))
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                    }
-
-                    SecureWipeViewModel.WipeResult.FAILED -> {
-                        passPhraseDialog = false
-                        passPhraseState.clearText()
-                        passPhraseState.undoState.clearHistory()
-                        errorRes = R.string.wipe_failed
-                    }
-
-                    SecureWipeViewModel.WipeResult.COMPLETED -> {
-                        passPhraseDialog = false
-                        passPhraseState.clearText()
-                        passPhraseState.undoState.clearHistory()
-                        val idle = withContext(Dispatchers.IO) { WalletManager.instance?.isManagedWalletIdle() == true }
-                        if (idle && WalletManager.instance?.wallet == null) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            goToHome()
-                        } else {
-                            errorRes = R.string.wipe_failed
-                        }
-                    }
-                }
-            } finally {
-                wipeStarted = false
-                requestClearScreen(true)
-            }
-        }
-    }
-
-    if (passPhraseDialog && !wipeStarted && !locked) {
-        CenteredAlertDialog(
+    Scaffold(modifier = modifier) { padding ->
+        Column(
             modifier =
                 Modifier
-                    .shake(errorShake)
-                    .border(
-                        1.dp,
-                        color =
-                            MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = .2f,
-                            ),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            properties =
-                DialogProperties(
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                    dismissOnClickOutside = false,
-                    dismissOnBackPress = false,
-                ),
-            title = {
-                Column {
-                    Text(
-                        text = stringResource(id = R.string.securely_wipe_title),
-                        style =
-                            MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 18.sp,
-                            ),
-                    )
-                    Spacer(Modifier.padding(12.dp))
-                    Text(
-                        text = stringResource(id = R.string.securely_wipe_warning),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(),
-                    )
-                    Spacer(Modifier.padding(8.dp))
-                    Text(
-                        text =
-                            stringResource(
-                                id =
-                                    if (AnonConfig.viewOnly) {
-                                        R.string.securely_wipe_view_only_hint
-                                    } else {
-                                        R.string.securely_wipe_passphrase_prompt
-                                    },
-                            ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Light,
-                    )
-                }
-            },
-            text = {
-                if (!AnonConfig.viewOnly) {
-                    OutlinedSecureTextField(
-                        state = passPhraseState,
-                        label = { Text(stringResource(R.string.passphrase)) },
-                        shape = MaterialTheme.shapes.small,
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                            ),
-                        textObfuscationMode = TextObfuscationMode.Hidden,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                        keyboardOptions =
-                            KeyboardOptions(
-                                imeAction = ImeAction.Done,
-                                keyboardType = KeyboardType.Password,
-                                autoCorrectEnabled = false,
-                            ),
-                        onKeyboardAction = { clearWallet() },
-                    )
-                }
-            },
-            onDismissRequest = {
-                passPhraseDialog = false
-            },
-            confirmButton = {
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onError,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                    onClick = {
-                        clearWallet()
-                    },
-                ) { Text(stringResource(id = R.string.wipe)) }
-            },
-            dismissButton = {
-                Button(
-                    onClick = {
-                        dialogSuspendedByLock = false
-                        passPhraseDialog = false
-                        scope.launch {
-                            delay(300)
-                            onBackPress.invoke()
-                        }
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(id = R.string.cancel),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color =
-                                    MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = 0.8f,
-                                    ),
-                            ),
-                    )
-                }
-            },
-        )
-    }
-
-    Scaffold(
-        Modifier.blur(
-            backgroundBlur.dp,
-        ),
-    ) {
-        Column(
-            Modifier
-                .padding(it)
-                .padding(0.dp)
-                .fillMaxSize(),
-            Arrangement.Center,
+                    .padding(padding)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(WalletLayout.gutter),
+            verticalArrangement = Arrangement.spacedBy(WalletLayout.gap, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (progressMessage != null && errorRes == null) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier.size(320.dp),
-                    )
-                    Text(
-                        progressMessage?.let { stringResource(it) } ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier =
-                            Modifier.align(
-                                Alignment.Center,
-                            ),
-                    )
+            val message =
+                when {
+                    completed -> R.string.wallet_wiped_successfully
+                    operation != null -> progressMessage ?: R.string.wiping_wallet
+                    else -> R.string.wipe_failed
                 }
-            }
-            errorRes?.let { wipeError ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        stringResource(wipeError),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.error,
-                            ),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                    )
-                    AnonOutlineButton(onClick = onBackPress) {
-                        Text(stringResource(R.string.back))
-                    }
+            Text(
+                stringResource(message),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (operation != null || completed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = WalletLayout.maxWidth).semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            if (operation != null) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.widthIn(max = WalletLayout.maxWidth).fillMaxWidth(),
+                )
+            } else if (!completed) {
+                AnonOutlineButton(modifier = Modifier.widthIn(max = WalletLayout.maxWidth), onClick = ::leave) {
+                    Text(stringResource(R.string.back))
                 }
             }
         }
     }
 }
 
+/** A keyboard action can dismiss input, but only the explicit button can erase data. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun WipeConfirmationDialog(
+    viewOnly: Boolean,
+    rejected: Boolean,
+    onCancel: () -> Unit,
+    onWipe: (String) -> Unit,
+) {
+    val passPhraseState = remember { TextFieldState() }
+    var acknowledged by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val errorShake = rememberShakeController()
+    DisposableEffect(Unit) {
+        onDispose {
+            passPhraseState.clearText()
+            passPhraseState.undoState.clearHistory()
+        }
+    }
+    LaunchedEffect(rejected) { if (rejected) errorShake.shake(view) }
+
+    fun cancel() {
+        if (submitted) return
+        submitted = true
+        onCancel()
+    }
+
+    CenteredAlertDialog(
+        modifier = Modifier.shake(errorShake),
+        properties =
+            DialogProperties(
+                securePolicy = SecureFlagPolicy.SecureOn,
+                dismissOnClickOutside = false,
+            ),
+        onDismissRequest = ::cancel,
+        title = { Text(stringResource(R.string.securely_wipe_title), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                if (rejected && passPhraseState.text.isEmpty()) {
+                    Text(
+                        stringResource(R.string.incorrect_passphrase),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+                Text(stringResource(R.string.securely_wipe_warning), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.wipe_limits),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(if (viewOnly) R.string.securely_wipe_view_only_hint else R.string.securely_wipe_passphrase_prompt),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (!viewOnly) {
+                    val focus = LocalFocusManager.current
+                    OutlinedSecureTextField(
+                        state = passPhraseState,
+                        label = { Text(stringResource(R.string.passphrase)) },
+                        enabled = !submitted,
+                        isError = rejected && passPhraseState.text.isEmpty(),
+                        textObfuscationMode = TextObfuscationMode.Hidden,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions =
+                            KeyboardOptions(
+                                imeAction = ImeAction.Done,
+                                keyboardType = KeyboardType.Password,
+                                autoCorrectEnabled = false,
+                            ),
+                        onKeyboardAction = { focus.clearFocus() },
+                    )
+                }
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = WalletLayout.touch)
+                            .toggleable(
+                                value = acknowledged,
+                                enabled = !submitted,
+                                role = Role.Checkbox,
+                                onValueChange = { acknowledged = it },
+                            ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                ) {
+                    Checkbox(checked = acknowledged, onCheckedChange = null)
+                    Text(
+                        stringResource(if (viewOnly) R.string.wipe_signer_verified else R.string.wipe_recovery_verified),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                modifier = Modifier.heightIn(min = WalletLayout.touch),
+                enabled = acknowledged && !submitted,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                onClick = {
+                    if (acknowledged && !submitted) {
+                        submitted = true
+                        onWipe(if (viewOnly) "" else passPhraseState.text.toString())
+                    }
+                },
+            ) { Text(stringResource(R.string.wipe)) }
+        },
+        dismissButton = {
+            TextButton(
+                modifier = Modifier.heightIn(min = WalletLayout.touch),
+                enabled = !submitted,
+                onClick = ::cancel,
+            ) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
 @Preview(device = "id:pixel_5")
 @Composable
 private fun SecureWipePrev() {
     AnonNeroTheme {
-        SecureWipe()
+        WipeConfirmationDialog(viewOnly = false, rejected = false, onCancel = {}, onWipe = {})
     }
 }

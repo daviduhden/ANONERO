@@ -20,11 +20,31 @@ package dev.uhden.util
 import dev.uhden.testutil.FakeSharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LwsPersistenceTest {
+    @Test
+    fun `damaged records cannot silently select RPC and require an explicit repair`() {
+        for (profile in WalletProfile.entries) {
+            val store = FakeSharedPreferences()
+            val keys = LwsConfig.preferenceKeys(profile)
+            val config = LwsConfig(true, "local.example.onion", 9443, true)
+            val disabled = config.copy(enabled = false)
+            assertEquals(false, LwsConfig.loadForSession(store.prefs, profile)?.enabled)
+            for ((field, value) in listOf(0 to "true", 1 to " invalid ", 2 to -1, 3 to 1)) {
+                LwsConfig.save(store.prefs, config, profile)
+                store.putRaw(keys[field], value)
+                assertFalse(LwsConfig.load(store.prefs, profile).enabled)
+                assertNull(LwsConfig.loadForSession(store.prefs, profile))
+                LwsConfig.save(store.prefs, disabled, profile)
+                assertEquals(disabled, LwsConfig.loadForSession(store.prefs, profile))
+            }
+        }
+    }
+
     @Test
     fun `missing endpoint fields never inherit consent from defaults or another profile`() {
         val config = LwsConfig(true, "server.onion", 9443, true)
@@ -39,6 +59,8 @@ class LwsPersistenceTest {
                 val store = FakeSharedPreferences(complete - missing)
                 val loaded = LwsConfig.load(store.prefs, profile)
                 assertFalse(loaded.enabled)
+                assertNull(LwsConfig.loadForSession(store.prefs, profile))
+                assertEquals(config, LwsConfig.loadForSession(store.prefs, other))
                 assertTrue(LwsConfig.requiresConsent(loaded, config))
                 assertEquals(config, LwsConfig.load(store.prefs, other))
             }
@@ -133,6 +155,7 @@ class LwsPersistenceTest {
         val disabled = LwsConfig.load(store.prefs, WalletProfile.MAIN)
         assertFalse(disabled.enabled)
         assertEquals("main.example.onion", disabled.host)
+        assertNull(LwsConfig.loadForSession(store.prefs, WalletProfile.MAIN))
 
         LwsConfig.save(store.prefs, initial, WalletProfile.MAIN)
         assertEquals(initial, LwsConfig.load(store.prefs, WalletProfile.MAIN))
@@ -143,6 +166,10 @@ class LwsPersistenceTest {
                 LwsConfig.save(store.prefs, LwsConfig(false, "main.example.onion", 8443), WalletProfile.MAIN)
             }
         assertTrue(failure.message?.contains("disable LWS") == true)
+        assertNull(LwsConfig.loadForSession(store.prefs, WalletProfile.MAIN))
+        val restarted = FakeSharedPreferences(store.prefs.all)
+        assertNull(LwsConfig.loadForSession(restarted.prefs, WalletProfile.MAIN))
+        assertFalse(LwsConfig.load(restarted.prefs, WalletProfile.MAIN).enabled)
     }
 
     @Test
