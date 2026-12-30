@@ -203,7 +203,7 @@ internal fun ReviewModel.reviewDestinations(request: ReviewRequest?): List<Signi
 
         ReviewDraftKind.SINGLE_PENDING -> {
             if (summary != null || confirmationMessage != null) return null
-            if (amount <= 0L || singleAmount != amount) return null
+            if (amount <= 0L || expectedRequest.singleAmount != amount) return null
             val expectedPaymentId = expectedRequest.paymentId?.takeIf { it.isNotEmpty() }
             if (paymentId != expectedPaymentId) return null
             pendingRows?.takeIf { it == listOf(SigningSummary.Destination(expectedRequest.toAddress, amount)) }

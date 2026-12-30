@@ -1176,7 +1176,7 @@ class WalletState {
             }
         }
 
-    suspend fun updateAddressLabel(
+    internal suspend fun updateAddressLabel(
         owner: WalletAccount,
         label: String,
         address: Subaddress,
