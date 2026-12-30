@@ -1,100 +1,80 @@
 ---
 name: static-analysis
-description: "Use when asked to audit, review, or validate ANONERO without compiling or running tests: reference and symbol checks, JNI parity, localization, manifest and dependency review, secret scans, compatibility analysis, or diff review."
+description: "Use for read-only source review, regression diagnosis, reference and symbol checks, JNI, localization, manifests, compatibility, security, CI evidence and final diff review."
 ---
 
 # Static analysis and audits
 
 ## When to use
 
-- A review or audit request where builds/tests are prohibited.
-- Checking references, JNI contract, i18n, manifest, dependencies, or formats.
-- Investigating a suspected regression, leak, or dead code path.
-- Producing an evidence-backed findings report.
-- Coordinating a multi-phase or delegated audit through `agent-coordination`.
-
-Do not use to claim runtime success, fund safety, or cryptographic proof.
+Use for a read-only audit, regression, suspected leak or unused path.
+Check references, JNI, localization, the manifest, dependencies or
+formats. Apply [coordination](../agent-coordination/SKILL.md) to
+multi-stage and delegated work. Static inspection cannot establish
+runtime success, fund safety or cryptographic security.
 
 ## Hard constraints
 
-- Never run `./gradlew`, `make`, `cmake`, `docker`/`podman`, `adb`, an emulator, or
-  any project build/test.
-- Never install dependencies to run a check.
-- Never exfiltrate source, logs, keys, or wallet data.
-- Allowed: reading, `git`, `grep`/`rg`, `find`, `file`, `python3` static scripts,
-  XML/TOML/JSON parsing with the standard
-  library, `bash -n`, `git diff --check`.
-- Optional YAML parsing only if PyYAML is already installed. If not, inspect
-  manually and say so.
+- Follow the [static-only policy](../../../AGENTS.md#5-build-test-and-evidence-policy).
+  Never build or test locally. Never install dependencies for a check.
+- Keep source, private logs, credentials and wallet data local. Do not
+  upload them for analysis.
+- Use read-only Git inspection, `rg`, `find`, `file`, Python static
+  scripts, XML, TOML and JSON parsing, `bash -n` and `git diff --check`
+  within the assigned scope.
+- Use the safe loader if PyYAML is already installed. Otherwise,
+  inspect YAML manually and identify the remaining uncertainty.
 
 ## Read first
 
-- `AGENTS.md`
-- `.agents/skills/agent-coordination/SKILL.md` for initial parallel review and the final handoff
-- `docs/user/features.md`
-- `docs/architecture/dependencies.md`
-- `docs/development/github-security.md`
-- `.github/SECURITY.md`
-- `.github/dependabot.yml`
-- `docs/development/ci.md`
-- `scripts/check-jni-contract.py`
-- `scripts/check-native-diagnostics.py`
-- `scripts/check-i18n.py`
-- `app/build.gradle.kts`
-- `gradle/libs.versions.toml`
-- `app/src/main/AndroidManifest.xml`
-- `.github/workflows/test.yml`
+Read the [evidence policy](../../verification.md) and check the
+[task register](../../TASKS.md) for previous findings. Select the
+relevant source and guard for the change.
+
+| Boundary | Compare |
+| --- | --- |
+| App behavior | [Product roles](../../../docs/user/features.md), route and resource callers, `app/src/main/AndroidManifest.xml`, `app/build.gradle.kts` |
+| Build and dependencies | [Input map](../../../docs/architecture/dependencies.md#find-the-source-of-a-version), `gradle/libs.versions.toml`, native inputs and `.github/dependabot.yml` |
+| Checks and history | [Tests](../../../.github/workflows/test.yml), [CI diagnosis](../../../docs/development/ci.md) and the [guard scripts](../../../scripts/) |
+| Repository controls | [Security reporting](../../../.github/SECURITY.md) and [repository settings](../../../docs/development/github-security.md) |
 
 ## Audit procedure
 
-1. **Define scope.** List the directories, commits, and questions. Record the exact
-   `HEAD` and dirty state.
-2. **Build an inventory.** Files, languages, entry points, persistence, network,
-   secrets, CI.
-3. **Inventory every diagnosis.** For each compile error, warning, test failure, crash,
-   JNI/sanitizer diagnostic, or historical CI failure, record the run/commit, root cause,
-   related files, equivalent patterns, fix, and regression check in a private incident report. Read logs
-   and retained reports from successful and cancelled runs as well. Bind evidence to the tested SHA. Parse
-   retained reports for failures, errors and skips, and distinguish runner
-   cancellation from a test failure. Separate build warnings
-   from external tool diagnostics, and mark evidence gaps explicitly when artifacts expire.
-4. **Search for the pattern, not only the line.** Review declarations, definitions,
-   consumers, tests, and the same design in other components. A single fixed warning does
-   not close the audit. For Kotlin type/import failures, inspect every call site of the
-   affected helper, every `by inject(...)` import, preference reads that return nullable
-   values, and locals removed by a refactor; these usually have sibling occurrences.
-   Check imports across Kotlin sources and root build scripts separately.
-   Before removing an apparently unused import, account for aliases, implicit
-   operators, delegates and extension resolution. Inspect the diff for changes
-   outside the import block and leave variant compilation to CI.
-5. **Establish the baseline.** Run only allowed static checks:
-   - `python3 scripts/check-jni-contract.py`
-   - `python3 scripts/check-i18n.py`
-   - `git diff --check`
-   - manifest/resource/dependency parsing.
-6. **Trace invariants.** Use the root anonymity, privacy, and security invariants and the
-   relevant skill as the checklist. For each, find the enforcing code or state clearly
-   that it is absent.
-7. **Search for high-risk patterns.**
-   - secrets in logs, prefs, intents, clipboard, notifications, tests;
-   - new persistent identifiers, analytics, tracking, or correlation surfaces;
-   - cleartext/network clients outside wallet2 or paths that bypass the selected transport;
-   - DNS resolution before the proxy, redirects, retries, or silent fallback;
-   - `setTrustedDaemon(true)` in LWS paths;
-   - `Double`/`getAmountFromDouble` for new amounts;
-   - unchecked JNI strings/arrays/handles;
-   - profile cross-reads;
-   - `allowBackup`, exported components, new permissions;
-   - disabled security checks in workflows.
-8. **Check compatibility.** Backup versions, legacy PIN, `.premigrate`, JNI
-   signatures, Monero pin/patches, minSdk, ABIs.
-9. **Verify references.** Every path, symbol, resource, and command cited in a report
-   must exist. Use `rg -n` and file existence checks.
-10. **Classify evidence and severity.** Separate verified static, inferred, and
-   unverified. Do not inflate confidence.
-11. **Write actionable findings.** Each finding: file:line, what is wrong, impact,
-   confidence, recommended fix, and the CI check that would confirm it.
-12. **State limitations.** No runtime, device, network, or side-channel proof.
+1. Record scope, exact `HEAD`, staged and unstaged changes, untracked
+   files and which checks the task permits. Identify entry points,
+   persisted data, secrets, network paths and CI jobs.
+2. Follow the [diagnosis procedure](../../verification.md#diagnose-and-report-findings).
+   For each failure or warning, connect a cause, related occurrences,
+   fix and regression to the exact commit and attempt. Inspect skipped
+   and canceled stages, retained reports and successful attempts.
+   Separate runner and tool diagnostics from project warnings. Record
+   unavailable evidence and keep private incident data out of Git.
+3. Check declarations, implementations, callers and equivalent paths
+   across both flavors. For Kotlin, trace helper imports, `by inject`
+   delegates, nullable preferences and locals removed in refactors.
+   Check root build scripts independently. Review aliases, operators,
+   delegates and extension resolution before removing an import.
+4. Choose relevant [static checks](#useful-static-checks). Read their
+   implementation first. Parse affected manifests, resources and
+   dependency files independently of the textual guards.
+5. For each [wallet safeguard](../../wallet-safety.md), locate the
+   enforcing code or record a gap. Trace both success and failure.
+   Inspect these patterns especially carefully.
+   - Secrets in logs, preferences, intents, clipboard, notifications
+     or fixtures. New trackers, analytics and persistent identifiers.
+   - Cleartext, requests outside wallet2, external DNS, redirects,
+     retries, silent fallback and `setTrustedDaemon(true)` in LWS.
+   - Floating-point amounts, `getAmountFromDouble`, unchecked JNI
+     strings, arrays, handles and partial snapshots.
+   - Profile cross-reads, `allowBackup`, component exports, new
+     permissions and disabled CI checks.
+6. Reconcile backup versions, PINs, `.premigrate` recovery, JNI
+   signatures, Monero patches, API floor and ABIs with the
+   [compatibility procedure](../compatibility-migrations/SKILL.md).
+7. Check every path, symbol, resource and command in a finding. Review
+   the complete diff, including nontracked files. Label confirmed
+   static facts, inferences and remaining runtime uncertainty
+   separately. Include the relevant CI or device check.
 
 ## Trace regressions past the first failure
 
@@ -114,6 +94,17 @@ from predictions. Add a regression for each confirmed pattern when
 code changes are in scope. Recheck all affected stages statically and
 use [CI diagnostics](../../../docs/development/ci.md) for evidence requirements.
 
+### A guard reports a stale pattern
+
+Compare the rule with the actual caller, callee and the last working
+revision. A source change can move a required check, obscure a real
+omission or alter the guard's parser input. Record the specific result,
+the protected invariant and any independent evidence. A narrow match
+does not establish runtime behavior. If code edits are permitted, fix
+the cause and add positive and negative fixtures without weakening the
+invariant. Otherwise report the blocked repair to the main agent for
+the [task register](../../TASKS.md). Never mark a failure passed by inspection.
+
 ## Findings template
 
 ```
@@ -131,6 +122,9 @@ Verification: <CI job / test / device check still required>
 ```sh
 python3 scripts/check-jni-contract.py
 python3 scripts/check-i18n.py
+python3 scripts/check-anonymity-boundaries.py
+python3 scripts/check-native-diagnostics.py
+python3 scripts/check-kotlin-cancellation.py
 python3 scripts/sync-release-test-jobs.py --check
 python3 scripts/validate-agent-knowledge.py --scope worktree
 python3 - <<'PY'
@@ -151,7 +145,8 @@ grep -rn "setTrustedDaemon" app/src/main/java/dev/uhden
 grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java/dev/uhden
 ```
 
-GitHub security configuration checks:
+Inspect workflow triggers, action pins and repository configuration
+with installed tools when permitted.
 
 ```sh
 yamllint -c .yamllint .github/workflows/*.yml .github/dependabot.yml .github/ISSUE_TEMPLATE/config.yml
@@ -164,13 +159,14 @@ grep -rn "uses:" .github/workflows/*.yml
 Inspect each external action reference for a full 40-character commit pin.
 Check local relative actions separately. A text search cannot prove YAML semantics.
 
-Read-only GitHub API inspection (never mutate remote state, upload SARIF, or dismiss
-alerts without explicit authorization) may verify PVR, Dependabot, CodeQL, secret
-scanning, Actions permissions, rulesets, and alerts. Treat remote results as snapshot
-evidence tied to the date and commit; local files do not prove remote enablement.
-Check that .github/SECURITY.md links to the real owner/repository URL, `.github/ISSUE_TEMPLATE/config.yml`
-does not invite public vulnerability reports, and Dependabot ecosystems match actual
-manifests rather than artificial files.
+Use the [read-only inspection procedure](../../../docs/development/github-security.md#inspect-controls-without-changing-them)
+within the assigned scope. Label evidence with the date and revision.
+Local files cannot establish which protections are active on GitHub.
+Do not upload SARIF, dismiss alerts or change remote controls without
+explicit authorization. Check the owner and repository in
+[SECURITY.md](../../../.github/SECURITY.md) and the
+[issue contact](../../../.github/ISSUE_TEMPLATE/config.yml).
+Match Dependabot ecosystems to real manifests.
 
 ## Completion criteria
 
@@ -183,48 +179,37 @@ manifests rather than artificial files.
 - [ ] No build/test was run.
 - [ ] Limitations and recommended CI verification are explicit.
 
+## Limits of the checks
 
-For every new feature ask what information it reveals, which identities/connections/
-activities it links, and how to reduce exposure without harming fund safety. Run the
-allowed source guards `python3 scripts/check-native-diagnostics.py` and
-`python3 scripts/check-anonymity-boundaries.py`. Review narrow textual guards alongside
-code; they do not prove packet routing, concurrency or native correctness. The native
-diagnostic guard scans all applied patch additions with reviewed allowlists and
-comment-stripped adapter code; the anonymity guard also validates manifest permissions,
-exported components, backup exclusions, FileProvider paths, `FLAG_SECURE`, lock-overlay
-semantics and the new transaction/preference/wipe boundaries. The release synchronizer
-validates exact shared jobs, authorization dependencies, permissions, cache policy and
-build/publish gates; its negative tests run only in CI.
+| Check | Inspect separately |
+| --- | --- |
+| JNI and cancellation | Compare native types, four model constructors and four callbacks. Generated descriptors, execution on both ABIs and coroutine completion require CI. |
+| Diagnostics and anonymity | Review comment-stripped adapter code, allowlisted patch additions, permissions, exports, backup rules, FileProvider paths, lock semantics, transactions, preferences and wipe controls. Text matching cannot prove routing or native lifetime. |
+| Localization | Inspect every `strings*.xml` catalog and mandatory `strings.xml`. Check references, hardcoded UI text, format and plural compatibility. A missing identifier can appear at many call sites. |
+| Release synchronization | Check the generated jobs, owner gate, permissions, caches, signing and draft staging. An unchanged shared block cannot prove release eligibility. |
+| Documentation | Review relative links, fragments and code spans, including new files. Inspect AK004 manually. A range check reads the committed head. Worktree changes cannot satisfy that range. |
 
-
-Also run `python3 scripts/check-kotlin-cancellation.py` and
-`python3 scripts/sync-release-test-jobs.py --check` as allowed source checks. Constructor
-contracts cover native source types, four model constructors and four callbacks.
-Generated descriptors still require CI. i18n discovers
-all strings*.xml feature catalogs while keeping strings.xml mandatory, rejects missing
-locale keys/plurals/quantities, placeholder or printf-format mismatches, possible
-untranslated English prose, unresolved `R.string`/`@string` references, unsupported
-locale directories, and hardcoded Kotlin/notification/XML UI prose. Static-checker
-regressions under scripts/tests execute only in CI, not locally.
-
-For instruction maintenance, use `python3 scripts/validate-agent-knowledge.py --scope worktree`
-and review AK004 warnings against the actual change. Range mode validates the committed
-head snapshot; local instruction edits cannot satisfy a committed-range review.
-The regression module `scripts/tests/test_agent_knowledge.py` runs only in CI.
-
-For prose and navigation, also follow the [documentation skill](../documentation/SKILL.md).
+The checker regressions under `scripts/tests/` run only in authorized CI.
+Use the [documentation skill](../documentation/SKILL.md) for prose,
+navigation and instruction maintenance.
 
 ## Comment-only changes
 
-Start from the index and worktree status so existing edits can be distinguished from
-documentation changes. Review every diff hunk for syntax-sensitive contexts such as
-raw strings, shell heredocs, YAML block scalars, Make recipes, and C++ preprocessor
-continuations. Preserve directives, legal headers, and generated block markers.
-Where possible, compare parsed content before and after (for example Python ASTs,
-TOML values, workflow YAML including embedded scripts, and XML including resource
-text). Use the release synchronizer to confirm that workflow comments outside the
-shared block preserve its source-of-truth relationship. Static equivalence checks
-cover the parsers and sources inspected. Build and device behavior still require CI.
+A documentation assignment does not authorize edits to Kotlin, C++,
+scripts, workflows, resources or manifests. Check permission for the
+containing file before changing a comment. If writes are out of
+scope, report discrepancies with their source locations.
+
+When edits are allowed, inspect the index and worktree first. Review
+raw strings, heredocs, YAML block scalars, Make recipes and preprocessor
+continuations. Preserve directives, legal headers and generated markers.
+Compare parsed Python syntax, TOML values, workflow YAML, embedded
+scripts, XML and resource text as applicable. To check workflow
+synchronization, use only
+`python3 scripts/sync-release-test-jobs.py --check`. The script
+requires an explicit mode. Only `--write` changes the workflow.
+Report the limits of each comparison. Build and device behavior
+still require separate evidence.
 
 ## Maintenance & Continuous Learning
 

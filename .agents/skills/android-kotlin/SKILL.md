@@ -1,223 +1,207 @@
 ---
 name: android-kotlin
-description: "Use when changing ANONERO's Android/Kotlin application layer: ViewModels, coroutines and Flow, Koin wiring, lifecycle, services, DataStore or SharedPreferences, or wallet-state plumbing. Not for Compose-only UI work or native JNI changes."
+description: "Use for ANONERO Kotlin application logic, ViewModels, coroutines, Flow, Koin, lifecycle, service ownership, persistence and wallet state. Pair with the Compose or JNI procedure when a change crosses those boundaries."
 ---
 
 # Android and Kotlin application layer
 
-## When to use
+## Scope and prerequisites
 
-- Adding or changing a ViewModel, screen state holder, service, repository, or Koin
-  binding.
-- Changing coroutine/Flow behavior, background sync, wallet lifecycle, or persistence.
-- Reviewing Kotlin code for threading, lifecycle, state-ownership, or profile-isolation
-  defects.
+Read the [root rules](../../../AGENTS.md), [Android rules](../../../app/AGENTS.md),
+[wallet safeguards](../../wallet-safety.md) and
+[architecture](../../../docs/architecture/overview.md). Document the
+asset, linkability, owner, failure modes, mitigations, compatibility,
+evidence and rollback before changing a boundary. Use the
+[Compose procedure](../jetpack-compose/SKILL.md) for UI and
+[native procedure](../native-jni/SKILL.md) for JNI lifetime and ABI.
 
-Do not use for pure Compose layout changes (use `jetpack-compose`) or C++/JNI changes
-(use `native-jni`).
+## Find the state owner
 
-## Read first
+Start in `app/src/main/java/dev/uhden/`. Trace one operation from its
+screen through a ViewModel, service or repository to its durable store
+or native call. Trace callbacks, cancellation and ownership in reverse.
 
-- `AGENTS.md`
-- `app/AGENTS.md`
-- `app/src/main/java/dev/uhden/di/AppModule.kt`
-- `app/src/main/java/dev/uhden/AnonApplication.kt`
-- `app/src/main/java/dev/uhden/services/WalletState.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
-- `app/src/main/java/dev/uhden/model/WalletManager.kt`
-- `app/src/main/java/dev/uhden/util/Prefs.kt`
-- `app/src/main/java/dev/uhden/util/WalletProfiles.kt`
+- `AnonApplication.kt` and `di/AppModule.kt` establish application
+  context, startup work and Koin lifetimes. Keep one process owner for
+  shared services. Use a screen ViewModel for local input and progress.
+  Never retain activities, views or navigation controllers in long jobs.
+- `services/WalletState.kt` owns the UI view of balances, history,
+  accounts, subaddresses, coins, sync, connectivity and lock state.
+  Expose changes through the existing flows. Do not duplicate the cache.
+- `services/AnonWalletHandler.kt` coordinates wallet and route operations.
+  `network/TransportController.kt` manages provider selection.
+  `services/TorService.kt` owns embedded Tor only.
+- `model/WalletManager.kt` owns one managed wallet. Check reservation
+  and close in `model/ManagedWalletSlot.kt`. Backup copies and decoy
+  creation use auxiliary handles. Keep ownership and recovery files
+  after a false or throwing close. Retry before deletion.
+- JNI retains `services/MoneroHandlerThread.kt` as a listener. Install
+  it offline inside the startup failure guard. Wallet callbacks run
+  synchronously on the calling wallet2 thread. Keep callbacks bounded
+  and publish through `WalletState`.
 
-## Invariants
+## Serialize work and handle interruption
 
-- `WalletState` is the single UI-facing source of truth for balances, history,
-  accounts, subaddresses, coins, sync progress, connection status, and offline state.
-- `WalletManager` manages exactly one live wallet. Unmanaged wallets are only for
-  copies (backup re-keying) and decoy provisioning, and must be closed.
-- Every wallet2 call is off the main thread. This includes `init`, `refresh`,
-  `store`, `setPassword`, `setProxy`, `setDaemon`, `lightWalletLogin`, balances,
-  history, coins, and transaction construction.
-- JNI calls `MoneroHandlerThread` synchronously on the calling wallet2 thread.
-  JNI retains the target. Install the listener while offline under the startup
-  failure guard. Keep callback work bounded and publish through `WalletState`.
-- Do not introduce `GlobalScope`, `runBlocking`, `Thread.sleep`, or a second wallet
-  state cache.
-- Catch `CancellationException` and rethrow it before generic `Exception` handling.
-- When correctness depends on a successful disk write, use `SharedPreferences.commitEdit`
-  and handle its Boolean result. Android can update in-memory preferences before reporting
-  disk failure. The AndroidX Unit-returning edit extension cannot report that failure.
-  Commit the same editor that received the mutations, including when a wrapper delegates
-  fluent setter calls to another editor.
-- Never log seeds, passphrases, PINs, wallet passwords, Keystore material, or node
-  credentials. `Timber` output is persisted.
-- No analytics, telemetry, crash reporting, remote config, tracking IDs, or new
-  persistent identifiers. Review every new preference key, log line, and network value
-  for linkability and metadata exposure.
-- Main/decoy profiles must never read, copy, or wipe each other implicitly.
+1. Capture the wallet object, profile, account and immutable inputs
+   before suspension. Check them under the owning lock and again before
+   publication. Resolve the managed wallet at the expected file. A path
+   alone cannot identify a session. Reject locked, closing, stale and
+   replaced owners. Kotlin identity checks cannot prove JNI quiescence.
+2. Keep wallet2 calls off Main, including reads, init, password changes,
+   refresh, login, proxy updates, store and transaction construction.
+   Dispatch file checks, PackageManager IPC, hashing and durable writes
+   to IO. Update Compose state on Main. Keep operations self-contained
+   so callers cannot accidentally run expensive work on Main.
+3. Use structured concurrency. Avoid `GlobalScope`, `runBlocking` and
+   `Thread.sleep`. Rethrow `CancellationException` before generic catches.
+   Restrict noncancellable cleanup to the resources already acquired.
+   Make failures observable, including false returns from native calls.
+4. Serialize refresh, resync, account, label, note, subaddress and
+   output mutations with `walletNetworkMutex`. Recheck the selected
+   account and outputs inside it. Use the shared label bounds. Revert
+   failed mutations where supported. Never suspend inside the
+   `WalletState` or managed slot monitor.
+5. Check every nested lock against `util/WalletProfiles.kt` and
+   `util/backup/BackupHelper.kt`. For export, provisioning precedes
+   the backup mutex, then the wallet network mutex. Restore acquires
+   provisioning before the backup mutex. While holding the network
+   mutex, use the nonwaiting `tryProfileMutation` or
+   `tryProfileMutationSuspend` and fail if busy. Waiting there for
+   provisioning can deadlock against export. Take the network mutex
+   before `transportApplyMutex` when both are needed.
+6. Close native handles outside the slot monitor. Keep authenticated
+   removal inside the successful close callback and the auxiliary
+   closed-path guard. Never infer availability from a temporarily hidden
+   closing wallet. Recheck for a replacement before shared cleanup.
 
-## Procedure
+## Follow setup, unlock and lock through completion
 
-1. **Identify the owner.** Decide whether the change belongs in `WalletState`, a
-   screen ViewModel, `AnonWalletHandler`, `TorService`, or a repository. Do not add a
-   parallel state holder.
-2. **Trace the data flow.** Kotlin UI -> ViewModel -> `WalletState` -> `Wallet` ->
-   JNI. Note whether the path touches the wallet thread, disk, Tor, or a profile.
-3. **Add the smallest API.** Prefer a `StateFlow`/`SharedFlow` in `WalletState` or a
-   `LiveData`/`StateFlow` in the ViewModel. Keep wallet mutation methods suspended and
-   serialized with `walletNetworkMutex` when they change account, subaddress, label,
-   note or output state; recheck the captured wallet/owner inside the lock and keep the
-   network -> profile-mutation lock order. Do not suspend while holding the `WalletState`
-   monitor.
-4. **Wire Koin.** Add the dependency in `AppModule.kt`, using an existing qualifier for
-   `WALLET_PREFERENCES`. Do not create a second `SharedPreferences` instance with a
-   different name.
-5. **Handle failure.** Return a typed failure or a safe default that cannot be mistaken
-   for success. Do not fall through to a direct connection or an unverified state.
-6. **Persist deliberately.** Add keys to `util/Prefs.kt`, decide profile-awareness,
-   default value, and wipe behavior. If the value is security-relevant, use `commit`.
-7. **Test only in CI.** Add a JVM unit test if the logic is pure Kotlin (formatting,
-   parsing, migration). Do not run it locally. Instrumented/device behavior needs CI.
-8. **Static review.** See checks below; then state what remains unverified.
+- In `ui/onboard/OnboardViewModel.kt` latch a submission before
+  dispatch. Under provisioning, check the target files, wrapped secret,
+  credential keys and managed slot before creating a wallet. Keep the
+  reservation through credential setup. Serialize backup restore too.
+  Reset prior endpoint consent only after proving an empty target.
+  Never discard a failed close or overwrite a partial recovery.
+- Hold onboarding words, passphrase, view-key payload and provisioned
+  owner in memory only. Recheck the exact authorized MAIN wallet,
+  credential, primary address and spend capability before returning
+  new seed words. A replacement handle after lock requires a fresh
+  authenticated open and identity checks. Clear references on completion
+  and `onCleared`. Never save a hash, recovery proof or secret in a
+  bundle, navigation argument or log.
+- Trace `ui/viewmodels/AppViewModel.kt` through the open mutex,
+  session cleanup and main-thread service handoff. Inspect cancellation
+  on both dispatcher changes. Close only the captured wallet before
+  delivery. After delivery preserve service ownership. Wait for explicit
+  startup readiness before clearing a fresh-unlock gate; a queued
+  service launch cannot establish readiness. Keep offline-signer
+  success offline and preserve later lock/fault state.
+- For `ui/MainActivity.kt` and `WalletState`, keep lock transitions
+  independent of activity recreation. Latch a lock request even when
+  no wallet is visible, clear sensitive setup state, and dismiss only
+  an unconfigured no-wallet overlay. Publish the overlay and clear
+  sensitive drafts, clipboard and cache before waiting for network or
+  transport locks. Keep native disposal under serialization and close
+  under the documented wallet-then-transport lock order. On failure,
+  preserve the locked offline state and require a fresh authenticated
+  open. Keep normal unlock covered through native restore and refresh
+  restart. Check the different ANON and NERO paths in the
+  [wallet privacy procedure](../wallet-privacy/SKILL.md).
+- Preserve in-memory route payloads through rotation until completion,
+  lock or account invalidation. A composable's `onDispose` can run
+  during recreation. Clear secure field text and undo history when
+  disposing fields. Close dialogs above the overlay and recheck delayed
+  results. Never reconstruct a pending payment, QR export or consent
+  after process death from identifiers alone.
 
-## Static checks
+## Persist deliberately
+
+1. Use Koin's `WALLET_PREFERENCES` qualifier for `AnonConfig.PREFS`.
+   Inspect `util/Prefs.kt`, `util/WalletProfiles.kt` and `store/`
+   before adding a key. Specify owner, default, legacy reader, rollback
+   and removal. Preserve MAIN keys and DECOY isolation. Review linkable
+   values, logs and network requests. Exclude telemetry, tracking IDs
+   and raw credential or wallet data from diagnostics.
+2. Use `SharedPreferences.commitEdit` when correctness needs disk
+   confirmation. Commit the same editor that received mutations even
+   with delegating wrappers. Check the Boolean. Keep the `UseKtx`
+   exception local to this helper. AndroidX synchronous edit returns
+   Unit. In-memory changes can precede a failed write. Restore key
+   presence and values where applicable and check rollback too.
+3. Use `safeString`, `safeBoolean`, `safeInt` and `safeLong` for
+   optional startup and display preferences. Keep PIN, passphrase and
+   throttle reads fail-closed. Wrong-typed stealth and auto-lock entries
+   independently enable protection. A failed write must never publish a
+   tentative reduction in protection.
+4. Inspect `ui/onboard/NodeSetup.kt`. Parse the build network and
+   explicit port without initializing JNI. Clear stale credentials on
+   endpoint changes and all active keys for offline setup. Serialize
+   submissions and commit before catalog insertion. Revoke the route,
+   publish offline status and explain when a saved configuration has
+   no compatible node.
+5. Trace `network/TransportModels.kt` and `util/PrivacySettings.kt`.
+   Keep embedded Tor as the default. Reject malformed transport records.
+   `LwsConfig.load` supplies editor values. Use `loadForSession` for
+   runtime decisions. A null result blocks both LWS and full-node
+   fallback. After a failed LWS write, preserve the editable endpoint
+   and revoke consent. Never treat a partial record as a valid disable.
+6. Serialize changes through the handler. Recheck the original wallet,
+   profile, saved endpoint and route before committing consent. An
+   approved same-mode LWS change can take effect before restart.
+   Revoke trust and route on failure. Require successful VPN callback
+   registration before considering network capabilities. Review
+   [routing](../tor-networking/SKILL.md) and
+   [view-key disclosure](../monero-lws/SKILL.md).
+
+## Check financial and product boundaries
+
+- Bind review to the original input and native transaction. Reserve
+  submission before dispatch. Back, rotation, stale callbacks and
+  delayed refresh must never submit twice or turn an unknown outcome
+  into success. Check the terminal payment result.
+- In NERO, permit a view-only balance lookup only after an explicit
+  `KeyImageAction.CONTINUE`. Exchange leaves preflight before checking
+  funds. Require a trusted full node for key image import. Block LWS
+  before scanning. Reject simultaneous QR imports, incomplete writes
+  and unsigned sets outside the single-transaction review contract.
+  Preserve disabled signed-file relay in both apps.
+- Require a nonblank recovery seed before publishing an archive.
+  Preserve archive, exchange and JNI formats. A lock cannot revoke
+  an already shared file or reliably cancel an in-flight native call.
+- Verify product-specific resources under `app/src/dev/uhden/anon`
+  and `app/src/dev/uhden/nero`. Use the
+  [localization procedure](../localization/SKILL.md) for launcher and
+  notification identity. Check theme mode, system night changes and
+  edge-to-edge bars after recreation.
+
+## Static checks and completion criteria
 
 ```sh
-grep -rn "GlobalScope\|runBlocking\|Thread.sleep" app/src/main/java
-grep -rn "android.util.Log" app/src/main/java
-grep -rn "WalletManager.instance" app/src/main/java/dev/uhden/ui
-grep -rn "!!" app/src/main/java/dev/uhden/services app/src/main/java/dev/uhden/util
-grep -rn "putString\|putBoolean\|putLong\|putInt" app/src/main/java/dev/uhden | grep -v Prefs.kt
+root=app/src/main/java/dev/uhden
+rg -n 'GlobalScope|runBlocking|Thread\.sleep|android\.util\.Log' "$root"
+rg -n 'WalletManager\.instance|!!|catch\s*\(' "$root"
+rg -n 'put(String|Boolean|Long|Int)|commitEdit|\.apply\(' "$root"
+rg -n 'withLock|tryProfileMutation|synchronized' "$root"
+python3 scripts/check-kotlin-cancellation.py
 python3 scripts/check-i18n.py
 python3 scripts/check-jni-contract.py
 ```
 
-Review every new `catch` for swallowed cancellation or swallowed wallet failure.
-Review every new preference key for profile isolation and wipe coverage.
-
-## Completion criteria
-
-- [ ] State owner identified; no duplicate source of truth.
-- [ ] Wallet calls are off the main thread.
-- [ ] Cancellation is preserved.
-- [ ] Security-relevant writes are durable and redacted.
-- [ ] Main/decoy isolation is unchanged or explicitly extended.
-- [ ] New persisted keys have defaults, profile behavior, and wipe coverage.
-- [ ] Static checks pass.
-- [ ] Runtime claims are marked unverified until CI.
-
-
-For auxiliary wallets use retained ownership and an atomic closed-path deletion action.
-Keep resource ownership after false/throwing close; do not merely log and forget it. Account
-and output mutation methods reject locked sessions, preserve cancellation and surface failure.
-Use immutable snapshots across IO dispatch, bind asynchronous validation to checked inputs,
-and discard results after wallet/input changes. `scripts/check-kotlin-cancellation.py`
-guards unqualified catch imports; it is not Kotlin compilation.
-
-Serialize MAIN onboarding and backup restore from the empty-target check through
-wallet/credential setup. When nested, take the MAIN provisioning mutex before the
-backup mutex. Do not treat a temporarily hidden closing wallet as an empty slot.
-
-Bind send and startup inputs to the captured wallet/profile before suspending. Recheck eligibility before using snapshots for a native operation. Parse saved node configuration using the build network without initializing JNI. Clear onboarding seed, passphrase, key-payload and cached wallet references on completion/onCleared, and keep provisioning methods self-contained on the IO dispatcher. Hash/parse/restore settings with strict explicit node ports and durable preference commits; do not rely on the main dispatcher for wallet2 or file operations.
-
-Sensitive UI work must authenticate against an explicit profile and call only the captured
-wallet after checking it still owns that profile's path. Recheck before publishing a
-secret result or starting destructive work. Scope secure wipe to the authenticated
-path and stop shared cleanup when a new or closing managed wallet has reserved the slot.
-Snapshot guards complement native lifetime checks. They do not provide JNI quiescence.
-
-Read optional startup, theme, locale and display preferences through the
-`safeString`/`safeBoolean`/`safeInt`/`safeLong` helpers in `util/Prefs.kt` so a
-wrong-typed restored value cannot crash the process. Keep authorization reads
-fail-closed: `LwsConfig.load` disables a corrupt record, `TransportConfig.load`
-blocks an incomplete or wrong-typed route, corrupt PIN/passphrase hashes do not
-match and corrupt throttle state stays locked. Check stealth and auto-lock
-separately. Each wrong-typed entry reads as enabled without overriding
-the other preference. Do not use safe defaults to turn a corrupt
-configuration into a direct connection or valid view-key consent. Serialize
-transport and LWS preference writes through the handler's wallet network lock
-and recheck the transport snapshot before committing consent.
-
-## Lifecycle and persistence pitfalls
-
-Keep the UseKtx exception confined to the implementation of commitEdit. The
-AndroidX extension returns Unit for synchronous edits. PIN, transport and wipe
-callers must observe a false disk-write result. Review Android test variant
-compiler logs even when unit tests and main source compilations are clean.
-
-Treat callback registration as part of VPN readiness. Check the registration
-result before reading network capabilities. Keep durable preferences off the UI
-thread and bind queued LWS changes to the wallet displayed when editing began.
-For asynchronous payment feedback, use the published terminal state.
-Serialize node onboarding submissions off the main dispatcher, disable duplicate taps,
-commit preferences before catalog insertion and roll back the same keys on failure.
-Validate subaddress labels with the shared trim/nonblank bound. React to theme mode and
-system night changes when applying edge-to-edge system bars. Launch lock transitions from
-a process scope rather than an Activity-coroutine scope that is cancelled on configuration
-changes, and update Compose state from the main dispatcher in lock-screen cleanup paths.
-
-## Lock transitions during consent, QR exchange and review
-
-A person holding a locked device can interact with a dialog window above
-the activity overlay. A delayed or repeated camera callback may reach a
-different session. Protect the LWS view key, recipient identity, diagnostic
-timestamps and offline exports by hiding modal content on lock, clearing
-pending consent and checking wallet, profile and lock again at dispatch.
-Reject simultaneous UR imports, incomplete writes and unsigned sets outside
-the single-transaction review contract. Reserve broadcast before dispatch
-so Back cannot expose a second payment while the first is being submitted.
-Keep existing archive, UR, JNI and route formats. These checks do not stop
-an in-flight native operation or revoke access to an already shared file.
-
-In authorized CI and on disposable devices, lock while a consent dialog,
-diagnostic export, backup field, QR sheet or document picker is open. Verify
-that a stale session cannot publish data, that interrupted imports and false
-stores show failure, and that rejected multi-transaction sets cannot be
-signed. Exercise rapid Back and rotation during submission. If a regression
-appears, withhold distribution, preserve wallet files and revert the affected
-UI and owner checks together before revalidating the prior candidate.
-
-Keep route drafts and in-memory payloads alive until the destination is actually
-finished; never clear shared wallet payloads from a composable `onDispose` that also
-runs on rotation. Serialize refresh/resync with the wallet network lock and recheck
-the captured wallet/profile and lock state inside it. A background/lock transition
-must publish failure rather than swallowing pause/offline exceptions, and an unlock
-must keep the overlay until native restore and refresh restart complete. Move unlock
-transitions to a process scope or ViewModel so composition destruction cannot turn a
-valid unlock into a permanent background-sync fault. Avoid retaining Activity
-instances in ViewModel operations; use application context for service/notification
-cleanup. Startup filesystem checks, PackageManager IPC and preference commits must run
-off Main. Preserve clipboard ownership markers on ambiguous background access.
-Keep a newly opened wallet under the unlock mutex until main-thread service
-handoff. Cancel before and after the dispatcher change. Close only the
-captured wrapper on failed delivery and preserve service ownership after
-delivery. Ensure the PIN throttle writes and native close stay off Main.
-
-Publish the background-sync lock state and clear clipboard/cache/route payloads before
-waiting on `walletNetworkMutex` or `transportApplyMutex`; keep only native sync/pending
-disposal work under those locks. Serialize backup export with `walletNetworkMutex` and
-require a nonblank recovery seed before publishing an archive. Failed LWS commits leave
-LWS disabled while restoring the previous endpoint fields; failed node preference
-commits restore each key's presence and value. Route network-setting failures through
-the handler's fail-closed trust/route revocation, clear secure `TextFieldState` text and
-undo history on disposal, and issue a fresh receive subaddress when Receive opens.
-
-Use the Gradle product roots `app/src/dev/uhden/anon` and
-`app/src/dev/uhden/nero` for product-specific resources. Keep shared Kotlin
-and JNI in `dev.uhden`. Follow the [localization procedure](../localization/SKILL.md).
-A localized `app_name` can supersede the default launcher label. Check both products in all supported locales, including
-the resolved Android label, regular notifications and stealth redaction.
-
-For NERO payments, permit a view-only balance lookup only on an explicit
-`KeyImageAction.CONTINUE`. Exchange leaves the preflight before checking
-funds. LWS must surface the trusted-node requirement without opening the
-scanner. Check both flavors for unused branch expressions in successful jobs.
+Record owners, lock order, cancellation behavior, persistence failures,
+profile isolation and stale-callback handling for the changed path.
+The static guards cannot establish compilation or runtime safety.
+Review successful and failed CI logs for both products and Android
+test variants, including warnings. With authorization, add regression
+coverage for false writes, interrupted unlock, lock during consent or
+export, rejected imports and rapid Back during submission. Follow the
+[validation matrix](../../../docs/development/validation.md). Report
+missing evidence explicitly. On regression, preserve wallet files and
+withhold distribution. Plan rollback of related UI and owner checks
+together, preserving data compatibility.
 
 ## Maintenance & Continuous Learning
 
-When callback ownership changes, trace cancellation and late delivery after
-lock, profile switch and process recreation. Document which component owns
-recovery.
-
-Review the [Android lifecycle](../../../docs/architecture/overview.md)
-and apply the [documentation procedure](../documentation/SKILL.md).
+When a callback or lifetime changes, trace late delivery after lock,
+profile switch and process recreation. Document the recovery owner,
+update [architecture](../../../docs/architecture/overview.md) and use
+the [documentation procedure](../documentation/SKILL.md).

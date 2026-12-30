@@ -15,7 +15,9 @@ maintainer where the exposure occurred without reproducing the value.
 Only the latest [published release](https://github.com/daviduhden/ANONERO/releases)
 receives security support. Older versions, debug, `stageNet` and local
 builds have no separate support policy. Security fixes and releases use
-`main`. Keep fixes on this branch.
+`main`. Coordinate private fixes through the advisory before integrating
+them into `main`. The [release record](../docs/reference/release-history.md)
+maps public APK versions to source revisions.
 
 ## Scope
 
@@ -32,6 +34,12 @@ the relevant Android, Gradle or library maintainers for dependencies,
 or GitHub for its platform and hosted runners. Alert ANONERO privately
 when integration, a dependency update or a distributed build is involved.
 
+If a report concerns a download, compare the
+[APK and signing certificate](../docs/android-release-signing.md#check-the-signer-before-installing)
+before installing. If it concerns a payment that may have left your
+device, [check its status](../docs/user/troubleshooting.md#submission-was-interrupted)
+before considering another submission. Keep the original wallet intact.
+
 ## Reporting a vulnerability
 
 In the private advisory, include the following details.
@@ -42,17 +50,20 @@ In the private advisory, include the following details.
   between activities and any metadata exposed.
 - Steps or a minimal proof of concept using synthetic data, with a
   suggested mitigation if available.
+- For a routing issue, identify the transport and whether the app used
+  RPC or a light wallet server. Use a synthetic endpoint or omit the host.
+  Explain any profile or service change without naming the wallet.
 - Only relevant, redacted traces. Never include wallet files, seeds,
   passphrases, PINs, passwords, Keystore material, backups, node or
   proxy credentials or real addresses.
 
 ## Coordinated disclosure
 
-The private advisory is used to assess the report, reproduce the issue, and coordinate
-a fix. No fixed response or resolution deadline, bug bounty, or monetary reward is
-promised. Information is kept private until a security advisory is published or
-disclosure is mutually agreed with the reporter. Please keep the report and any
-attachments private until then.
+Maintainers use the private advisory to assess the report, reproduce
+the problem and coordinate a fix. The project promises no response
+deadline, bug bounty or monetary reward. Keep the report and its
+attachments private until an advisory is published or both parties
+agree to disclosure.
 
 ## Assessment and remediation
 
@@ -76,14 +87,14 @@ the GitHub Advisory Database where applicable.
 
 ## Dependency and supply-chain security
 
-ANONERO pins direct Android dependencies in `gradle/libs.versions.toml`, native source
-and toolchain inputs by version and hash in `external-libs/build.sh`, the container base
-image digest in `external-libs/Makefile` and `external-libs/Containerfile`, the Monero
-source by git submodule and patch series, and GitHub Actions by full commit SHA.
-Dependabot version updates are configured in `.github/dependabot.yml`.
+The [dependency inventory](../docs/architecture/dependencies.md)
+identifies the version catalog, native archives and checksums, container
+digest, Monero gitlink and pinned actions. The
+[patch record](../external-libs/patches/README.md) distinguishes local
+changes from upstream code. A declared version alone cannot establish
+the resolved graph or what reached the APK.
 
-Report a vulnerability in an ANONERO dependency privately if the issue affects this
-project's usage, build, or release artifacts. Dependency updates must preserve the
-[version and compatibility requirements](../docs/architecture/dependencies.md)
-and [patch provenance](../external-libs/patches/README.md). See [docs/development/github-security.md](../docs/development/github-security.md) for
-the repository's GitHub security configuration and administrative procedures.
+Report a dependency issue privately if it affects the project, its
+build or a distributed artifact. Identify the affected configuration or
+ABI when possible. Check [repository security settings](../docs/development/github-security.md)
+for Dependabot coverage, manual review and distribution protections.

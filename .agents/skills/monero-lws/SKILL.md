@@ -1,256 +1,206 @@
 ---
 name: monero-lws
-description: "Use when changing the optional Monero Light Wallet Server integration: LWS configuration and validation, login, trust policy, sync behavior, or the LWS settings UI. Distinguishes anonymity and privacy requirements from connectivity requirements."
+description: "Use for optional Monero Light Wallet Server configuration, consent, wallet2 login, native REST responses, scanning, recovery or UI in either app. Covers operator exposure, daemon trust and transport binding."
 ---
 
 # Monero Light Wallet Server integration
 
 ## Anonymity and privacy boundary
 
-LWS is an external index, not an anonymity service. Even when reached through Tor or I2P,
-the operator sees the wallet's public address, private view key, incoming amounts, and
-approximate timing. The transport hides the network path only as far as its model allows.
-Do not describe LWS as anonymous, private by default, or trustless. Prefer a self-operated
-server and explicit user consent; never switch operators silently.
+The LWS operator receives the public address and private view key.
+It can link incoming amounts and timing to scan requests, decoy
+queries and signed submissions. Login failure cannot undo disclosure.
+A different provider or route may add observers. Prefer a server the
+user controls. Never switch operators silently, send the seed or
+private spend key, or promise anonymity through LWS.
 
 ## When to use
 
-- Adding, changing, or reviewing LWS configuration, validation, save/load, or UI.
-- Changing light-wallet login, trust, sync, or reconnect behavior.
-- Auditing whether LWS traffic uses the selected transport or whether the server is
-  treated as trusted.
-- Explaining what an LWS operator can see.
-
-Use `tor-networking` for the shared transport, proxy, VPN, and fail-closed mechanics.
+Apply this procedure to LWS settings, storage, migration, login,
+refresh, transaction construction or relay. Pair it with
+[transport review](../tor-networking/SKILL.md) for all route changes.
+Preserve opt-in use in both flavors and NERO's view-only role.
 
 ## Read first
 
-- `AGENTS.md`
-- [Native LWS architecture](../../../docs/architecture/light-wallet-server.md)
-- [Transport policy](../../../docs/architecture/network-transport.md)
-- [Security model](../../../docs/security/threat-model.md)
-- `external-libs/AGENTS.md`, `external-libs/lws/lws_client.h` and
-  `external-libs/lws/lws_contract.cpp`
-- `external-libs/patches/0011-lws-client.patch` and
-  `external-libs/patches/0012-lws-outputs.patch`
-- `app/src/main/java/dev/uhden/util/PrivacySettings.kt` (`LwsConfig`,
-  `LwsValidationError`)
-- `app/src/main/java/dev/uhden/network/TransportModels.kt` and
-  `TransportController.kt` (`TransportConfig`, `NodeNetwork`, `validateTransport`)
-- `app/src/main/java/dev/uhden/ui/home/settings/LwsSettings.kt`
-- `app/src/main/java/dev/uhden/ui/home/settings/NetworkSettings.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
-- `app/src/main/java/dev/uhden/model/Wallet.kt`
-- `app/src/main/java/dev/uhden/ui/home/settings/ProxySettings.kt`
-- `app/src/test/java/dev/uhden/util/LwsConfigTest.kt`
+Read [wallet safeguards](../../wallet-safety.md), the
+[native LWS contract](../../../docs/architecture/light-wallet-server.md),
+[backend decision table](../../../docs/architecture/network-transport.md#light-wallet-server)
+and [threat model](../../../docs/security/threat-model.md). Record the
+asset, disclosure, failure paths and rollback before editing.
+Under [the Android package](../../../app/src/main/java/dev/uhden/),
+trace each boundary in order.
+
+| Boundary | Files to inspect |
+| --- | --- |
+| Profile and consent | `util/PrivacySettings.kt`, `util/Prefs.kt`, `util/WalletProfiles.kt` |
+| Editor and backend state | `ui/home/settings/LwsSettings.kt`, `NetworkEditorState.kt`, `NetworkSettings.kt`, `NodeSettings.kt`, `ProxySettings.kt` |
+| Route | `network/TransportModels.kt`, `TransportController.kt`, `NodeSelectionPolicy.kt` |
+| Wallet lifetime | `services/AnonWalletHandler.kt`, `MoneroHandlerThread.kt`, `WalletState.kt`, `model/Wallet.kt`, `WalletManager.kt` |
+
+For native changes read the [JNI rules](../../../app/src/main/cpp/AGENTS.md)
+and [native build rules](../../../external-libs/AGENTS.md). Compare
+`anonero.cpp`, patches 0011 and 0012, `external-libs/lws/lws_client.h`
+and `lws_contract.cpp` against the pinned revisions.
 
 ## Anonymity, privacy, and connectivity
 
-Keep these separate in design and review:
+Use the [destination and TLS rules](../../../docs/architecture/network-transport.md#choose-a-route)
+for RPC and LWS. Keep the existing wallet2 HTTP connector. Never add
+an independent LWS proxy, browser check, DNS resolver or HTTP client.
+An available provider cannot authorize disclosure.
 
-**Anonymity and privacy requirements**
-
-- LWS sees the wallet’s public address and private view key. It can see incoming
-  transactions, amounts, and approximate timing, and can lie about chain state.
-- The spend key never leaves the device.
-- LWS traffic uses the transport selected in `TransportController`, through the same
-  wallet2 SOCKS/direct setting as RPC. Do not add a separate LWS proxy or a second HTTP
-  client.
-- The destination must match the transport network: Tor modes reach `.onion`, I2P modes
-  reach `.i2p`, system VPN reaches clearnet, and a custom proxy reaches the network the
-  user explicitly configured. A mismatch fails closed. `validateTransport` also rejects
-  an invalid `TransportConfig` instead of reporting compatibility for a blocked route.
-- Clearnet LWS except system VPN loopback requires TLS (`https://`). `.onion` and `.i2p`
-  endpoints rely on their transport, but a **remote** `CUSTOM_PROXY` still requires TLS
-  because SOCKS5 does not encrypt the device-to-proxy hop carrying the view key.
-- The user must consent before the view key is sent to a different LWS server. Consent
-  is an explicit `LwsConsentApproval(baseline, approved)` binding the saved baseline the
-  user saw and the exact approved server; a bare boolean or stale dialog must not
-  authorize a changed baseline. Never silently switch LWS operators; auto-reconnect to
-  the already authorized server is fine.
-- Disabling LWS preserves the previously saved host, port, and TLS fields
-  (`previous.copy(enabled = false)`) so the editor still works when the draft is invalid
-  and re-enabling compares against the real prior server.
-- The LWS must be treated as an untrusted remote index:
-  `setTrustedDaemon(false)` before login and after login, including failure paths.
-  Cleanup that clears trust must inspect the checked Boolean result and record a
-  background-sync fault/session reopen requirement if it fails.
-
-**Connectivity requirements**
-
-- Host, port, and TLS flag are stored separately; host is a DNS name, `.onion` address,
-  `.i2p` address, strict IPv4 literal, or strict IPv6 literal. IPv6 may be entered with
-  or without brackets; `normalizeHost` strips brackets for storage and `address`
-  brackets it in the URI. `localhost` normalizes to `127.0.0.1`. Outer whitespace is
-  rejected by `validateHost`; normalization trims input before storage.
-- Reject scheme, credentials, path, whitespace, embedded port, malformed brackets,
-  zones, non-literal bracketed hosts, and invalid ports.
-- Default port is 8443; default scheme is `http://` for Tor/I2P and must be `https://` for
-  clearnet except system VPN loopback. Remote custom SOCKS5 proxies require TLS for both
-  LWS and full RPC nodes.
-- `LwsConfig.validateTransport(config, transport)` is the single compatibility gate,
-  shared with the settings UI, `AnonWalletHandler`, and the transport-change path.
-- Saving a changed enabled/disabled LWS configuration validates and pauses the previous
-  session, then requires a wallet restart to apply. A transport change can apply through
-  `reapplyLightWallet(wallet, profile)` (stop refresh, re-apply proxy,
-  `wallet.init(0, lightWallet = true)`, login, restart refresh); do not pretend an
-  endpoint change applies to in-flight requests.
-- Light-wallet sync height may legitimately trail the chain; do not apply the full-node
-  height-difference reconnect rule to it.
+Keep `LwsConfig.validateTransport` as the common compatibility check.
+It rejects invalid transports and mismatched networks. Require TLS for
+clearnet except direct system VPN loopback. A remote custom SOCKS5
+proxy requires TLS for all networks. A loopback service reached over
+SOCKS may run on the proxy machine.
 
 ## Invariants
 
-- Limit wallet authentication to the public address and private view key.
-  The operator can also observe full-scan and subaddress coverage requests,
-  decoy queries and signed transaction submission. Review timing and
-  correlation before adding fields or headers. Never send local address
-  counters, wallet birth height, a seed or a secret spend key.
-- `setTrustedDaemon(false)` before and after `lightWalletLogin()`. A failed login must
-  leave trust false.
-- `LwsConfig.validateTransport` must remain the only transport gate. Do not re-introduce
-  `mode.usesEmbeddedTor` checks around LWS.
-- `LwsConfig.validateHost` must remain strict: non-empty, <= 253 chars, no outer or
-  inner whitespace, no `://`, `/`, `@`; DNS labels are alphanumeric with hyphen and
-  alphanumeric ends, all-numeric hosts must be strict IPv4, and IPv6 must be a strict
-  literal (optionally bracketed, no zone or malformed groups).
-- `LwsConfig.validatePort` must remain 1..65535.
-- Clearnet HTTP requires system VPN loopback (`localhost` or strict IPv4/IPv6 loopback
-  such as `127.0.0.1` or `::1`; `localhost` normalizes to `127.0.0.1`).
-- Loading an enabled record that is semantically invalid disables it (`copy(enabled =
-  false)`) without crashing; saving enabled requires `validate(...) == null`.
-- Do not log the host together with view-key material or wallet addresses in sensitive
-  paths.
-- Do not silently fall back to a full node if LWS login fails, and do not silently fall
-  back to another LWS operator.
-- Do not make LWS mandatory. It is optional and opt-in.
-- LWS is optional in both flavors; NERO remains view-only and never gains spend
-  capability. The settings path and the same consent/trust/transport rules apply.
+- Validate the host separately from port and TLS. Use
+  `LwsConfig.validateHost` and `validatePort`. Reject blank names,
+  names over 253 characters, whitespace, schemes, paths, credentials,
+  embedded ports, numeric lookalikes, bad brackets and IPv6 zones.
+  Require valid DNS labels or strict IPv4 or IPv6 literals. Normalize
+  `localhost` to `127.0.0.1`. Store IPv6 without brackets and bracket
+  it in the URL. Loopback detection must use parsed literals.
+- Accept ports from 1 through 65535. Port 8443 is an editor default.
+  Never substitute it for missing or malformed authorization data.
+- MAIN retains `lws*` preferences. DECOY uses `decoyLws*`. A fresh
+  profile starts with LWS disabled. Check for settings left by a prior
+  wallet even when file and credential checks allow creation. Never
+  transfer consent to a new wallet. Review the
+  [profile reset](../../../docs/architecture/overview.md#creating-a-new-profile)
+  and its failure paths. Profile separation cannot ensure separate circuits.
+- `LwsConfig.load` supplies editable fields. Use `loadForSession` for
+  every backend decision. Only a pristine profile or an intact explicit
+  choice can select RPC or LWS. A null result blocks both. An invalid
+  enabled record must never look like permission to use a full node.
+- Bind `LwsConsentApproval(baseline, approved, transport)` to the
+  initiating profile and wallet. Require consent before enabling or
+  re-enabling LWS and when the host, port or TLS setting changes on an
+  enabled endpoint. Compare the route the user reviewed before saving.
+- Never grant daemon trust in light mode. An LWS cannot authorize a
+  key image import. Keep [RPC approval](../../../docs/architecture/network-transport.md#full-rpc-node)
+  separate from LWS login and from the catalog trust label.
+- Keep endpoints, keys, wallet data and server responses out of
+  diagnostics. Use localized error codes for UI failures.
 
 ## Procedure
 
-1. **Classify the change.** Is it a privacy rule, a connectivity rule, or UI-only?
-2. **Trace startup.** `AnonWalletHandler.startService` loads `LwsConfig`, overrides the
-   daemon host/port, sets offline state, applies the proxy, constructs a `Node`,
-   `wallet.init(0, lightWallet = true)`, logs in, and starts refresh.
-3. **Preserve trust.** Set false before login and in every catch/failure path. Do not
-   move `setTrustedDaemon(true)` into a shared path.
-4. **Preserve transport binding.** Load `TransportConfig`, call
-   `LwsConfig.validateTransport`, and let `TransportController` produce the endpoint. Do
-   not call `TorService` from LWS and do not start embedded Tor for an external provider.
-5. **Validate configuration.** Use `LwsConfig.validate` and `validateTransport`; add
-   stable error codes, not raw exception text, for UI.
-6. **Handle reconnect.** `MoneroHandlerThread.scheduleReconnect` invokes
-   `AnonWalletHandler.reconnectCurrentWallet`, which re-inits and re-logs in for light
-   wallets. `AnonWalletHandler.reapplyLightWallet(wallet, profile)` is the
-   transport-change path. Keep the trust flag false in both. Cancellation during
-   revalidation or reconnect must revoke the applied route and leave the wallet offline.
-7. **Handle transport changes.** Pause refresh, apply the new proxy, re-init LWS, log in,
-   and restart refresh. Validate LWS/transport compatibility before persisting a
-   transport change, and keep the wallet offline and surface the error if incompatible;
-   never connect over the previous transport. Offline signer startup clears both manager
-   and wallet proxies before `init`.
-8. **Update UI text.** The privacy warning, network compatibility status, TLS switch, and
-   consent dialog are user-facing security disclosures; keep them accurate and
-   translated.
-9. **Prepare regression coverage.** Extend `LwsConfigTest`, transport tests and
-   the native codec fixture where relevant. Reserve execution for authorized CI.
+1. Trace the editor draft, saved profile snapshot and active wallet
+   mode separately. Cover loading, invalid data, pending enable,
+   pending disable and active sessions. A failed read or commit must
+   not display a successful save.
+2. Follow `saveLwsSettings` under the wallet network lock. Recheck
+   owner, profile, lock, baseline, approved endpoint and route at
+   every relevant suspension and under the provisioning guard.
+   Revoke the current route before writing changed settings.
+3. For startup, reconnect and `reapplyLightWallet`, verify the
+   session choice, host, port, TLS and destination before acquisition.
+   Acquire the route through `TransportController`. No light-wallet
+   code should start embedded Tor for an external provider.
+4. Keep HTTP offline during setup. Apply the same authorized proxy
+   to manager and wallet. Initialize with `lightWallet = true` and
+   no RPC credentials. Check `requireLwsSession` before enabling HTTP,
+   immediately before login and after login. Compare the exact URL,
+   wallet, manager, profile, proxy strings and route generation.
+5. Call `Wallet.loginToUntrustedLws`. Check the return value of
+   `setTrustedDaemon(false)` before and after login, including failure
+   paths. Withhold refresh on failure. If clearing trust fails, fault
+   the session and require an authenticated reopen.
+6. Confirm the final binding before refresh. A scan can legitimately
+   trail the chain. Use the scan height for progress and clear stale
+   progress on completion, invalid state or disconnection. Never use
+   the full-node lag rule to restart a light scan.
+7. Trace lock, cancellation, route loss and reconnect during every
+   network phase. Drop stale results and leave failed sessions offline.
+   Route checks cannot interrupt a blocking native call or prove
+   socket closure. No failure authorizes a different backend.
+8. Keep consent, repair, TLS, operator exposure and restart notices
+   consistent in all four languages. Compare the source with the
+   published tag before changing the [user guide](../../../docs/user/light-wallet-server.md).
 
 ## Static checks
 
 ```sh
-grep -rn "setTrustedDaemon" app/src/main/java/dev/uhden
-grep -rn "lightWalletLogin\|isLightWallet\|lightWallet" app/src/main/java/dev/uhden
-grep -rn "LwsConfig\|PREFS_LWS" app/src/main/java/dev/uhden
-grep -rn "usesEmbeddedTor\|requires Tor\|LWS requires" app/src/main/java/dev/uhden
-grep -rn "setDaemon\|setProxy\|reapplyLightWallet" app/src/main/java/dev/uhden/services/AnonWalletHandler.kt
+rg -n 'LwsConfig|LwsConsentApproval|PREFS_.*LWS' app/src/main/java
+rg -n 'loginToUntrustedLws|lightWalletLogin|setTrustedDaemon|requireLwsSession' app/src/main
+rg -n 'lws_client::invoke|m_response_limit' external-libs/patches
 python3 scripts/check-i18n.py
 ```
 
+Read `scripts/check-anonymity-boundaries.py` alongside all three
+login paths. A matching source marker cannot establish runtime safety.
+Check `LwsConfigTest`, `LwsPersistenceTest`, `LwsProfileIsolationTest`,
+`NetworkEditorStateTest`, `UntrustedLwsLoginTest` and
+`WalletStateSyncTest`. Add synthetic regressions for changed behavior.
+Reserve application and native execution for authorized CI.
+
 ## Completion criteria
 
-- [ ] A mempool row has zero height and cannot undo a confirmed spend.
-- [ ] A local pending record remains reserved when the server omits it.
-      Confirmation checks all locally verified input images before removal.
-- [ ] The server cannot expand the subaddress window through mempool claims.
-      Only locally verified outputs can extend labels inside the fixed bounds.
-- [ ] View key/spend key handling is unchanged and documented.
-- [ ] Trust is false before and after login, including failures.
-- [ ] LWS uses the selected transport and rejects a destination from another network.
-- [ ] Clearnet LWS except system VPN loopback requires TLS, and a remote custom SOCKS5
-      proxy requires TLS for every destination.
-- [ ] No LWS path calls `TorService` directly or starts embedded Tor for external modes.
-- [ ] Host/port/scheme validation remains strict.
-- [ ] No full-node or different-operator fallback on LWS failure.
-- [ ] User consent precedes first view-key disclosure to a new server.
-- [ ] LWS is documented as an untrusted index, not as anonymity or a trustless service.
-- [ ] Light-wallet sync semantics preserved.
-- [ ] UI discloses server trust, transport network, and TLS requirement in all locales.
-- [ ] Runtime behavior marked unverified until CI/device testing.
-
-
-Use profile-aware `LwsConfig.load/save`; MAIN preserves `lws*`, DECOY uses `decoyLws*`,
-disabled by default. Never inherit operator consent between profiles. All consumers,
-including service notifications/startup/node settings, must use this boundary. The TLS
-loopback exemption uses strict DNS-free literal validation, never `startsWith("127.")`.
-Profile-specific settings do not establish transport/circuit isolation or prevent linking
-when the same operator is explicitly chosen for both profiles.
-
-After suspending for proxy acquisition, compare the active wallet/profile, LWS settings, and transport against the validated snapshot before configuring the native client. This guard is not a lifecycle lease for native I/O.
+- [ ] Missing, partial, mistyped and noncanonical settings select only
+      the intended state. Explicit disabled recovery and fresh consent
+      both work without guessing an endpoint.
+- [ ] No credential or consent crosses profiles or wallet replacement.
+      A reconnect requires fresh login to the approved endpoint.
+      Failed saves and rejected edits cannot approve a different server.
+- [ ] The provider, destination and TLS policy agree with the exact
+      approved endpoint before login. No silent fallback exists.
+- [ ] View-key disclosures and additional operator observations are
+      documented. No logs contain wallet data or response excerpts.
+- [ ] Native review covers the wire contract and recovery cases below.
+- [ ] Report static evidence, tests added, tests actually run and open
+      device checks separately.
 
 ## Session changes and recovery
 
-A transport edit belongs to the wallet and profile that initiated it. Capture
-both before dispatch. After waiting for settings persistence and for the
-network mutex, reject a changed owner or inactive LWS backend. Bind shared
-proxy and daemon helpers to that same wallet. An enabled preference on an
-active full-node wallet takes effect only at the intended wallet restart.
+Disabling must preserve the previous endpoint fields, including when
+the draft is invalid. If the first write fails, `LwsConfig.save`
+attempts to restore the prior host, port and TLS setting and remove
+the decision flag. The partial record requires explicit repair.
+If both writes fail, disk state is uncertain. Keep the route revoked.
+Check persisted state on reopen. Never treat an editor's disabled
+default as a successful repair.
 
-Treat applying daemon trust as a checked operation. All LWS logins use
-Wallet.loginToUntrustedLws so a failure before login prevents disclosure
-and a failure restoring the untrusted state prevents refresh. Offline cleanup
-may attempt to clear trust after pausing the wallet.
-
-When `LwsConfig.save` cannot commit, restore the previous endpoint fields but
-force `enabled = false`; do not leave view-key disclosure enabled in memory. Test
-consecutive saves on the same screen, including A to B to A, disable
-then enable, stale dialogs and a profile switch during startup. Check the
-saved baseline again inside the handler and compare both `baseline` and
-`approved` in `LwsConsentApproval`. Malformed ports must never become 8443.
-The TLS exception cannot cross a SOCKS boundary, and a remote custom SOCKS5
-proxy requires TLS for both LWS and RPC. Confirm the previous session stays
-paused after write failure, including a failed disable attempt where the
-saved endpoint is preserved. Clear Tor event state on profile/wipe changes
-and verify local validation/static checks only; runtime DNS/TLS/wallet2
-behavior remains unverified without CI/native/device evidence.
+Switching between RPC and LWS requires reopening the wallet. If
+already in light mode, applying transport settings can use a newly
+approved endpoint before restart. A compatible new route can reuse
+existing endpoint consent. Exercise consecutive edits on one screen,
+A to B to A, disable then re-enable, canceled confirmation, changed
+route, profile replacement, same-mode reapply and failure of each write.
 
 ### Native wire and scan review
 
-Compare the server dispatch table, RPC writers, import status strings and
-REST fixtures against the [adapter](../../../external-libs/lws/lws_client.h).
-Preserve the server lookahead and fixed coverage window. Never disclose local
-restore height or counters. Require explicit scan approval, matching heights
-and prior output continuity. Keep private view-key copies scoped and remove
-upstream diagnostic excerpts before compiling. Check the CI fixture with
-malformed and incomplete responses. Its synthetic transport cannot verify
-a live server or the Android trust store.
+Compare server dispatch, RPC writers, import status strings and
+fixtures with the [adapter](../../../external-libs/lws/lws_client.h).
+Match every requested path to the HTTP limits in 0011 and the calls
+in 0012. Keep the receive and body budgets, deadline, complete JSON
+validation and reader collection limits. Wipe scoped view-key and
+request copies. Do not promise complete erasure.
 
-Keep wallet2 offline during LWS endpoint setup. After initialization, call
-`requireLwsSession` before enabling the native HTTP connector, immediately
-before login and again after login. Keep refresh paused until the last check.
-Review all three paths in `scripts/check-anonymity-boundaries.py` whenever
-startup, transport changes or reconnect move between methods.
+Preserve fixed coverage and server lookahead. Never send local address
+counters or restore height. Require free approved scanning, matching
+heights, verified output ownership and continuity of prior transfers.
+Pool rows must have zero height. They cannot expand address coverage
+or undo confirmed spends. Only locally verified confirmed outputs
+can extend address indices inside the scan window.
 
-Verify that all profile keys exist before treating saved LWS settings as
-enabled. Never fill a missing TLS flag or port with editor defaults for login.
-Derive progress from the scan height, clear it on completion or disconnection
-and keep NERO's trusted-node requirement for importing unknown key images.
+Keep pending inputs reserved if the operator omits a transaction.
+For confirmation compare every locally verified input image before
+removing a pending record. A matching hash alone is insufficient.
+Never retry an interrupted submission automatically.
+
+The Linux codec fixture checks synthetic replies, including malformed
+and incomplete input. It cannot verify live server behavior, Android
+trust stores or socket limits. Record missing coverage against the
+[native verification matrix](../../../docs/build-and-release.md#native-lws-verification).
 
 ## Maintenance & Continuous Learning
 
-Review the pinned client and server together whenever a wire field changes.
-Document what the operator learns and distinguish parser checks from evidence
-of live synchronization.
-
-Review the [native request flow](../../../docs/architecture/light-wallet-server.md)
+Review the pinned client and server together whenever a wire field
+changes. Update the [native request flow](../../../docs/architecture/light-wallet-server.md)
 and apply the [documentation procedure](../documentation/SKILL.md).
+Keep changes in disclosure, repair and authorization visible in
+technical references and distinguish them from released behavior.

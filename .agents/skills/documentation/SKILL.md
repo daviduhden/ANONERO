@@ -18,6 +18,7 @@ Preserve upstream text, legal notices, attribution and historical evidence.
 | Change | Sources to inspect | Review and update where affected |
 | --- | --- | --- |
 | First use, UI or workflow | Product source sets, navigation, resources, guards | [README.md](../../../README.md), [docs/user/getting-started.md](../../../docs/user/getting-started.md), [docs/user/features.md](../../../docs/user/features.md), task guides under `docs/user/` |
+| Theme, navigation or accessibility | Route graph, state owners, windows, resources, stable UI APIs | [docs/architecture/design-system.md](../../../docs/architecture/design-system.md), [window matrix](../../../docs/development/validation.md#window-and-accessibility-coverage), Compose and localization skills |
 | Architecture or JNI | Kotlin declarations, C++ exports, CMake, adapters | [docs/architecture/overview.md](../../../docs/architecture/overview.md), interface reference, scoped instructions |
 | Network, LWS or secrets | Transport policy, handler, wallet2 patches, persistence | [docs/architecture/network-transport.md](../../../docs/architecture/network-transport.md), [docs/architecture/light-wallet-server.md](../../../docs/architecture/light-wallet-server.md), [docs/security/threat-model.md](../../../docs/security/threat-model.md), user warnings |
 | Versions, formats or dependencies | Gradle catalog and wrapper, gitlink, native build and patch scripts | [docs/architecture/dependencies.md](../../../docs/architecture/dependencies.md), compatibility guidance, notices, migration skill |
@@ -30,16 +31,23 @@ Preserve upstream text, legal notices, attribution and historical evidence.
 1. Inventory tracked and untracked guides, source comments, templates,
    notices and instructions. Classify them by audience. Preserve product
    and development facts in [human documentation](../../../docs/README.md).
-   Keep authorization rules, prompt handling and work restrictions here.
+   Keep authorization rules, prompt handling and work restrictions in the agent guides.
+   The main agent updates the [persistent register](../../TASKS.md) with
+   scope, ownership and unresolved evidence. Workers report changes
+   without writing to that file. Preserve outcomes without transcripts.
 2. Trace user steps to actual labels, permissions, build variants, error
    paths and recovery behavior. Explain irreversible steps before action.
-   Verify claims against code and manifests. Label proposals and unverified
-   hardware or network behavior. Preserve version-specific history.
+   Match published instructions to the release tag with read-only
+   `git show TAG:path` and verify publication separately. Compare the
+   current graph, callbacks and manifests to that tag. Label source-only
+   features, proposals and unverified device or network behavior. Preserve
+   version-specific history.
 3. Give each procedure one home. Link from adjacent guides. Retain
    discovery paths and check script dependencies before moving a file.
    Use US English, clear headings, short paragraphs and approximately
    72 columns where practical. Keep commands, links and tables usable.
-   Use full repository paths as file link labels in tables.
+   Use descriptive links in human guides. In the skill catalog use the
+   repository path as the link label to aid discovery.
 4. Review the index, root and scoped instructions, catalog and each
    matching skill. For new skills match the directory name to the YAML
    name, supply a precise description and retain the maintenance heading.
@@ -55,7 +63,9 @@ Build comments and packaged credits reference `docs/build-and-release.md`.
 The root NOTICE refers to `docs/architecture/dependencies.md`. Keep these
 contracts intact. Move inbound references and rebase outgoing paths
 together. Inspect fragment targets and paths inside backticks separately
-from AK003. Never edit legal notices to simplify a move.
+from AK003. It only inspects recognized instruction files. Check public
+guides and supporting files in `.agents/` independently. Never edit
+legal notices to simplify a move.
 
 For relevant changes, review the guides, root and scoped AGENTS files,
 SKILLS.md and matching skills, architecture, build instructions, pins,

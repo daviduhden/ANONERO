@@ -1,47 +1,40 @@
 ---
 name: compatibility-migrations
-description: "Use when changing persisted formats, legacy compatibility paths, backup or PIN migrations, the pinned Monero patch series, Android SDK/AGP/Gradle upgrades, or data migration between app versions. Java to Kotlin is complete; Kotlin/Compose and C++ are the permanent architecture."
+description: "Use when changing a persisted format, restoring older wallets, migrating credentials, upgrading Android tooling or updating the Monero gitlink and patch series."
 ---
 
 # Compatibility and migrations
 
 ## When to use
 
-- Changing a persisted format or preference key.
-- Adding or modifying a backup version, legacy PIN path, or Keystore migration.
-- Updating the pinned Monero commit, patch series, NDK, SDK, AGP, Gradle, or Kotlin
-  version.
-- Moving data or behavior from an older app version without losing user funds or
-  history.
+Use this skill before changing a persisted format, preference key,
+backup version, PIN path or Keystore migration. Also use it for an
+upgrade to the Monero gitlink, patch series, NDK, SDK, AGP, Gradle
+or Kotlin. Account for readers that predate the change.
 
 ## Scope note
 
-- The Java-to-Kotlin migration is complete: there are no `.java` files.
-- C++ is the intentional native adapter language and the permanent native engine.
-- The remaining migrations are **data, format, API, and toolchain** compatibility.
+The app's own Android sources are Kotlin. Keep C++ and JNI for the
+native engine and adapter. Review data, wire, API, toolchain and
+source compatibility separately.
 
 ## Read first
 
-- `AGENTS.md`
-- `docs/user/features.md`
-- `docs/architecture/dependencies.md`
-- `app/src/main/java/dev/uhden/util/backup/EncryptUtil.kt`
-- `app/src/main/java/dev/uhden/util/backup/BackupHelper.kt`
-- `app/src/main/java/dev/uhden/util/backup/BackupArchive.kt`
-- `app/src/main/java/dev/uhden/util/PinHash.kt`
-- `app/src/main/java/dev/uhden/util/KeyStoreHelper.kt`
-- `app/src/main/java/dev/uhden/util/WalletKey.kt`
-- `app/src/main/java/dev/uhden/util/WalletProfiles.kt`
-- `app/src/main/java/dev/uhden/util/Prefs.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `external-libs/build.sh`
-- `external-libs/patches/apply.sh`
-- `gradle/libs.versions.toml`
-- `gradle/wrapper/gradle-wrapper.properties`
+Start with the [root rules](../../../AGENTS.md) and
+[wallet safeguards](../../wallet-safety.md). Then follow the applicable
+path from the [user features](../../../docs/user/features.md) to the
+[Kotlin tree](../../../app/src/main/java/dev/uhden/) or native inputs.
+
+| Boundary | Files and procedure |
+| --- | --- |
+| Backup formats | `model/Backup.kt`, `util/backup/{EncryptUtil,BackupHelper,BackupArchive}.kt` and the [credential checks](../cryptographic-security/SKILL.md#backup-format-and-credential-selection) |
+| App access and profiles | `util/{PinHash,KeyStoreHelper,WalletKey,WalletProfiles,Prefs}.kt` and `services/AnonWalletHandler.kt` |
+| Saved services | `network/TransportModels.kt`, `util/PrivacySettings.kt` and the [profile and destination rules](../../../docs/architecture/network-transport.md#load-the-profile-and-destination) |
+| Toolchain | [Declared inputs](../../../docs/architecture/dependencies.md#find-the-source-of-a-version), including `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wrapper.properties`, `external-libs/build.sh` and `external-libs/patches/apply.sh` |
 
 ## Invariants
 
-- Read old formats; write the current format. Do not silently drop a reader.
+- Read old formats and write the current format. Do not silently drop a reader.
 - Never lose access to funds, seeds, history, or the ability to restore a backup.
 - Migrations must be idempotent, resumable, and rollback-safe.
 - Do not delete a compatibility path without a written deprecation decision and a
@@ -57,8 +50,9 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 
 ### Android application identity
 
-- `dev.uhden.anon` and `dev.uhden.nero` have independent signing identities;
-  keep the IDs and certificates stable for future updates.
+- Keep the independent package IDs and certificates of
+  `dev.uhden.anon` and `dev.uhden.nero` stable. Check each update
+  against its own [signing record](../../../docs/android-release-signing.md#check-the-signer-before-installing).
 - Historical `io.anonero.*` builds have separate app data and Android Keystore
   storage from `dev.uhden.*` builds. Never require uninstalling a historical
   build to recover or verify wallet access in the new installation. The
@@ -66,72 +60,77 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
 
 ### Backups
 
-- v1: `Salted__` prefix, PBKDF2-HMAC-SHA256 11,000 iterations, AES-CBC. Read-only
-  compatibility and accepted only as unauthenticated legacy input.
-- v2: `ANONBAK2`, PBKDF2 600,000, AES-GCM, PIN-keyed wallet files (backup version 2).
-  Must use the authenticated envelope.
-- v3: same AEAD envelope, wallet files re-keyed to the seed passphrase (backup version
-  3). Must use the authenticated envelope.
-- v4: authenticated envelope, independent archive password and explicit `pinKeyedCopy`
-  credential selection. Version 0 or a version/envelope mismatch is rejected before
-  credential selection.
+- Use the [version and credential matrix](../../../docs/security/threat-model.md#archive-authentication-and-credentials)
+  and compare it with `EncryptUtil`, `BackupHelper` and the payload
+  reader. Require the exact envelope before choosing any credential.
+  Preserve the legacy read-only path. Never write unauthenticated backups.
 - Keep version syntax separate from the supported-version check. Verify complete
   JSON strings and numbers in `BackupVersionTest`, including zero-only decimal
   suffixes and integer overflow, before changing credential selection.
-- `BackupArchive` accepts only flat entries (`anon.json`, `<walletName>`, and
-  `<walletName>.*`), rejects symlinks, duplicate names, traversal, and non-fresh
-  destinations.
+- Preserve the exact flat allowlist in `BackupArchive`. A name matching
+  a wallet prefix does not make an arbitrary sidecar valid. Cover
+  duplicate names, traversal, extra files, links and occupied staging.
+  Compare writer and reader bounds at the entry, aggregate, compressed
+  and encrypted layers. A valid ZIP does not prove a recoverable wallet.
+- Check empty-target proof, identity and role before treating restore
+  as successful. The development path must never activate a legacy node
+  or revive prior LWS approval. Keep optional candidates untrusted,
+  omit credentials and skip catalog import with a nonempty decoy
+  target. Check later automatic selection independently.
 - Do not change `BackupPayload`/`Backup`/`WalletBackup` fields without serializer
   defaults or a versioned migration.
 
 ### PIN and Keystore
 
-- `PinHash` stores `v2:<iterations>:<salt>:<hash>`; legacy reversible values verify
-  and are replaced on successful unlock.
+- Preserve the `v2:<iterations>:<salt>:<hash>` reader in `PinHash`.
+  Migrate reversible values only after a successful check. Cover
+  failed migration writes and the next unlock.
 - `PinThrottle` counts attempts before verification and uses the boot clock.
-- `WalletKey` snapshots `<wallet>.keys` and `<wallet>` to `.premigrate` during
-  migration, publishing the keys snapshot first and re-keying only after both
-  copies exist. Retain both recovery sources across failed copies and native
-  opens. A lone keys snapshot can precede cache capture. Preserve the live
-  cache in that case. A lone cache snapshot can follow interrupted cleanup
-  and must never overwrite the current cache. Retire the snapshots only
-  after verifying the live credential. Ciphertext presence alone cannot
-  establish that the Keystore can open the wallet.
+- Trace `WalletKey.migrationSnapshots` and `AnonWalletHandler` against
+  [interrupted password migration](../../../docs/security/threat-model.md#interrupted-password-migration).
+  Preserve both snapshots until the live credential is verified.
+  Distinguish `ABSENT`, `PRESENT` and `CORRUPT`: only absence may restore
+  legacy snapshots or use the PIN path; corrupt keeps live files and
+  snapshots and blocks PIN-keyed backup classification. Cover keys-only
+  and cache-only states as well as a failed file copy, unavailable
+  Keystore, failed open and interrupted cleanup.
 - Keystore aliases/prefixes (`MonerujoRSA`, `walletKey-`, `walletSecret-`, prefs file
   `wallet`) are compatibility contracts.
 
 ### Preferences and profiles
 
-- `util/Prefs.kt` keys and `NodeFields` values are persisted.
-- `PREFS_TRANSPORT_MODE`, `PREFS_TRANSPORT_HOST`, `PREFS_TRANSPORT_PORT`,
-  `PREFS_TRANSPORT_NETWORK`, `PREFS_NODE_AUTO_SELECT`, and `PREFS_NODE_PREFER_TRUSTED`
-  are the MAIN multitransport policy. `TransportConfig.load` migrates the legacy
-  `WALLET_USE_TOR`/`WALLET_PROXY`/`WALLET_PROXY_PORT` trio; `save` keeps those legacy
-  MAIN keys coherent for older readers. DECOY uses separate `decoyNetworkTransport*`,
-  `decoyNetworkNode*` keys and defaults to embedded Tor; it never reads or writes MAIN's
-  legacy proxy keys. Active RPC node keys are profile-scoped via `nodePreferenceKey`
-  (MAIN keeps legacy `host`/`rpcPort`/etc.; DECOY uses `decoyHost`/`decoyRpcPort`/etc.).
-  The saved node catalog remains shared.
-- `PREFS_LWS_ENABLED`, `PREFS_LWS_HOST`, `PREFS_LWS_PORT`, and `PREFS_LWS_TLS` are the
-  LWS configuration. `lwsTls` defaults to `false` for older installs; a clearnet LWS
-  without TLS is rejected outside system VPN loopback. Require a new TLS confirmation. `.onion`/`.i2p`
-  endpoints keep `http://` and rely on their transport.
-- Legacy `lws*` keys belong to MAIN only. DECOY uses `decoyLwsEnabled`,
-  `decoyLwsHost`, `decoyLwsPort`, and `decoyLwsTls`, defaulting to disabled and an
-  empty host. Never copy MAIN endpoint consent into DECOY. `LwsConfig` reads/writes
-  the active profile; `removeProfile` removes only that profile's LWS keys.
-- Main uses `PREFS_PIN_HASH`, `PREFS_PASSPHRASE_HASH`, `RESTORE_HEIGHT`; decoy uses
-  `PREFS_DURESS_PIN_HASH`, `PREFS_DECOY_PASSPHRASE_HASH`,
-  `PREFS_DECOY_CONFIGURED`, and its own restore height.
-- A restored or partially written preference value can have the wrong primitive type.
-  `util/Prefs.kt` safe readers treat it as absent for display/launch state. Security
-  loaders must still fail closed: `LwsConfig.load` returns disabled with a blank host,
-  `TransportConfig.load` blocks the route, credential hashes cannot match and
-  corrupt PIN throttle values keep the gate locked. Check each wrong-typed
-  stealth or auto-lock preference independently. It must read as enabled
-  while preserving a valid value for the other setting. Profile removal clears both modern `walletSecret-` and legacy
-  `walletKey-`/wallet preference references.
-- `WalletSession.profile` is deliberately not persisted.
+Treat preference names and types as a storage contract. Keep
+`WalletSession.profile` in memory. Compare both profiles before and
+after a failed write, migration, removal and process restart.
+
+| Data | MAIN | DECOY |
+| --- | --- | --- |
+| Access | `PREFS_PIN_HASH`, `PREFS_PASSPHRASE_HASH`, `RESTORE_HEIGHT` | `PREFS_DURESS_PIN_HASH`, `PREFS_DECOY_PASSPHRASE_HASH`, `PREFS_DECOY_CONFIGURED` and a separate height |
+| Transport | `PREFS_TRANSPORT_MODE`, `PREFS_TRANSPORT_HOST`, `PREFS_TRANSPORT_PORT`, `PREFS_TRANSPORT_NETWORK` | `decoyNetworkTransport*` |
+| Selection | `PREFS_NODE_AUTO_SELECT`, `PREFS_NODE_PREFER_TRUSTED` | `decoyNetworkNode*` |
+| Active RPC | Legacy names including `host` and `rpcPort` | Separate names including `decoyHost` and `decoyRpcPort` |
+| LWS | `PREFS_LWS_ENABLED`, `PREFS_LWS_HOST`, `PREFS_LWS_PORT`, `PREFS_LWS_TLS` | `decoyLwsEnabled`, `decoyLwsHost`, `decoyLwsPort`, `decoyLwsTls` |
+
+- Retain the old MAIN keys `WALLET_USE_TOR`, `WALLET_PROXY` and
+  `WALLET_PROXY_PORT` for older readers. Verify migration eligibility
+  and `TransportConfig.save` together. DECOY must never inherit or
+  update them. Use `nodePreferenceKey` for each persisted `NodeFields`
+  value. Check the shared catalog separately.
+- A fresh DECOY starts with embedded Tor, LWS disabled and an empty
+  LWS host. Never inherit consent. Check the
+  [backend decision table](../../../docs/architecture/network-transport.md#light-wallet-server)
+  at `LwsConfig.loadForSession`. An editor default in `LwsConfig.load`
+  cannot repair missing TLS approval. Recheck the selected route,
+  remote SOCKS5 and direct loopback rules. Distinguish a mode change
+  from reapplying a changed endpoint.
+- Check wrong types independently. A display fallback in `util/Prefs.kt`
+  cannot authorize a session. Block malformed routes, reject malformed
+  hashes and keep corrupt PIN throttles locked. A wrong-typed stealth
+  or auto-lock flag must default to enabled without overwriting a
+  valid sibling value.
+- Check `removeProfile` for both modern `walletSecret-` and legacy
+  `walletKey-` references. Clear only the target profile's service
+  and credential settings. Confirm failures preserve recovery options.
 
 ### Monero and toolchain
 
@@ -141,26 +140,37 @@ description: "Use when changing persisted formats, legacy compatibility paths, b
   `gradle/libs.versions.toml`.
 - Gradle wrapper distribution and SHA-256 are pinned.
 
+### Paired native updates
+
+Start from [the pinned pair and patch procedure](../../../docs/architecture/dependencies.md#paired-monero-and-lws-update).
+Check the app's Monero gitlink and the monero-lws archive's pinned
+commit, digest and provenance before proposing changes.
+Check the local [patch inventory](../../../external-libs/patches/README.md)
+and any downstream header assumptions. Coordinate with
+[native JNI](../native-jni/SKILL.md), [wallet behavior](../monero-wallet/SKILL.md)
+and [LWS](../monero-lws/SKILL.md). An empty submodule directory does
+not attest to its checked-out commit. Record the superproject gitlink
+separately. Never initialize or change a submodule during static work.
+
 ## Procedure
 
-1. **Define the old and new states.** What data/format/API exists now, what will exist
-   after, and which versions must still work?
-2. **Freeze a fixture.** Capture a representative old artifact (backup bytes, PIN
-   value, prefs layout, submodule/patch state) and keep it in a test resource or
-   documented vector. Never use real user secrets.
-3. **Write the read path first.** Prove the old fixture opens/parses/restores before
-   changing the writer.
-4. **Implement the migration.** Prefer a one-way, idempotent upgrade with an explicit
-   version marker. Keep a rollback for failures that can strand a wallet.
-5. **Handle failure.** Interrupted migration, missing key, wrong credential, truncated
-   file, wrong network, and concurrent write.
-6. **Verify both directions.** Old -> new and new -> current. For backups, verify
-   decrypt + extract + open. For PIN, verify legacy and new. For Monero, verify the
-   native CI build and patch markers.
-7. **Update docs.** Record the format, version, migration trigger, and removal
-   condition.
-8. **CI evidence.** JVM tests for pure formats; native CI for Monero; device CI for
-   app-level migration.
+1. Describe the old state, new state, supported readers and rollback
+   boundary. Include the version marker and removal criteria.
+2. Keep a synthetic fixture for the relevant backup bytes, PIN
+   record, preference layout or native revision. Never use real data.
+3. Preserve the reader before changing the writer. Add regression
+   cases for the oldest fixture and the current round trip.
+4. Implement an idempotent migration with an explicit version marker.
+   Retain a recovery path through interrupted writes and failed opens.
+5. Check missing keys, wrong credentials, truncation, network mismatch
+   and concurrent writes. Trace every early return and compensating
+   action through close and restart.
+6. Review both upgrade and rollback. For backups, include decryption,
+   extraction and wallet open. For PINs, cover legacy and current
+   records. For native changes, check the patch markers and both ABIs.
+7. Update the format reference, trigger and recovery procedure. Identify
+   the evidence needed in authorized CI. Match JVM cases to formats,
+   native builds to source pins and device checks to app migrations.
 
 ## Static checks
 
@@ -170,7 +180,10 @@ grep -rn "premigrate\|recoverInterruptedMigration\|setPassword" app/src/main/jav
 grep -rn "PREFS_\|RESTORE_HEIGHT" app/src/main/java/dev/uhden/util/Prefs.kt
 grep -nE "MONERO|LWS|monero-project/monero" external-libs/build.sh docs/architecture/dependencies.md
 git ls-tree HEAD external-libs/monero
-git -C external-libs/monero status --short
+if test -e external-libs/monero/.git; then
+    git -C external-libs/monero status --short
+    git -C external-libs/monero rev-parse HEAD
+fi
 ls external-libs/patches
 ```
 
@@ -183,13 +196,18 @@ ls external-libs/patches
 - [ ] No fund/history/seed access is lost.
 - [ ] Versions, hashes, and pins agree.
 - [ ] Documentation updated.
-- [ ] CI evidence defined; static review not presented as migration proof.
+- [ ] CI evidence identified and unchecked behavior labeled.
 
 ## Archive and native upgrade pitfalls
 
-During backup compatibility review, verify both the complete four-file flat layout and rejection before materializing an oversized ZIP directory. Decompressed byte limits alone do not bound entry allocation.
+Exercise the two mandatory archive members, both optional files and
+the full four-file layout. Review the point when Android materializes
+the ZIP directory. A later four-entry check and decompressed byte
+limits cannot bound its initial allocation.
 
-For v4 validate pinKeyedCopy after authenticated extraction. Preserve v1–v3 credential selection for payloads without that field. Never downgrade a v4 file for older readers.
+For version 4, validate `pinKeyedCopy` after authentication. Preserve
+the legacy credential sequence when reading versions 1–3. Never
+downgrade a version 4 file for older readers.
 
 Compare the LWS server's nested Monero revision against the app gitlink
 without pulling a second wallet engine. Review changes in both directions

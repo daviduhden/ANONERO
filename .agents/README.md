@@ -4,7 +4,7 @@ Start with [AGENTS.md](../AGENTS.md) on every prompt. The procedures
 below extend that contract. Select by responsibility.
 
 - [Coordination](skills/agent-coordination/SKILL.md) covers initial
-  reconnaissance, the task register, recovery, cancellation and closure.
+  reconnaissance, the [work register](TASKS.md), recovery, cancellation and closure.
 - [Engineering](engineering.md) covers code, error handling, dependency
   review, compatibility and distribution constraints.
 - [Wallet safeguards](wallet-safety.md) covers secrets, consent, routing,
@@ -24,6 +24,7 @@ Start at the affected boundary. Follow only the relevant links in the
 | Question | Entry point | What to preserve |
 | --- | --- | --- |
 | Which app can perform an action? | [Product comparison](../docs/user/features.md) and `app/build.gradle.kts` | Separate package IDs, signers and storage. NERO prepares unsigned payments and cannot sign or relay a returned file. |
+| Which UI is available? | [User procedures](../docs/README.md#use-the-wallet) and [Compose design](../docs/architecture/design-system.md) | Match published steps to their tag. Check the current graph, product guards and labels before documenting a change. |
 | Where does wallet state live? | [Android lifecycle](../docs/architecture/overview.md) and [JNI contract](../docs/architecture/jni-boundary.md) | Compose observes the managed wallet. Keep native ownership and atomic JNI conversion intact. |
 | Which code comes from upstream? | [Build inputs](../docs/architecture/dependencies.md#build-toolchain) and [patch history](../external-libs/patches/README.md) | Keep the Monero gitlink and local patches separate. Reuse the pinned monero-lws reader inside wallet2. |
 | Who receives data? | [Route matrix](../docs/architecture/network-transport.md#choose-a-route) and [threat model](../docs/security/threat-model.md) | Check profile, consent, exact endpoint, transport and failure paths before a disclosure. |
@@ -31,7 +32,9 @@ Start at the affected boundary. Follow only the relevant links in the
 
 ## Resume from repository state
 
-Inspect `git status -sb`, `git log -1`, the diff and relevant untracked
+Read [open tasks and evidence](TASKS.md) before assigning work. Reconcile
+recovered objectives with the available instructions and source. Inspect
+`git status -sb`, `git log -1`, the diff and relevant untracked
 files. Preserve work whose provenance is uncertain. Read the closest
 instructions, [architecture](../docs/architecture/overview.md) and
 [dependency record](../docs/architecture/dependencies.md). Distinguish the

@@ -1,143 +1,116 @@
 # Verification and change control
 
+Use this guide with the [root policy](../AGENTS.md). Choose checks
+within the current assignment. Local permission to inspect a file or
+write a test grants no permission to execute a test or publish a change.
+
 ## 5. Build, test, and evidence policy
 
 ### Decide what is authorized
 
-| Operation | Boundary for this task |
+| Operation | Boundary |
 | --- | --- |
-| Read existing results | Inspect with `gh workflow list`, `gh run list` and `gh run view ID --attempt N --log`. Match the ref, SHA, attempt and job. |
-| Follow a run | Use `gh run watch ID` only when following is in scope. Honor any instruction to stop after dispatch without polling. |
-| Start or mutate CI | The main agent needs explicit permission for each dispatch, rerun, cancellation or approval. A rerun uses the original revision. |
-| Sign, stage or publish | Require separate authority for each operation and the [distribution checks](skills/releases/SKILL.md). A workflow input may have signing or staging effects. Check those before dispatch. |
+| Read existing results | Inspect with `gh workflow list`, `gh run list` and `gh run view ID --attempt N`. Inspect logs with `--log` if needed. Avoid printing secrets or copying unredacted logs. Match the ref, SHA, attempt and job. |
+| Follow a run | Use `gh run watch ID` only when following is in scope. Honor a request to stop after dispatch without polling. |
+| Start or mutate CI | Only the main agent may act. Require explicit permission for each dispatch, rerun, cancellation or approval. A rerun uses the original revision. |
+| Sign, stage or publish | Require separate authority for each operation and the [distribution checks](skills/releases/SKILL.md). Inspect effects before dispatch. The Release workflow can sign even with draft staging disabled. |
+| Change repository controls | Require specific owner approval for each change. Keep [GitHub security guidance](../docs/development/github-security.md) synchronized. |
 
 ### Local checks and CI evidence
 
-- **Do not compile locally.** Do not run `./gradlew`, `make`, `cmake`, `docker`/
-  `podman`, `adb`, emulators, or any project build.
-- **Do not run tests locally.** Unit and instrumented tests are authoritative only in
-  GitHub Actions.
-- **Static analysis is allowed and expected.** Reading files, `git` inspection,
-  `grep`/`rg`, Python static checks in `scripts/`, XML/TOML/YAML parsing, `bash -n`,
-  and `git diff --check` do not execute the application. Use them.
-- **CI is manual-only.** All workflows use only `workflow_dispatch`. Release embeds
-  the required test jobs from Tests; no callable or automatic entry point is allowed.
-  Only the main agent may dispatch, retry, approve or
-  cancel a remote workflow with explicit permission for that operation.
-  Reading existing logs and following a run are observational.
-  The owner gate and repository protections are described in `.github/workflows/AGENTS.md`.
-- **GitHub security configuration.** Keep the security policy, issue-template contact
-  link, Dependabot configuration, and manual dependency-review workflow aligned with
-  `.github/SECURITY.md`, `.github/ISSUE_TEMPLATE/config.yml`, `.github/dependabot.yml`,
-  `.github/workflows/dependency-review.yml`, and `docs/development/github-security.md`. Do not
-  replace the active CodeQL default setup with an incompatible advanced workflow, and do
-  not add workflow triggers outside `workflow_dispatch`. Remote repository settings
-  (Private Vulnerability Reporting, Dependabot features, CodeQL languages, secret
-  scanning options, Actions permissions, rulesets, branch protection) change only with
-  explicit owner authorization and must be documented in `docs/development/github-security.md`.
-  Do not dismiss dependency, code-scanning, or secret-scanning alerts to make checks
-  pass; fix or record the technical blocker.
-- **Static linting and formatting are allowed.** Run the checked-in linters without
-  compiling: `ktlint`, `clang-format --dry-run --Werror`, `ruff check` /
-  `ruff format --check`, `shfmt -d`, `shellcheck`, `yamllint`, `zizmor`, and `actionlint`.
-  The configurations in `.editorconfig`, `.clang-format`, `.yamllint`, and
-  `pyproject.toml` are authoritative. Never reformat vendored Monero or bypass a linter
-  by disabling a rule without a documented project reason. A formatting-only change is
-  not proof of compilation; CI remains the build and test authority.
-- **CI is the build authority.**
-  - `.github/workflows/test.yml`: JVM tests, Android Lint and assembly for
-    all six variants, JNI contracts, localization, language policy, native
-    archives and optional API 35 instrumentation for both debug products.
-  - `.github/workflows/agent-knowledge-validation.yml`: validator regressions,
-    worktree review and optional committed-range validation with `base`.
-  - `.github/workflows/dependency-review.yml`: owner-gated manual dependency review
-    between supplied base and head refs; vulnerability review only, no license policy.
-  - `.github/SECURITY.md` and `.github/dependabot.yml`: security reporting policy and
-    version-update configuration; remote activation of Dependabot version updates occurs
-    only after merge to the default branch.
-  - `.github/workflows/release.yml`: required test suite, unsigned release APKs,
-    isolated ANON/NERO signing with pinned certificates, checksum/signature verification,
-    and private draft staging. Explicit publication authorization may be granted in advance.
-- **Every diagnosis requires a root-cause pass.** A compile error, compiler warning, test
-  failure, crash, JNI diagnostic, or sanitizer report requires the same process
-  even when its job succeeds. Review available logs and artifacts from historical,
-  successful, failed, and cancelled runs. Attribute warnings to project code,
-  project build configuration, dependencies, or runner tools. Expired evidence
-  must be marked unavailable. When fixing a toolchain warning, verify the
-  compiler and platform selected after configuration before treating its removal
-  as a fix. For each confirmed diagnosis:
-  1. root-cause analysis;
-  2. a repository-wide search for the same pattern and related variants;
-  3. a fail-closed fix;
-  4. a regression test or static check;
-  5. a private incident record and reusable troubleshooting guidance in `docs/development/ci.md`.
-  Compare the resolved toolchain and reports against the exact tested SHA. Record
-  cancellation and unavailable or missing artifacts separately from test failures.
-  A successful job does not clear a compiler warning or sanitizer finding.
-  A disappearing original diagnostic is not completion. Do not hide warnings with
-  `continue-on-error`, `|| true`, blanket suppressions, or removed checks. A type/import
-  error after a refactor is a pattern signal: check every call site, nullable preference
-  read, and injected dependency in the same change.
-- **Evidence levels.** Label conclusions as:
-  - *verified static*: directly visible in a file or produced by a static check;
-  - *inferred*: follows from code but was not executed;
-  - *unverified*: needs CI, a device, or a cryptographic review.
-  Never present static review as proof of runtime behavior, fund safety, or security.
+Only static analysis is allowed locally. Never compile, run tests, invoke
+Gradle, make, CMake, Ninja, Docker, Podman, adb, emulators or project
+builds. Authorized GitHub Actions provides build and automated test
+evidence. Record physical device results separately.
 
-For instrumentation diagnoses, reconcile aggregate and nested XML counts with actual test cases, per-flavor exit codes and captured guest output. Preserve the initial evidence before any eligible retry.
+- Inspect source and Git history, search with `rg`, parse manifests
+  and configuration, use `bash -n` and run relevant read-only static
+  scripts. Check the [static analysis procedure](skills/static-analysis/SKILL.md)
+  before invoking a script. A script that builds or runs a regression
+  suite is outside local scope.
+- Use installed tools in read-only mode. Examples include `ktlint`,
+  `clang-format --dry-run --Werror`, `ruff check --no-cache`,
+  `ruff format --check --no-cache`, `shfmt -d`, `shellcheck`,
+  `yamllint`, `zizmor --offline` and `actionlint`. Respect
+  `.editorconfig`, `.clang-format`, `.yamllint` and `pyproject.toml`.
+  Never reformat vendored code or silence a failing check.
+- Keep every checked-in workflow manual via `workflow_dispatch`.
+  Review the [job map](../docs/build-and-release.md#manual-ci) and
+  [workflow instructions](../.github/workflows/AGENTS.md). Keep Release's
+  required test jobs synchronized. Do not introduce callable workflows.
+  Distinguish GitHub-managed services from repository triggers.
+- Align private reporting, issue contacts, Dependabot, manual dependency
+  review, default CodeQL, secret scanning and branch or environment
+  protections with the [security controls](../docs/development/github-security.md).
+  Never replace default CodeQL with a conflicting advanced setup or
+  dismiss alerts merely to pass a gate.
 
-When a parser has a finite allowlist, review allocations before validation as well as the accepted payload. Record which allocations the platform performs before application limits apply.
+### Diagnose and report findings
+
+1. Inspect relevant successes, failures, cancellations and skipped
+   stages. Bind evidence to commit, ref, workflow, attempt, producer job,
+   product, variant and ABI as applicable. Record expired, missing or
+   inaccessible reports separately from failed tests.
+2. Trace the first relevant diagnostic to project code, configuration,
+   a dependency or the runner. Include compiler warnings, sanitizer
+   reports and JNI failures in successful jobs. Compare requested and
+   resolved tools before claiming a warning was fixed.
+3. Search related declarations, callers and equivalent patterns. For a
+   Kotlin import or type error inspect injected dependencies, nullable
+   preferences and removed locals across both products. For a bounded
+   parser trace allocations before validation, including platform work.
+4. Preserve first-attempt evidence before any authorized retry. Reconcile
+   aggregate and nested XML counts with individual cases, per-flavor exit
+   codes and guest output. Require a report for each expected variant
+   before attributing results. Inspect later stages after a failure.
+5. Where changes are in scope, fix the cause, preserve fail-closed
+   behavior and add a regression or static guard. Never use blanket
+   suppressions, `continue-on-error`, `|| true` or a removed check to
+   make a failure disappear. Recheck all dependent stages.
+6. Keep private incident evidence outside the repository. Record the
+   reusable failure pattern and recovery steps in
+   [CI troubleshooting](../docs/development/ci.md) when relevant.
+   Put unresolved work and evidence limits in [TASKS.md](TASKS.md).
+
+Distinguish observations from source or static checks, inferences,
+prepared tests, actual runs and unresolved evidence. No static result
+proves runtime correctness, security, fund safety or anonymity.
 
 ## 8. Git and review
 
 ### 8.1 Mandatory authorization
 
-**Never run `git commit` (including `--amend`), `git push` (including `--force` and
-`--force-with-lease`), create or publish tags, or use `gh`/GitHub API equivalents
-without prior, explicit, unambiguous authorization from the human supervisor.**
+Never commit, amend, push, create or publish a tag, stage a draft or
+publish a release without prior explicit approval from the user for
+that operation and task. Commit approval does not cover a push.
+A new task, silence,
+available credentials or an instruction to continue grants no rights.
+Honor narrower scope and revocation immediately.
 
-Permission is scoped to the named operation and current task. Never carry
-it over to a subsequent prompt. Silence, “continue” and “finish the project”
-grant no authority. Honor a narrower scope or a later revocation.
+Only the main agent may carry out authorized Git or remote writes.
+Supervising workers grants no authority to approve those operations.
+Prevent indirect writes through hooks, scripts, workers, API clients
+or automation. Work on `main`. Never force-push, rewrite published
+history, move a published tag or create release branches.
 
-- Authorization for a commit does **not** authorize a push. Each operation needs a
-  separate, explicit approval for the approved scope.
-- Do not delegate commit or push operations to a subagent, hook, script, or automation
-  to bypass the restriction.
-- Do not create or publish release tags without authorization.
-- The main agent is responsible for preventing unauthorized indirect operations.
-
-Before requesting authorization, stop and present:
-
-1. a summary of the changes;
-2. the modified/created files;
-3. the verification results;
-4. a proposed split into small, coherent commits;
-5. the target branch and remote, if applicable;
-6. the exact commands to be run.
-
-Wait for the supervisor’s response. If no authorization is received, leave the changes
-in the working tree, uncommitted and unpublished.
-
-Work that remains allowed without authorization: analyzing the repository, creating
-and editing files, fixing defects, reviewing diffs, inspecting history, running
-`git status`/`git diff`, and preparing commit proposals.
+When an operation needs approval, identify the reason and provide
+the change summary, affected files, verification results, proposed
+small thematic commits, target branch and remote where applicable,
+and exact commands without credentials. Wait for explicit approval
+before the dependent action. Continue independent authorized work.
+Without approval, leave the changes uncommitted and unpublished.
 
 ### 8.2 Commit and review rules
 
-- Use the Git identity already configured in the environment. Do not override
-  `user.name` or `user.email`.
-- Never add the agent as author, co-author, or `Co-authored-by` trailer.
-- Make small, coherent, incremental commits when authorized.
-- Do not commit build outputs, native archives, APKs, keystores, secrets, logs, or
-  generated caches.
-- Do not modify files outside the requested work. In particular, do not “clean up”
-  unrelated copyright edits, formatting, or TODOs.
-- Before finishing, review the diff for:
-  - secret leakage and redaction;
-  - profile leakage;
-  - fail-open behavior;
-  - changed public/JNI contracts;
-  - missing string resources in all locales;
-  - migration/format compatibility;
-  - unrelated files.
+- Use the configured Git identity without overriding `user.name` or
+  `user.email`. Write US English messages. Never credit an agent as
+  author, coauthor or in a `Co-authored-by` trailer.
+- Include only the reviewed change. Exclude secrets, keystores, logs,
+  APKs, native archives, generated caches and build outputs. Preserve
+  unrelated work, authorship, notices, formatting and open tasks.
+- Review status, the complete diff, untracked files and any generated
+  artifacts after writers stop. Check redaction, profile isolation,
+  failure behavior, public and JNI contracts, resources in every locale,
+  migration safety and version compatibility. Run the
+  [knowledge validator](validation.md), inspect AK004, check whitespace
+  and complete the [coordination gate](skills/agent-coordination/SKILL.md#mandatory-synchronization-barrier).

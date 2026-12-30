@@ -34,15 +34,17 @@ The build is intended to be reproducible. Treat every pin as a security input.
   wallet API patches to the official submodule and dependency patches to its
   container copy. Never commit a locally modified Monero tree.
 
-The eight wallet API patches and LWS patches 0011 and 0012 are applied before recursive submodule
-initialization. Three dependency patches, 0009, 0010 and 0013, apply only in the
-container. Keep the toolchain and dependency fetch layers independent of those
-patches. Verify all three whole-file SHA-256 pairs against the pinned sources
-and review the [patch provenance](patches/README.md) on any change.
+The eight wallet API patches and patches 0011 and 0012 apply before
+recursive submodule initialization. Three dependency patches, 0009,
+0010 and 0013, apply only in the container. Keep the toolchain and
+dependency fetch layers independent of those patches. Verify all three
+whole-file SHA-256 pairs against the pinned sources and review the
+[patch provenance](patches/README.md) on any change.
 
-Seven patches are adapted from `monero_c` and are LGPL-3.0; keep the licence file with
-them and do not relicense them as Apache-2.0. `0008-enforce-tls-for-https-daemon-address.patch`
-and the three dependency fixes are project-original and Apache-2.0.
+Keep the LGPL-3.0 license with the seven patches adapted from
+`monero_c`. Preserve the original license for each upstream source.
+Local changes in 0008, 0011, 0012 and the three dependency fixes
+are Apache-2.0.
 
 ## 3. Hard rules
 
@@ -104,8 +106,8 @@ If restoring or changing the patch series:
 - Document the upstream methods the patches add and why upstream cannot provide them.
 - Verify the Containerfile guard (`CoinsInfo`, `viewOnlyBalance`) matches the patch
   result.
-- Native build success is not proof that wallet behavior is correct; it only proves
-  linkage.
+- Check both native compilation and app linkage. Runtime wallet
+  behavior needs separate evidence.
 
 ## 6. Reproducibility and supply chain
 
@@ -195,6 +197,22 @@ remove response snippets from the upstream JSON error path, and review the exact
 wire source list in patch 0011. The Linux contract executable is a CI input
 only. Authenticate the adapter, build script and patches in every native
 manifest. Check 0011 and 0012 against a fresh tree and reject stale applications.
+
+Review 0011 for **both** RPC and LWS. Keep the untrusted argument to
+`wallet2::init`, the checked JNI postcondition and the removal of
+implicit local-address trust together. Compare against the pinned
+`WalletImpl::doInit` after patch 0008. An old TLS marker cannot verify
+these changes. Preserve the reverse index checks in `patches/apply.sh`.
+Changing a patch requires fresh archives for each ABI. Verify the
+[temporary key image approval](../docs/architecture/network-transport.md#full-rpc-node)
+against concurrent native refresh, revocation and trust reset failure.
+
+For each new or renamed REST path, compare wallet2 calls in 0012,
+the HTTP receive path list in 0011, the adapter schema and the
+[wire contract](../docs/architecture/light-wallet-server.md#wire-contract).
+The adapter body limit runs after HTTP buffering. Keep both the
+receive budget and body checks. The Linux fixture supplies replies
+directly. It cannot verify socket reads, TLS, DNS or Android routing.
 
 For LWS refresh, retain local pending key images even if the server omits
 a transaction. Unknown input types or missing inputs must keep reservations.

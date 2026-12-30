@@ -1,212 +1,256 @@
 # Android application — Agent Instructions
 
-These instructions apply to `app/`. The root `AGENTS.md` remains authoritative for
-anonymity, privacy, security, language, build, and Git policy. Read it first.
+Apply the [root rules](../AGENTS.md) to all work under `app/`. Read the
+[wallet safeguards](../.agents/wallet-safety.md) before changing any
+wallet, UI, network or secret boundary. Select the applicable
+[procedures](../.agents/SKILLS.md). Check the
+[task register](../.agents/TASKS.md) for active scope and incomplete work.
 
 ## 1. Module facts
 
-- Single module: `:app`. Namespace: `dev.uhden`. Application ID root: `dev.uhden`.
-- Keep Android 10 (API 29) as the minimum. Verify compile and target
-  levels against the [toolchain table](../docs/architecture/dependencies.md#build-toolchain).
-- Map each product source set to its application ID path under `src/dev/uhden/`. Keep its launcher foreground and non-translatable `app_name` together. Never override the name in a shared locale.
-- Flavors: `anon` (full wallet) and `nero` (view-only, `BuildConfig.VIEW_ONLY = true`).
-- Build types: `debug`, `release`, `stageNet` (debuggable, stagenet suffix).
-- ABIs: `arm64-v8a` and `armeabi-v7a`. Do not add `x86_64`.
-- The JNI adapter is built by `app/CMakeLists.txt`; Monero static archives come from
-  `external-libs/<abi>/`.
-- Check both CMake versions and the shared NDK revision when changing
-  either the JNI build or the external archives.
-- Dependencies are declared in `gradle/libs.versions.toml`. Do not add a dependency
-  directly in `app/build.gradle.kts` without a catalog entry.
-- Release builds are unsigned by design. `.github/workflows/release.yml` signs
-  `dev.uhden.anon` and `dev.uhden.nero` in separate protected environments. Never configure a debug signing key for
-  release.
+- Keep one `:app` module, the `dev.uhden` namespace, Android 10 (API 29)
+  and both `arm64-v8a` and `armeabi-v7a`. Do not add `x86_64`.
+- Check [app/build.gradle.kts](build.gradle.kts) and the
+  [toolchain table](../docs/architecture/dependencies.md#build-toolchain).
+  Preserve both CMake versions and the common NDK revision unless a
+  coordinated upgrade is explicitly in scope. Declare dependencies in
+  [gradle/libs.versions.toml](../gradle/libs.versions.toml).
+- Preserve `anon` (`dev.uhden.anon`) and `nero` (`dev.uhden.nero`).
+  Keep `BuildConfig.VIEW_ONLY` false for ANON and true for NERO.
+  Enforce the role where the wallet acts. NERO can prepare unsigned
+  payments. It cannot sign. Neither app may relay imported signed files.
+- Keep `debug`, debug-signed `stageNet` and unsigned `release` builds.
+  Never configure a debug signer for release. The
+  [release workflow](../.github/workflows/release.yml) signs the two
+  packages in separate protected environments.
 
 ## 2. Source layout
 
-| Path | Responsibility |
+Kotlin paths below are relative to `app/src/main/java/dev/uhden/`.
+Start with the [architecture](../docs/architecture/overview.md).
+
+| Files | Responsibility |
 | --- | --- |
-| `src/main/java/dev/uhden/AnonApplication.kt` | Process initialization, Koin, logging, crash handler |
-| `src/main/java/dev/uhden/AnonConfig.kt` | App context, paths, network, file names |
-| `src/main/java/dev/uhden/di/AppModule.kt` | Koin graph |
-| `src/main/java/dev/uhden/model/` | Wallet2 models, `external` methods, wallet handles |
-| `src/main/java/dev/uhden/services/` | Tor, wallet lifecycle, sync, state, foreground service |
-| `src/main/java/dev/uhden/store/` | DataStore repositories (logs, nodes) |
-| `src/main/java/dev/uhden/ui/` | Compose UI, navigation, theme, components |
-| `src/main/java/dev/uhden/util/` | Security, backup, formatting, profile, locale utilities |
-| `src/main/cpp/` | C++ JNI adapter (see its own `AGENTS.md`) |
-| `src/main/res/` | Strings, themes, drawables, file-provider paths |
-| `src/test/` | JVM unit tests, executed only in CI |
-| `src/androidTest/` | Instrumented tests, executed only in CI |
+| `AnonApplication.kt`, `AnonConfig.kt`, `di/AppModule.kt` | Process context, startup, paths, logging, crash handling and Koin |
+| `model/` | Wallet2 wrappers, managed and auxiliary handles, native declarations |
+| `services/` | Wallet state, lifecycle, sync, notifications and embedded Tor |
+| `network/` | Transports, endpoint policy and node selection |
+| `store/` | DataStore repositories and diagnostic policy |
+| `ui/` | Activity, navigation, screens, theme and ViewModels |
+| `util/` | Profiles, credentials, backups, settings, language and formatting |
+| `app/src/main/res/` | Shared strings, XML policy, icons and themes |
+| `app/src/dev/uhden/anon/`, `app/src/dev/uhden/nero/` | Product roots with launcher foregrounds and names |
+| `app/src/test/`, `app/src/androidTest/` | JVM and instrumented coverage for authorized CI |
+
+[app/CMakeLists.txt](CMakeLists.txt) builds the JNI adapter with static
+archives from `external-libs/<abi>/`. Follow
+[app/src/main/cpp/AGENTS.md](src/main/cpp/AGENTS.md) for native changes.
 
 ## 3. State and concurrency rules
 
-- `WalletState` is the single UI-facing state owner. Add flows there or in a
-  screen-scoped ViewModel; do not duplicate wallet balances, history, or sync state.
-- `WalletManager` owns one managed wallet. Use `openWalletUnmanaged` /
-  `createWalletUnmanaged` only for explicit copy/decoy work, and always close them.
-- Never call wallet2 from the main thread. Balance, history, coins, store, refresh,
-  init, proxy, login, and transaction methods block on native I/O.
-- JNI invokes `MoneroHandlerThread` callbacks synchronously on the calling wallet2
-  thread. The listener starts no JVM thread. Keep callback work bounded and publish
-  UI changes through `WalletState`.
-- Use structured concurrency. Do not use `GlobalScope`, `runBlocking`, or
-  `Thread.sleep` in application code.
-- Catch `CancellationException` and rethrow it before generic exception handling.
-- Do not hold `Activity`, `Fragment`, `View`, or composable state in long-lived
-  singletons. `AnonConfig.context` is the application context only.
-- Security-sensitive state changes (wallet open/close, profile switch, proxy change,
-  lock/unlock, wipe) must be serialized or guarded; concurrent calls can leave the
-  process with keys or a proxy from the wrong profile.
-- Navigation drafts live in process-memory route payloads until lock/account change or
-  completion; do not clear them from a composable `onDispose` that also runs on
-  rotation. Restore and wipe must consume Back while busy and must not retain an
-  Activity in a ViewModel operation. Refresh/resync, lock transitions and snapshot
-  updates share the wallet state/network locks and keep failures visible; a lock
-  failure keeps the overlay and native wallet fail-closed rather than reporting success.
-- `WalletState` account, subaddress, label, note and freeze mutations are suspend
-  functions serialized under `walletNetworkMutex`; recheck the captured owner inside the
-  lock, roll back failed writes where the native API permits, and keep native/IO work off
-  Main. Onboarding submissions must be disabled while saving, commit preferences before
-  catalog insertion and preserve `CancellationException`.
+Follow the [Kotlin procedure](../.agents/skills/android-kotlin/SKILL.md)
+for operation ownership and lock ordering.
 
-Explicit coin actions must resolve all requested outputs. A failed selection must not
-be treated as an account-wide sweep. Recheck wallet identity after asynchronous preflight.
+- Keep `WalletState` as the UI source of wallet, account, history,
+  output, sync and connection state. Keep form state with its screen.
+  Use application context for long jobs. Never retain activities,
+  fragments, views or composable state in a singleton.
+- `WalletManager` owns one managed wallet. Reserve unmanaged calls
+  for backup copies and decoy provisioning. Retain ownership on failed
+  close. Keep recovery files and refuse replacement until closure.
+- Keep wallet2 and disk operations off Main, including reads. JNI invokes
+  `MoneroHandlerThread` on the calling wallet2 thread. Keep listener work
+  bounded. Use structured concurrency, rethrow `CancellationException`
+  before generic catches and avoid `GlobalScope`, `runBlocking` and
+  `Thread.sleep`.
+- Serialize open, close, profile changes, lock, wipe and transport
+  application. Serialize refresh, resync, account, subaddress, label,
+  note and output changes under `walletNetworkMutex`. Recheck captured
+  owners and lock state inside it. Use a nonwaiting profile guard there.
+  Backup export can already hold provisioning while waiting for the
+  network lock. Never suspend while holding the wallet state monitor.
+- Reject duplicate setup, restore and wipe submissions before dispatch.
+  Consume Back while busy. Reject partial targets. Commit setup settings
+  before catalog insertion. Revert rejected mutations where possible
+  and keep failure visible.
 
 ## 4. Persistence
 
-- The `SharedPreferences` file `anonPref` (`AnonConfig.PREFS`), injected under the Koin
-  qualifier `WALLET_PREFERENCES`, holds wallet flags, hashes, proxy/LWS settings, restore
-  heights, and profile-specific keys. `KeyStoreHelper` uses a separate `wallet`
-  preferences file (`WALLET_PASS_PREFS_NAME`) for wrapped wallet secrets.
-- Use `commit = true` for security-relevant writes that must be durable before the
-  next step (PIN hash, Keystore migration, profile removal, LWS config).
-- Node and log lists use DataStore (`store/NodeDataStore.kt`, `store/LogsDataStore.kt`).
-- Profile-scoped transport mode, proxy endpoint, custom node network, and auto-select
-  preferences live in `network/TransportModels.kt`. MAIN keeps the legacy keys; DECOY uses
-  separate keys and inherits neither MAIN's proxy nor node selection. The saved node
-  catalog, logs, cache, and Tor directories remain device-scoped and are covered by the
-  documented wipe rules.
-- Node records gain `useTls`; do not change the persisted `host`/`rpcPort`/`network` keys
-  without a migration. `NetworkType_*` names remain part of the JSON contract.
-- Cache files are ephemeral. Any new airgapped export/import file must be covered by
-  `AnonConfig.clearSpendCacheFiles` and the wipe path.
-- Never write wallet files, keys, seeds, or decrypted backups outside app-private
-  storage. The `FileProvider` exposes only `cache/logs`; backups and exports stay
-  in app-private cache files or the system document picker.
-- Adding a persisted key requires:
-  - a constant in `util/Prefs.kt` or `model/node/Node.kt`;
-  - profile-awareness if it can differ between main and decoy;
-  - a clear/default value and a migration note;
-  - inclusion in the correct wipe/remove path.
+- Use `WALLET_PREFERENCES` for Koin injection of `AnonConfig.PREFS`
+  (`anonPref`). `KeyStoreHelper` uses the separate `wallet` preferences
+  file for wrapped secrets. For new durable writes, use `commitEdit`
+  on IO and check its Boolean. AndroidX synchronous edit returns Unit.
+  Memory can change on failed commit. Check rollback and preserve key
+  absence as well as previous values.
+- Keep constants in `util/Prefs.kt` or their owning model. Specify
+  defaults, migration, scope and removal. Isolate MAIN and DECOY files,
+  Keystore secrets, hashes, restore heights, active RPC credentials,
+  LWS and transport settings. Preserve MAIN legacy names. A saved node
+  catalog, logs, cache, Tor state and external providers can link profiles.
+- Review `store/NodeDataStore.kt` and `store/LogsDataStore.kt`.
+  Preserve `model/node/Node.kt` keys including `host`, `rpcPort`,
+  `network` and optional `tls` for `useTls`. Node JSON uses lowercase
+  network names. Backup metadata uses historical `NetworkType_*`
+  spellings. Keep both contracts and validate the build network.
+- Before provisioning a proven empty target, reset its LWS consent.
+  Only explicit MAIN onboarding may retain its selected node. Restore
+  and decoy creation also clear active node fields. See
+  [Additional anonymity implementation invariants](#additional-anonymity-implementation-invariants).
+- Require an independent v4 archive password in both Compose and
+  `BackupHelper`. Keep credentials out of saved state. Preserve older
+  readers, distinguish PIN-keyed copies and never retry with a PIN
+  after a v4 seed credential failure. Reject a blank recovery seed.
+  See [migration checks](../.agents/skills/compatibility-migrations/SKILL.md).
+- Keep wallet files, secrets and decrypted archives in app-private
+  storage. Share only fresh diagnostics under `cache/logs` through
+  FileProvider. Use the document picker for approved encrypted backups
+  and transaction exports. Cover temporary exchange files in
+  `AnonConfig.clearSpendCacheFiles` and wipe cleanup.
 
 ## 5. Anonymity, privacy, and security in the Android layer
 
-- Treat anonymity as the primary product goal. Do not add analytics, telemetry, crash
-  reporting, remote config, persistent tracking identifiers, or new correlation surfaces.
-  Review any new log, notification, clipboard use, or network identifier for linkability.
-- Keep `FLAG_SECURE` set on the main window. Do not remove it for screenshots,
-  debugging, or “sharing”.
-- Keep `android:allowBackup="false"` and both backup-exclusion XML files intact.
-- Keep the foreground service `exported="false"` and `stopWithTask="true"`.
-- Never bypass Tor, I2P or a custom proxy. A custom proxy can reach
-  clearnet only when selected for that network. Check TLS requirements
-  for both RPC and LWS. Only system VPN permits a connection without
-  SOCKS. Require `TRANSPORT_VPN` and monitor loss. Android cannot prove
-  per-app routing. I2P Java needs a user-created I2PTunnel SOCKS tunnel.
-  Check the listener independently of package detection.
-- Apply the transport to both `WalletManager` and the live `Wallet`; a transport change
-  must pause refresh, clear incompatible state, and fail closed.
-- Do not add exported components, deep links, implicit intents carrying wallet data,
-  or new permissions without a review.
-- Notification content must go through `StealthMode.notificationBody/title` where
-  applicable. Do not include balances, heights, addresses, or transaction counts in
-  stealth mode.
-- Logs are persisted and user-shareable. Use `Timber`, never `android.util.Log`, except
-  for the existing `AnonLogTree` recursion fallback and the `Log` severity constants
-  used by the Logs screen. Redact credentials and sensitive wallet data.
-  `AnonLogTree` must not log in stealth mode.
-- The lock screen must remain on top until background sync has actually exited. Do
-  not hide it on a PIN match alone.
-- On unlock, clear the previous session's logs (`AppViewModel.openWallet`) and cancel
-  stale notifications.
-- Profile switching must close the previous wallet and reset `WalletSession` before
-  opening another. If close fails, refuse the switch.
+Apply the [privacy procedure](../.agents/skills/wallet-privacy/SKILL.md)
+to lock, notification, diagnostics, clipboard and destructive flows.
+
+- Keep `FLAG_SECURE`, `allowBackup="false"`, both XML backup exclusions
+  and the foreground service's `exported="false"` and `stopWithTask="true"`.
+  Review every new permission, exported component, intent, URI grant
+  and deep link. Never expose wallet data through implicit intents.
+- Exclude trackers, analytics, crash reporting, remote configuration
+  and new persistent identifiers. Review linkability of every new log,
+  notification, clipboard item and network value. Keep `Timber` events
+  within `DiagnosticPolicy` in all builds. Suppress persistence in
+  stealth. Never forward arbitrary exceptions or add a logcat tree.
+  Preserve the narrow recursion fallback and severity constants.
+- Keep wallet discovery independent of provider startup. Authenticate
+  before acquiring transport. Keep embedded Tor as the default. Apply
+  a route to both the manager and wallet. Pause refresh and revoke
+  incompatible state on change. Never bypass Tor, I2P or a custom
+  SOCKS5 proxy. Check TLS for both RPC and LWS. I2P Java needs a
+  user-configured SOCKS tunnel. Package presence cannot prove readiness.
+- Only a selected system VPN allows online operation without SOCKS.
+  Require an active VPN and loss monitoring. Android cannot establish
+  per-app routing from that signal. A custom clearnet provider still
+  needs its explicit destination policy and proxy.
+- Reset session state after successful close and authenticated open.
+  A failed close blocks profile switching. A PIN match alone cannot
+  dismiss a lock. Keep the overlay until native resume or fresh open
+  succeeds. Clear stale diagnostics, notifications and clipboard on
+  session changes. A screen transition cannot prove native key disposal,
+  callback quiescence or socket closure.
 
 ## 6. UI and localization
 
-- All user-visible text belongs in `res/values/strings.xml` (or `strings_i18n.xml`)
-  with translations in `es-rES`, `ru-rRU`, and `b+zh+Hans`.
-- Run the static check `python3 scripts/check-i18n.py` before handing off. It verifies
-  key parity, plural quantities, placeholder parity, unresolved `R.string` references,
-  and hardcoded Compose text.
-- Use `stringResource` / `pluralStringResource`; do not concatenate translated
-  sentences. Use placeholders.
-- Keep accessibility labels for actionable icons. Decorative images may use `null`,
-  but document why.
-- Prefer existing theme tokens and components over new hardcoded colors or one-off
-  widgets.
-- UI must not expose secrets in previews, screenshot tests, or error toasts.
+Use the [design system](../docs/architecture/design-system.md),
+[Compose procedure](../.agents/skills/jetpack-compose/SKILL.md) and
+[localization procedure](../.agents/skills/localization/SKILL.md).
+Distinguish development controls from [published features](../docs/user/features.md).
+
+- Only live recreation with retained owners may restore navigation.
+  A cold start requires wallet discovery and authentication. Carry
+  opaque tokens in routes. Keep payment data, backup URIs, addresses
+  and keys out of bundles. Expire missing payloads. Clear drafts on
+  lock, owner change or completion. Routine composition disposal can
+  happen on rotation.
+- Check every dialog and sheet above the activity overlay. Block Back,
+  pointer and accessibility access to underlying controls while locked.
+  Reject stale callbacks before publishing, sharing or submitting.
+- Use shared Material components and theme roles. Provide localized
+  labels on actionable icons. Document decorative exceptions. Exclude
+  sensitive content from previews, test tags, error text and semantics.
+- Use `stringResource` or `pluralStringResource` with complete messages
+  in `app/src/main/res/values/strings*.xml`. Keep Spain Spanish, Russian
+  and Simplified Chinese in sync. Only product defaults may define
+  nontranslatable `app_name`. A localized override can replace the
+  launcher identity.
 
 ## 7. Error handling
 
-- Convert native/wallet2 failures into stable, localized UI errors. Do not show raw
-  wallet2 error strings unless they are known to be safe and non-secret.
-- Never silently proceed after a failed `setProxy`, `init`, `lightWalletLogin`,
-  `store`, `setPassword`, or `commit`.
-- A failed security migration must roll back or leave the previous credential usable.
-- Preserve the existing meaning of `Boolean`/sentinel native returns; if a new native
-  call can fail in more than one way, prefer a typed result or document every value.
+Preserve Boolean and sentinel contracts across JNI. Prefer typed
+outcomes when failures differ. Map failures to stable, localized errors.
+Never display unreviewed exceptions or wallet2 messages. Check every
+proxy, init, login, store, password change, close and commit result.
+Keep previous credentials recoverable after migration failure. Report
+partial cleanup and ambiguous submission separately from rejection.
+A completed coroutine cannot establish success.
 
 ## 8. Validation
 
-- Do not run Gradle, unit tests, instrumented tests, or the emulator locally.
-- Allowed: reading, `grep`/`rg`, `git diff`, XML/TOML parsing, `python3
-  scripts/check-i18n.py`, `python3 scripts/check-jni-contract.py`, `bash -n`.
-- CI is authoritative. Relevant jobs: `unit`, `lint`, `jni-contract`, `i18n`,
-  `native-language-policy`, `native`, `instrumented`.
-- For UI-only changes, state that runtime rendering and accessibility behavior remain
-  unverified until CI/device testing.
+Local work is static only. Do not run builds, tests or emulators.
+Follow the [verification rules](../.agents/verification.md). Inspect
+source, XML, TOML and diffs. Run the relevant static checks, including
+`python3 scripts/check-i18n.py`, before handoff. Check the
+[register](../.agents/TASKS.md) for unresolved resources in onboarding,
+PIN checks, seed display and backup export. Keep onboarding, PIN, seed
+and backup keys complete in all four catalogs; parity alone does not
+prove that every referenced identifier exists. Unresolved identifiers
+block a complete build.
+
+Review the manual [test workflow](../.github/workflows/test.yml) for
+`unit`, `lint`, `jni-contract`, `i18n`, `native-language-policy`,
+`native`, `assemble` and `instrumented`. Separate historical results,
+current static evidence and unverified behavior. Layout, accessibility,
+lifecycle and native integration need
+[validation](../docs/development/validation.md) on the relevant revision.
 
 ## 9. Checklist
 
-- [ ] No main-thread wallet calls.
-- [ ] No new state owner duplicating `WalletState`.
-- [ ] Both `anon` and `nero` flavors considered, including `VIEW_ONLY`.
-- [ ] Main/decoy profile isolation preserved.
-- [ ] No new plaintext secret, log, notification, or cache leak.
-- [ ] Strings added to every supported locale.
-- [ ] Persisted keys have defaults, profile behavior, and wipe coverage.
-- [ ] No new dependency outside the version catalog.
-- [ ] Static checks pass; runtime claims are marked unverified.
+- [ ] Both flavors retain their role, package, launcher and signing path.
+- [ ] Wallet2 stays off Main under a single owner and cancellation works.
+- [ ] Profile boundaries, transport revocation and cleanup are covered.
+- [ ] New keys have defaults, migration, isolation and removal rules.
+- [ ] No credential or private metadata enters logs, saved state or previews.
+- [ ] All four catalogs and both product labels have been checked.
+- [ ] Dependencies stay in the catalog. Report static and runtime gaps.
 
 ## Additional anonymity implementation invariants
 
-Use `LwsConfig.load/save` with the intended profile; never read legacy MAIN LWS keys in
-consumers or copy MAIN consent into DECOY. Diagnostic persistence uses `DiagnosticPolicy`
-reviewed constants in all builds; do not plant another logcat tree or forward arbitrary
-throwables to system logging. Both notification builders require SECRET lock-screen
-visibility. Every authenticated wallet open resets session state after previous close
-succeeds. These guards do not prove native callback lifetime or transport socket closure.
+Check [transport policy](../docs/architecture/network-transport.md)
+and [LWS integration](../docs/architecture/light-wallet-server.md)
+against current Kotlin and native paths. The following rules concern
+the development tree.
 
-
-Auxiliary wallet paths must use WalletManager retained ownership. Profile deletion uses
-`withUnmanagedPathClosed`; checking a path before a separate deletion is insufficient.
-Backups/decoys report success only after confirmed auxiliary close. Account/output mutations
-reject locked sessions; freeze/thaw verifies the refreshed flag rather than trusting a void
-JNI call. Payment address checks must be bound to the exact immutable input snapshot and
-revalidated at submission. Background/IO failures must surface through localized UI state.
-
-V4 export must check the independent archive password in both Compose and BackupHelper. Keep both credential inputs out of saved state.
+1. `LwsConfig.load` is for the editor. `loadForSession` decides whether
+   stored settings can permit a session. A null result blocks both
+   backends. A failed write must revoke the decision and leave previous
+   fields editable. Do not restore an enabled flag or assume RPC consent.
+2. On IO under the network mutex, recheck the initiating wallet, profile,
+   route and saved baseline under the profile guard. Revoke the applied
+   route before saving a change. Bind view-key consent to the exact
+   endpoint. Recheck native endpoint and proxy before login. Switching
+   backends requires reopening. A same-mode LWS change may take effect
+   before restart.
+3. Keep daemon trust disabled on RPC startup and reconnect and around
+   untrusted LWS login. A catalog label cannot authorize wallet2 trust.
+   `KeyImageApproval` grants one explicit full-node import. Verify the
+   endpoint, wallet, profile, account and route under the network lock.
+   Reset in `finally`. On reset failure fault the session and revoke
+   the route. Trust applies to the whole native wallet. Concurrent
+   refresh isolation still needs evidence.
+4. An archive cannot grant connection consent. After a successful
+   restore, optional legacy nodes can enter the shared catalog only as
+   validated untrusted candidates without credentials, and only if
+   DECOY is empty. Check later automatic selection separately. Retain
+   the wallet on catalog failure. The 2.4.0 restore path can activate a
+   compatible legacy node. Keep that warning in the release guide.
 
 ## Wallet review and platform failures
 
-Keep LWS edits on the IO dispatcher under the wallet network mutex. Recheck
-the initiating wallet and profile under the provisioning guard before writing.
-Changes must revoke the applied route before saving. For pending transactions,
-capture the request used for JNI and check the account and ordered rows before
-confirmation. A completed coroutine alone cannot signal payment acceptance.
-Check stealth redaction in the initial notification builder and on progress.
-Serialize service notification updates on the main thread. Cache only successful
-deliveries, including their stealth setting. Retry failed redaction and stale
-incoming notice cancellation during sync without removing a new neutral notice.
+- Keep managed and auxiliary deletion under `withWalletPathClosed`,
+  which includes `withUnmanagedPathClosed`. For wipe, remove only the
+  authenticated profile inside the successful close callback. An earlier
+  idle check cannot prevent replacement. Require confirmed auxiliary
+  close before reporting backup or decoy success.
+- Reject locked mutation. Check refreshed freeze state. Require every
+  explicitly selected coin. Reject an unresolved selection before sweep.
+  Capture recipients, ordered rows, account and native draft identity
+  before review. Revalidate at confirmation. Equal totals alone cannot
+  authenticate recipients. Record any missing identity check as a
+  blocker.
+- Serialize service notification changes on Main. Require secret
+  visibility and one stealth snapshot for both foreground and incoming
+  notifications, from initial display through progress and restarts.
+  Use `StealthMode` formatting. Hide balances, heights, counts and
+  addresses. Cache only successful deliveries. Retry failed redaction
+  and cancellation of stale incoming notices without removing a new
+  neutral notice.

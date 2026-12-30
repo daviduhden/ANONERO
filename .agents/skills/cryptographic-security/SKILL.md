@@ -1,176 +1,201 @@
 ---
 name: cryptographic-security
-description: "Use when reviewing or changing ANONERO key handling, PIN verification, Android Keystore wrapping, backup encryption, secret serialization, randomness, or any cryptographic boundary. Do not use to invent new cryptographic algorithms."
+description: "Use for PIN verification, Android Keystore wrapping, wallet migration, authenticated backup compatibility, secret custody, randomness and recovery. Never design custom cryptography."
 ---
 
 # Cryptographic and secret-handling security
 
 ## When to use
 
-- PIN hashing, throttling, or unlock verification.
-- Android Keystore key creation, wrapping, loading, migration, or removal.
-- Wallet secret generation and storage.
-- Backup encryption/decryption and archive validation.
-- Seed/passphrase/secret serialization or zeroization.
-- Auditing custody and recovery for production APK signing keys alongside `github-actions`.
-- Reviewing a change for secret leakage, weak parameters, or side channels.
-
-Do not use to design a new cipher, KDF, or protocol. Use the platform and the formats
-already in the repository.
+Use this procedure for credentials, secret generation, serialization,
+access, erasure, backup encryption and archive validation. For APK
+signing, pair it with the [release procedure](../releases/SKILL.md).
+Keep wallet secrets and production signing keys separate.
 
 ## Read first
 
-- `AGENTS.md`
-- `app/src/main/java/dev/uhden/util/PinHash.kt`
-- `app/src/main/java/dev/uhden/util/PinThrottle.kt`
-- `app/src/main/java/dev/uhden/util/KeyStoreHelper.kt`
-- `app/src/main/java/dev/uhden/util/WalletKey.kt`
-- `app/src/main/java/dev/uhden/util/CrazyPassEncoder.kt`
-- `app/src/main/java/dev/uhden/util/backup/EncryptUtil.kt`
-- `app/src/main/java/dev/uhden/util/backup/BackupHelper.kt`
-- `app/src/main/java/dev/uhden/util/backup/BackupArchive.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `app/src/main/java/dev/uhden/ui/onboard/OnboardViewModel.kt`
+Read the [root](../../../AGENTS.md) and [app](../../../app/AGENTS.md)
+instructions, [wallet safeguards](../../wallet-safety.md) and
+[threat model](../../../docs/security/threat-model.md). Follow the
+affected path in [the Kotlin source tree](../../../app/src/main/java/dev/uhden/).
 
-## Invariants
-
-- **No custom cryptography.** Use `SecureRandom`, JCA, the Android Keystore, and the
-  existing Bouncy Castle usage. Do not hand-roll a cipher, KDF, MAC, encoding, or
-  padding scheme.
-- **PIN gate:** PBKDF2-HMAC-SHA256, 16-byte random salt, 210,000 iterations, 256-bit
-  derived key, constant-time comparison. Do not lower the work factor. Legacy
-  reversible CrazyPass values must still verify and be replaced on successful unlock;
-  an oversized runtime PIN must fail verification instead of throwing from the legacy
-  encoder. Count the attempt with an explicit successful preferences commit before any
-  PIN verification. A failed counter reset after authentication must not interrupt a
-  wallet that has already opened.
-- **Wallet secret:** 32 random bytes, Base64 without wrap, used as the wallet2
-  password. It is wrapped by an Android Keystore AES-256-GCM key, StrongBox preferred,
-  IV 12 bytes, tag 128 bits, prefs file `wallet`, prefix `walletSecret-`. It must not
-  be exportable, logged, or written in plaintext.
-- **Legacy RSA path:** alias `MonerujoRSA`, `SHA256withRSA`, and the native
-  `slowHash` broken-variant policy are compatibility contracts. Do not “modernize”
-  them without a migration and test vectors.
-- **Backups:** new files use `ANONBAK2` + PBKDF2-HMAC-SHA256 at 600,000 iterations +
-  AES-256-GCM (12-byte IV, 128-bit tag). Version 1 is legacy unauthenticated
-  `Salted__` CBC (11,000 iterations); v2 PIN-keyed and v3 seed-passphrase-keyed
-  payloads require the authenticated `ANONBAK2` envelope; v4 requires authentication,
-  an independent archive password and an explicit copy credential. Reject version 0
-  and any envelope/version mismatch. Do not write new backups with the legacy CBC
-  format.
-- **Randomness:** every salt, IV, and secret comes from `SecureRandom` or the Keystore.
-  Never use `Random`, `Math.random`, timestamps, or counters as secrets.
-- **Zeroization is best-effort.** Filling arrays is good hygiene, but do not claim it
-  guarantees erasure from the JVM, native heap, Keystore, or flash.
-- **No secret in logs/errors.** `Timber`, `android.util.Log`, exception messages, and
-  UI toasts must not contain seed words, passphrases, PINs, wallet passwords, wrapped
-  secrets, or node credentials.
-- **Fail closed.** A missing key, failed unwrap, failed GCM tag, or failed migration
-  must not fall through to a weaker credential or plaintext.
+- For PIN changes, inspect `util/PinHash.kt`, `util/PinThrottle.kt`,
+  `util/CrazyPassEncoder.kt` and `services/AnonWalletHandler.kt`.
+- For wallet secrets, inspect `util/WalletKey.kt`,
+  `util/KeyStoreHelper.kt` and `util/WalletProfiles.kt`.
+- For backups, start with `model/Backup.kt`, then trace `EncryptUtil.kt`,
+  `BackupPassword.kt`, `BackupHelper.kt`, `BackupArchive.kt` and
+  `BackupNodePolicy.kt` in `util/backup/`. Check both
+  `ui/home/settings/ExportBackUp.kt` and `ui/onboard/restore/RestorePreview.kt`.
+  Follow provisioning through `ui/onboard/OnboardViewModel.kt`.
 
 ## Procedure
 
-1. **Name the asset.** Identify what is being protected (seed, wallet password W, PIN,
-   backup contents, node credentials) and where it lives at rest and in memory.
-2. **Draw the data flow.** Input -> KDF/keystore -> storage -> use -> destruction.
-   Note every place it crosses a process, file, log, or UI boundary.
-3. **Check parameters against the existing contract.** Do not change iteration counts,
-   key sizes, IV/tag sizes, aliases, prefixes, or formats without a migration plan.
-4. **Check failure modes.** Wrong PIN, missing Keystore key, invalidated key, truncated
-   ciphertext, tampered tag, interrupted migration, and rollback.
-5. **Check compatibility.** Legacy PIN values, v1/v2 backups, `.premigrate` snapshots,
-   and existing wrapped secrets must still work.
-6. **Add test vectors for pure logic.** Hash format, legacy verification, v1/v2 backup
-   round-trip, archive validation. Tests run only in CI.
-7. **Update documentation.** Record any new format, parameter, or limitation.
-8. **State the limits.** Static review cannot prove side-channel resistance or
-   cryptographic correctness.
+1. Identify the secret, owner, attacker, linkability and consequences
+   of disclosure, substitution or losing access. Record compatibility,
+   failure handling, rollback and required evidence before editing.
+2. Follow the input through derivation, storage, use and disposal.
+   Include process, provider, log, diagnostic, preview and UI boundaries.
+   Keep private data out of logs, errors, toasts and fixtures.
+3. Compare parameters, aliases and formats against the accepted
+   readers. Use the existing JCA, Android Keystore and Bouncy Castle
+   implementations. Never invent a cipher, encoding, padding scheme,
+   key derivation function or authentication protocol.
+4. Preserve established work factors and key sizes. Use `SecureRandom`
+   or Keystore generation for secrets, salts and IVs. Never substitute
+   a timestamp, counter or ordinary random number generator.
+5. Check interruption before and after each write. Follow the
+   [migration procedure](../compatibility-migrations/SKILL.md) before
+   any format or parameter change. Never fall back to plaintext or a
+   weaker credential on failure.
 
-## Static checks
+## Invariants
 
-```sh
-grep -rn "Random(\|Math.random\|nextInt\|currentTimeMillis" app/src/main/java/dev/uhden/util
-grep -rn "AES/CBC\|AES/ECB\|MD5\|SHA-1\|DES\|RC4" app/src/main/java
-grep -rn "PBEKeySpec\|PBKDF2\|ITERATIONS\|TAG_BITS\|SALT_BYTES" app/src/main/java/dev/uhden/util
-grep -rn "Log\.\|Timber" app/src/main/java/dev/uhden/util | grep -i "key\|pass\|seed\|secret\|pin"
-grep -rn "getSecretViewKey\|getSecretSpendKey\|getSeed" app/src/main/java
-```
+### PIN and wallet credentials
 
-Review every hit for whether the value is a secret, a public identifier, or a test
-fixture.
+- For new PIN verifiers, preserve the
+  [derivation parameters](../../../docs/security/threat-model.md#pin-keystore-and-migration)
+  and compare the final bytes with `constantTimeEquals`. Preserve
+  bounded legacy iteration counts. Do not infer constant work for the
+  whole unlock path. Reject oversized legacy inputs before the reversible
+  encoder can throw. Migrate legacy values only after authentication.
+- Commit the attempt before verification. Corrupt throttle state or a
+  failed attempt write must keep the gate closed. A failed reset after
+  authentication must not interrupt a wallet that has already opened.
+- Bind verification to the wallet instance, profile and stored gate
+  through background unlock, signing and credential changes. Serialize
+  changes with provisioning. Reject stale proofs after gate changes.
+- A bound wallet uses 32 random bytes encoded as Base64 without
+  line breaks for the wallet2 password. Android Keystore wraps it with a
+  per-wallet AES-256-GCM key, 12-byte IV and 128-bit tag. Preserve
+  preferences file `wallet` and prefix `walletSecret-`. Never export,
+  log or persist the password in plaintext. Code running as the app
+  can request unwrapping. Keep the PIN check in the caller.
+- Prefer StrongBox. Only `StrongBoxUnavailableException` permits the
+  existing platform fallback. Check that no partial alias remains
+  before retrying. Other provider or cleanup failures stop creation.
+- Preserve the legacy `walletKey-` references, `MonerujoRSA` alias,
+  `SHA256withRSA` and native `slowHash` variant policy. Use type-safe
+  reads. Distinguish wrapped-secret `ABSENT`, `PRESENT` and `CORRUPT`
+  (empty, wrong type, malformed or too short). Only absence may restore
+  legacy snapshots or select the PIN path; corrupt fails closed, keeps
+  recovery files and rejects misleading backup classification. Check
+  deletion of both legacy and modern references and Keystore aliases
+  on authorized profile removal.
 
-## Completion criteria
+### Backup format and credential selection
 
-- [ ] No new cryptographic primitive or custom encoding.
-- [ ] Parameters and formats match the documented contract.
-- [ ] Randomness is cryptographically secure.
-- [ ] Failure is fail-closed and compatibility is preserved.
-- [ ] No secret in logs, errors, UI, or plaintext storage.
-- [ ] Migration/rollback path is defined.
-- [ ] Tests/vectors are in CI, not run locally.
-- [ ] Remaining side-channel/runtime risk is stated, not hand-waved.
+Read the envelope and the inner version independently. Reject version
+zero, unknown versions and inconsistent metadata. Preserve the readers
+and write only version 4. The [user guide](../../../docs/user/backups.md#identify-the-credentials)
+describes the credentials to retain.
 
+- Check [credential dispatch](../../../docs/security/threat-model.md#archive-authentication-and-credentials)
+  separately from PIN prompts. For versions 1–3, try the seed
+  passphrase first. Before a PIN retry, confirm that any returned
+  wallet closed. Configuration failure must stop the sequence.
+- Preserve the legacy CBC reader's 11,000 iterations, salt layout and
+  provider padding checks across file and string readers. Successful
+  padding cannot authenticate version 1. Never create new CBC backups.
+- Preserve PBKDF2-HMAC-SHA256 at 600,000 iterations, 16-byte salt
+  and AES-256-GCM with a 12-byte IV and 128-bit tag for `ANONBAK2`.
+  Require successful authentication through cipher finalization before
+  handing staged plaintext to a parser.
+- In version 4, require `pinKeyedCopy`. A PIN-keyed copy also requires
+  an encrypted seed-passphrase verifier. A seed-keyed copy must omit
+  it. Never replace the seed verifier with the archive password or
+  retry with a PIN after a seed-keyed version 4 failure.
 
-Auxiliary backup/decoy lifecycle must not discard a native wallet or delete its recovery
-files/Keystore wrapping after false/throwing close. Use retained ownership and confirmed
-closure before success; no KDF/backup-format change is implied. Backup export rejects NERO
-and DECOY before inspecting MAIN scratch state. Retained scratch password transitions are
-not independently proven atomic; do not claim stronger at-rest/zeroization guarantees.
+### Export and restore boundaries
 
-Restore preview stages its encrypted input and plaintext ZIP in a fresh child of
-`cache/tmp_backup`. Remove the child before exposing preview metadata. The startup purge
-remains necessary after a crash. Keep the archive outside FileProvider paths, and never
-reuse retained export wallet files as restore scratch. For legacy credential retries, a
-non-OK native handle still owns its backing wallet. Stop on false or throwing close and
-preserve the wallet's files and credentials.
+Reject NERO and DECOY before accessing MAIN export scratch. Pause
+refresh for the copy. Track auxiliary wallets until confirmed native
+close. False or throwing close preserves files, credentials and
+ownership. A non-OK native handle can still own the files.
 
-## Production signing keys
+Check both export and restore against the reader's limits. Allow only
+the expected flat entries, at most four, 256 MiB per extracted file
+and 512 MiB total. Check the encrypted input limit of 512 MiB plus
+64 KiB and decrypted ZIP limit of 512 MiB plus 1 MiB separately.
+Count actual bytes. Reject stalled reads, truncation, unexpected
+growth and symbolic links. Exercise each exact boundary and one byte
+over it. A successful export alone cannot establish recoverability.
 
-The release runbook defines certificate pinning, two independent PKCS#12 stores,
-GnuPG recovery verification, and per-app GitHub Environments. Base64 is only the
-encoding used to stream a PKCS#12 store to GitHub. Never expose passwords via
-process arguments or plaintext files. Before provisioning, verify identity
-continuity against previously distributed APKs, including independent channels.
+Use a fresh private child of `cache/tmp_backup` for preview input and
+decrypted ZIP. Remove that child before showing preview metadata.
+Keep the extracted files in private `tmp_extract` only for their
+owner. Preserve startup cleanup and FileProvider exclusions. Never
+reuse retained export wallet files as restore scratch.
+
+Bind a picker result to one prepared artifact and unlocked owner.
+Reject repeated callbacks and changed wallet, account or profile.
+Separate preparation from completed external writing. Check errors
+through stream close and retain earlier recovery copies. A provider
+can keep a partial file even after cancellation.
 
 ## Interrupted restore and key protection
 
-An interrupted restore can leave wallet files before the Keystore and PIN gate
-are ready. Reserve fresh final filenames, roll back only files acquired by this
-attempt on copy failure, and publish the restore height and passphrase verifier
-in the same checked preference commit as the PIN gate. On a failed re-key, store
-only after wallet2 confirms it restored the original credential. Keep native
-status text out of exceptions and migration logs.
+1. Check the empty target, preview owner, network, credentials and
+   metadata before installation. A backup cannot confer permission
+   to contact a node or disclose a view key. Check that the restored
+   profile's prior endpoint consent is cleared before installing files.
+2. Reserve fresh final names. On copy failure, roll back only files
+   acquired in this attempt. Preserve the originals. Do not retry
+   legacy credentials until the preceding wallet has closed.
+3. Commit the restore height, passphrase verifier and PIN gate together.
+   On failed rekey, store only after wallet2 confirms restoration of
+   the original credential. Verify identity and watch-only status.
+   Check failures after binding independently from optional catalog
+   writes.
+4. Never activate a node from backup metadata. If importing candidates,
+   validate the host and port, apply the current TLS policy and discard
+   credentials, trust labels and names. Skip shared catalog writes when
+   decoy ownership exists or cannot be excluded. Verify MAIN and DECOY
+   independently.
+5. For device-key migration, retain PIN-encrypted files and
+   `.premigrate` recovery snapshots until authenticated recovery.
+   A stored ciphertext cannot establish that its key is usable. Let
+   the next authenticated open own migration and rollback.
 
-Keep a PIN verification scoped to its captured wallet instance, profile and stored
-gate. Carry that proof into background unlock, signing and credential changes.
-Serialize gate writes with provisioning and reject work after the gate changes.
-Upgrade a legacy gate only after the matching PIN authenticates that profile.
-Settings must leave PIN-encrypted files intact if device-key migration is still
-incomplete. The next authenticated open owns migration and its rollback.
+## Production signing keys
 
-Cross-check legacy string and file readers for the same envelope marker, salt
-layout and complete provider padding validation. CBC padding can detect some
-malformed data but cannot authenticate a backup. For GCM, verify the input is
-consumed through cipher finalization before handing staged plaintext to a parser.
+Follow [signing and key custody](../../../docs/android-release-signing.md#key-custody).
+Verify continuity against independently trusted published certificates
+before provisioning. Keep the two PKCS#12 stores in separate protected
+environments. Base64 provides encoding only. Keep passwords out of
+process arguments, plaintext files and diagnostic output.
 
-For v4, check the archive password never replaces the seed verifier. The copy credential is explicit, and the PIN-only case also requires its encrypted seed verifier.
+## Static checks
 
-Only StrongBoxUnavailableException permits the existing platform key fallback.
-Verify that a partial alias is absent before retrying. Other provider errors
-and cleanup failures must stop creation. Test an existing alias, interrupted
-generation, missing hardware and locked devices without logging exceptions.
+Inspect source matches in context. Do not print live credentials or
+device data.
 
-Wrapped-secret and legacy `walletKey-` preferences must use type-safe reads:
-wrong types mean absent/failed credential, never a crash or usable secret.
-Profile removal deletes both modern and legacy wallet-key references and
-Keystore aliases with checked commits. A corrupt PIN throttle record keeps the
-gate locked instead of resetting attempts to zero.
+```sh
+rg -n 'Random[(]|Math[.]random|nextInt|currentTimeMillis' app/src/main/java/dev/uhden/util
+rg -n 'AES/CBC|AES/ECB|MD5|SHA-1|DES|RC4' app/src/main/java
+rg -n 'PBEKeySpec|PBKDF2|ITERATIONS|TAG_BITS|SALT_BYTES' app/src/main/java/dev/uhden/util
+rg -n 'Log[.]|Timber|getSecretViewKey|getSecretSpendKey|getSeed' app/src/main/java
+```
+
+## Completion criteria
+
+Use synthetic fixtures in authorized CI. Cover wrong PINs, malformed
+preferences, existing and invalidated aliases, interrupted generation,
+missing hardware, locked devices, legacy opens and migration rollback.
+Exercise versions 1 through 4, both version 4 copy types, bad tags,
+truncated ciphertext, mismatched versions, stalled providers, failed
+close and interrupted installation.
+
+Distinguish static checks from CI and physical device evidence. State
+the remaining risks. Array clearing is best effort. Never claim secure
+erasure from the JVM, native heap, flash or Keystore, atomic scratch
+credential transitions, side-channel resistance or cryptographic
+correctness from source review.
 
 ## Maintenance & Continuous Learning
 
-Review the recovery path alongside the successful operation. Record which files
-and aliases survive interruption without retaining any credential or diagnostic
-payload.
-
-Review the [trust assumptions and remaining risks](../../../docs/security/threat-model.md)
-and apply the [documentation procedure](../documentation/SKILL.md).
+Review recovery alongside the successful operation. Record which
+files and aliases survive interruption without retaining credentials
+or diagnostic payloads. Compare the guide for the published version
+with the actual readers and flag differences in development. Apply
+the [documentation procedure](../documentation/SKILL.md).

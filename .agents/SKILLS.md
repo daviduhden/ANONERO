@@ -6,9 +6,19 @@ from the start of every task. Where supported, the main agent launches
 multiple agents for initial read-only review. A delegated agent needs
 explicit authorization from the main agent before delegating further.
 
-Stay within the assigned scope. Static checks follow §5. No skill grants
-permission to build, test, dispatch workflows or perform Git or publication
-operations that require separate authorization under §8.1.
+Use the [persistent register](TASKS.md) to recover compatible pending
+work, owners, evidence and missing checks. Process each independent
+prompt in order. Distribute substantial implementation within the active
+prompt and run independent units in parallel. The main agent waits for
+every worker, inspects and integrates the result and obtains independent
+review before starting a later queued request. See
+[coordination](skills/agent-coordination/SKILL.md#task-register) for
+statuses, corrections and recovery across sessions.
+
+Follow [verification](verification.md) for static checks and read-only
+history. No skill authorizes local builds or tests. Explicit permissions
+for CI, Git writes, signing and publication apply only to the named
+operation and task. Each worker inherits those limits.
 
 ## Choose a procedure
 
@@ -16,7 +26,7 @@ operations that require separate authorization under §8.1.
 | --- | --- |
 | [.agents/skills/agent-coordination/SKILL.md](skills/agent-coordination/SKILL.md) | Start every task with parallel reconnaissance where supported. Track ownership, corrections, independent review and completion. |
 | [.agents/skills/documentation/SKILL.md](skills/documentation/SKILL.md) | Update developer and user guides, navigation, examples and cross-references. |
-| [.agents/skills/static-analysis/SKILL.md](skills/static-analysis/SKILL.md) | Review code, logs, artifacts and references without building or running tests. |
+| [.agents/skills/static-analysis/SKILL.md](skills/static-analysis/SKILL.md) | Trace regressions, warnings, artifacts, source guards and references without building or running tests. |
 | [.agents/skills/android-kotlin/SKILL.md](skills/android-kotlin/SKILL.md) | Trace state, coroutines, service ownership, persistence and product source sets. |
 | [.agents/skills/jetpack-compose/SKILL.md](skills/jetpack-compose/SKILL.md) | Change screens, routes, accessibility, forms or presentation state. |
 | [.agents/skills/localization/SKILL.md](skills/localization/SKILL.md) | Change shared strings, plurals, translated security warnings or ANON and NERO labels. |
@@ -26,7 +36,7 @@ operations that require separate authorization under §8.1.
 | [.agents/skills/tor-networking/SKILL.md](skills/tor-networking/SKILL.md) | Trace Tor, I2P, VPN and custom SOCKS routing, proxy readiness and revocation. |
 | [.agents/skills/wallet-privacy/SKILL.md](skills/wallet-privacy/SKILL.md) | Review lock transitions, decoy isolation, duress, notifications, clipboard and diagnostics. |
 | [.agents/skills/cryptographic-security/SKILL.md](skills/cryptographic-security/SKILL.md) | Review Keystore, credentials, backup encryption, randomness and secret handling. |
-| [.agents/skills/compatibility-migrations/SKILL.md](skills/compatibility-migrations/SKILL.md) | Change persisted formats, legacy readers, native pins or toolchains. |
+| [.agents/skills/compatibility-migrations/SKILL.md](skills/compatibility-migrations/SKILL.md) | Change persisted formats, legacy readers, the Monero gitlink and patch series, native pins or toolchains. |
 | [.agents/skills/github-actions/SKILL.md](skills/github-actions/SKILL.md) | Review manual workflows, build and test evidence, security settings, signing, draft verification or publication gates. |
 | [.agents/skills/releases/SKILL.md](skills/releases/SKILL.md) | Check Android version changes, tag identity, upgrade evidence, signing approvals and custody through public distribution. |
 
@@ -64,6 +74,11 @@ frontmatter name to the directory and describe the trigger on one line.
 Include prerequisites, failure cases, static checks, required CI or device
 evidence and the exact heading `Maintenance & Continuous Learning`.
 Update this index whenever a procedure changes scope.
+
+Use the [documentation procedure](skills/documentation/SKILL.md) on
+every relevant change. Review the affected facts in both documentation
+trees and update the register. Keep unresolved tasks visible. Do not
+change unrelated prose to satisfy a checker.
 
 Follow the [validation guide](validation.md) before review. Resolve broken
 paths and inspect AK004 warnings against the actual change. A structural

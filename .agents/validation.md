@@ -1,9 +1,9 @@
 # Agent Knowledge Validation
 
 Use Python 3.11 or later and Git. The validator uses the standard library.
-It follows the shared Perl validator's command-line and report conventions
-(contract 1.0.0, schema 1.0). Check the Python implementation for supported
-features and exit codes.
+The [implementation](../scripts/validate-agent-knowledge.py) defines
+the supported subset of contract 1.0.0 and report schema 1.0.
+Run these examples from the repository root.
 
 ```sh
 python3 scripts/validate-agent-knowledge.py --scope worktree
@@ -11,18 +11,19 @@ python3 scripts/validate-agent-knowledge.py --scope range --base BASE --head HEA
 python3 scripts/validate-agent-knowledge.py --scope worktree --format json
 ```
 
-Run from anywhere inside the worktree. Worktree compares HEAD with current tracked
-files and includes untracked non-ignored files, deletions, both sides of renames,
-and staged and unstaged net changes. Range compares the merge base with HEAD_REF
-and reads instructions and configuration from HEAD_REF, not the local checkout.
-An unborn branch or unavailable revision is an execution error. No files are edited.
+The validator finds the Git root from its working directory. Worktree
+mode compares HEAD with the combined staged and unstaged state. It
+includes untracked nonignored files, deletions and both sides of moves.
+Range mode reads the selected head commit's files and configuration
+and compares that commit to the merge base. Missing revisions or an
+unborn branch cause execution errors. The validator edits no files.
 
 | Rule | Check |
 | --- | --- |
 | AK001 | Project changes require a substantive instruction or skill update. Only the validator script and its regression module are exempt. |
 | AK002 | Nonempty instruction files, required maintenance headings, skill name matching its directory and nonempty description. Frontmatter is inspected as simple single-line fields, not parsed as full YAML. |
-| AK003 | Relative inline Markdown links and reference definitions resolve inside the snapshot. URL schemes and fragments are skipped. Inline code paths and Markdown anchor validity are outside scope. |
-| AK004 | Reject cosmetic updates and request human review of substantive updates. Whitespace, headings, date metadata and unchanged normalized lines do not count. At least 24 alphanumeric changed characters and one effective line are required. Deleted instructions do not count as updates. |
+| AK003 | In recognized instruction files, relative Markdown links and reference definitions must resolve inside the snapshot. Schemes, fragments and paths in inline code are outside this check. |
+| AK004 | Reject cosmetic updates and request human review of substantive updates. Count added and removed normalized lines in each surviving or new file. Together they need at least 24 ASCII letters or digits and, by default, one changed line. Headings, blank lines, recognized date fields and unchanged normalized lines do not count. Deleted files cannot supply updates. |
 | AK005 | Invalid configuration, Git state or execution. |
 | AK006 | Warn about exact duplicate files and single-line directly opposed must/shall directives. This is not semantic contradiction analysis. |
 
@@ -32,8 +33,16 @@ in .agent.md, .instructions.md or .mdc. Root AGENTS.md requires
 `Continuous Agent & Skills Maintenance`; skills require
 `Maintenance & Continuous Learning`.
 
-Exit codes: 0 for no policy errors (warnings allowed), 1 for policy failure,
-2 for execution/configuration errors. Text output includes `[STATUS] AKnnn` and
+A directory name alone does not classify an instruction. In this
+checkout, `AGENTS.md`, `SKILLS.md` and the fifteen `SKILL.md` files
+are recognized by name. Supporting files such as [TASKS.md](TASKS.md),
+this guide and `docs/` pages count as project files. Check their links,
+anchors and consistency separately. A register edit alone cannot
+satisfy AK001. Inspect AK004 against the actual changed behavior even
+if the command exits successfully.
+
+Exit code 0 allows warnings. Code 1 reports a policy failure. Code 2
+reports an execution or configuration error. Text output includes `[STATUS] AKnnn` and
 summary counts. JSON contains `schema_version`, `contract_version`, `status`,
 `summary` (errors/warnings counts), `checks`, `errors`, and `warnings`. Each check
 contains `rule_id`, `status`, `message`, `files`, and `remediation` (null if absent).
@@ -51,29 +60,35 @@ Argument syntax errors use argparse's stderr diagnostic and exit 2.
 - `required_headings` and `required_phrases`: tables mapping relative instruction
   paths to lists of required strings.
 
-Unknown keys, absolute paths and parent traversal are rejected. Unlike the Perl
-implementation, strict_text, skill_reference_prefixes and inline_path_checks are
-not implemented and are rejected rather than silently ignored. Python fnmatch
-semantics apply (asterisks can cross path separators). Configuration cannot disable
-AK002–AK006. No configuration can execute commands.
+Unknown keys, absolute paths and parent traversal are rejected.
+Unsupported keys include `strict_text`, `skill_reference_prefixes`
+and `inline_path_checks`. Python fnmatch semantics apply. Asterisks
+can cross path separators. Configuration cannot disable AK002–AK006
+or execute commands.
 
 ## Maintenance and evidence
 
 Review the relevant instructions after each implementation change. Preserve lessons
-about failure causes, boundaries and verification; do not add filler to pass the gate.
+about failure causes, boundaries and verification. Avoid filler.
 Update this contract and the CI-only regression module when behavior changes.
 
-Regression coverage lives in `scripts/tests/test_agent_knowledge.py` and can be run
-in authorized CI with `python3 -m unittest discover -s scripts/tests -p 'test_agent_knowledge.py'`.
+The [regression module](../scripts/tests/test_agent_knowledge.py) runs
+only in authorized CI. The corresponding suite command is
+
+```sh
+python3 -m unittest discover -s scripts/tests -p 'test_agent_knowledge.py'
+```
+
 The manual `.github/workflows/agent-knowledge-validation.yml` runs this regression
 module and worktree validation behind the owner gate. Its optional `base` input
 additionally validates a committed range against the dispatched SHA using full history.
 Without `base`, a clean checkout cannot assess whether committed project changes
 included a knowledge update. Local execution of the
-validator is static analysis; regression tests remain CI-only under AGENTS.md §5.
+validator is static analysis. Regression tests remain CI-only under
+[AGENTS.md §5](../AGENTS.md#5-build-test-and-evidence-policy).
 
-The tool reads repository instructions and local Git objects; it makes no network
-requests and handles no wallet data. Its output includes repository paths and policy
+The tool reads repository instructions and local Git objects. It makes
+no network requests and handles no wallet data. Its output includes repository paths and policy
 text. Textual checks do not prove instruction relevance, runtime correctness,
 anonymity, privacy or security. Multiline directives, complex Markdown and YAML,
 submodule contents and general semantic contradictions require human review.

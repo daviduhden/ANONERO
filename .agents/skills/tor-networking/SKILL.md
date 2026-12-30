@@ -1,261 +1,228 @@
 ---
 name: tor-networking
-description: "Use when changing ANONERO network connectivity: embedded/external Tor, I2P, system VPN, SOCKS5 proxies, daemon or LWS routing, or fail-closed networking behavior. Use monero-lws for LWS protocol and trust details."
+description: "Use for embedded Tor, external Tor or I2P, VPN, SOCKS5, RPC and LWS route selection, provider lifecycle, DNS exposure or connection failures. Pair with monero-lws for server consent and protocol review."
 ---
 
 # Tor and network anonymity
 
 ## Anonymity hierarchy
 
-Network anonymity is the primary goal of transport policy. Tor, I2P, VPN, and custom
-proxies are not equivalent:
-
-- Tor modes target `.onion` services and are the preferred path.
-- I2P modes target `.i2p` services with I2P's separate threat model.
-- System VPN reaches clearnet and shifts trust to the VPN operator.
-- A custom SOCKS5 proxy can reach the explicitly selected network, including
-  clearnet. Its privacy properties depend on the provider and route.
-
-Do not add a path that silently bypasses the selected transport. Do not describe VPN or
-clearnet custom-proxy use as anonymous or equivalent to onion/I2P.
+Keep embedded Tor as the default. Tor modes target `.onion` services.
+I2P modes target `.i2p` services. System VPN uses clearnet and shifts
+trust to the VPN operator. A custom SOCKS5 proxy reaches the network
+the user explicitly selects. Its operator and route determine the
+privacy limits. No failure permits switching to an unapproved route.
 
 ## When to use
 
-- Starting, stopping, restarting, or observing the embedded Tor daemon.
-- Selecting a transport and applying its SOCKS5 proxy or direct VPN path to wallet2.
-- Changing daemon/LWS routing or the authenticated transport readiness flow.
-- Reviewing a change for a clearnet fallback, DNS leak, or silent privacy downgrade.
-
-Use `monero-lws` in addition when the change is LWS-specific.
+Apply this procedure to route configuration, provider lifecycle,
+connection state, node selection, wallet2 networking and external
+links. Use [monero-lws](../monero-lws/SKILL.md) as well for view-key
+disclosure, native scanning and server consent.
 
 ## Read first
 
-- `AGENTS.md`
-- `app/src/main/java/dev/uhden/services/TorService.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
-- `app/src/main/java/dev/uhden/ui/TorSplash.kt`
-- `app/src/main/java/dev/uhden/ui/home/settings/ProxySettings.kt`
-- `app/src/main/java/dev/uhden/util/PrivacySettings.kt`
-- `app/src/main/AndroidManifest.xml`
+Read the [wallet safeguards](../../wallet-safety.md), the
+[route matrix](../../../docs/architecture/network-transport.md#choose-a-route)
+and [threat model](../../../docs/security/threat-model.md). Record the
+asset, observers, failure paths and rollback before editing.
+Trace the [manifest](../../../app/src/main/AndroidManifest.xml)
+and these files under [the Android package](../../../app/src/main/java/dev/uhden/).
+
+| Concern | Files to inspect |
+| --- | --- |
+| Startup and teardown | `ui/MainActivity.kt`, `services/AnonNeroService.kt`, `services/TorService.kt` |
+| Network policy | `network/TransportModels.kt`, `network/TransportController.kt`, `network/NodeSelectionPolicy.kt` |
+| Profile and consent | `util/PrivacySettings.kt`, `util/WalletProfiles.kt`, `services/KeyImageApproval.kt` |
+| Wallet binding | `services/AnonWalletHandler.kt`, `services/WalletState.kt`, `services/MoneroHandlerThread.kt` |
+| UI and stored choices | `ui/home/settings/ProxySettings.kt`, `NetworkSettings.kt`, `NetworkEditorState.kt`, `NodeSettings.kt`, `LwsSettings.kt` |
+
+Compare Kotlin setters with [JNI](../../../app/src/main/cpp/anonero.cpp)
+and the [native patches](../../../external-libs/patches/README.md).
+Keep wallet discovery in `MainActivity` independent of provider startup.
 
 ## Invariants
 
-- Embedded Tor is the default (`TransportMode.EMBEDDED_TOR`). Do not change the default.
-- `TransportController` is the single policy owner. Allowed modes: embedded Tor,
-  Orbot, InviZible Tor, system VPN, i2pd, InviZible I2P, official I2P Java, custom SOCKS5. Tor/I2P/custom
-  require their proxy and never fall back to clearnet. Transport and active RPC
-  node keys are profile-scoped; MAIN keeps legacy keys, DECOY uses `decoyNetwork*`
-  and `decoy*` node keys and never inherits MAIN's endpoint. The node catalog,
-  cache, logs and Tor directories remain shared documented limits.
-- `AnonWalletHandler.applyProxy()` acquires the endpoint from `TransportController` and
-  applies it to both `WalletManager` and the live `Wallet`; rollback must restore both
-  or keep the wallet offline until reopened. Embedded Tor waits up to 60 seconds; a
-  timeout/failure releases the provider and stops embedded Tor. An endpoint or
-  compatibility splash timeout must not authorize a direct connection.
-- Only system VPN may clear SOCKS for an online connection. Require an active
-  `TRANSPORT_VPN` and working monitoring. On loss, set the wallet offline
-  and pause refresh. Never fall back to the default network. An explicitly
-  selected custom clearnet route still requires its configured SOCKS5 proxy.
-- LWS uses the same selected transport as RPC. Reject an LWS destination whose network
-  does not match the transport (`.onion` on Tor, `.i2p` on I2P, clearnet on system VPN or
-  an explicit custom-clearnet proxy), and reject an invalid `TransportConfig` at the same
-  gate. Clearnet LWS except system VPN loopback requires TLS. A remote custom SOCKS5
-  proxy (non-loopback host) requires TLS for LWS and RPC because SOCKS5 does not encrypt
-  the device-to-proxy payload carrying the view key or RPC traffic.
-- Proxy endpoints are numeric/loopback and validated for port 1..65535. External
-  Tor/I2P modes must use loopback. Do not accept a hostname that requires DNS before
-  the proxy.
-- wallet2 receives an explicit `socks5://` URI (bracketed IPv6 when needed). The intent
-  is that `.onion`/`.i2p` resolution happens at the proxy rather than relying on default
-  SOCKS4a; wallet2's actual SOCKS/HTTPS/DNS parsing is unverified without the pinned
-  native source and device captures. Do not present remote DNS resolution as proven.
-- `TorService` owns the embedded `TorRuntime` only; external modes never start it and
-  do not invoke it when it was never started. Never start it before PIN/profile
-  authentication or block pre-unlock UI on its readiness. `wanted` distinguishes an
-  intentional stop from a crash. Serialize actions and tag listener events with a run
-  token; publish only loopback listeners with valid ports. On an unexpected stop, clear
-  the cached SOCKS endpoint and retry after ten seconds while still wanted. A
-  synchronous start failure abandons the run, keeps the daemon-may-be-running guard set,
-  and queues a confirmed stop so a partial start cannot be assumed off. Stop/dispose must
-  wait for runtime state daemon-off (bounded timeout) and fail closed on timeout/action
-  failure; wipe relies on that confirmation before deleting Tor directories. Dispose is
-  serialized through the same consumer and clears the in-memory Tor event log; event
-  logs are a `StateFlow<List<String>>` that is also cleared on start, stop, profile
-  change and wipe so no cross-session accumulator survives. `MainActivity` should await
-  only bounded teardown; an immediate process kill is not proof that the daemon stopped.
-- A stale SOCKS port must never remain usable after Tor dies. Clear it before restart.
-  The foreground service is non-sticky so a headless restart cannot carry network
-  activity without authentication; `onStartCommand(null)` (and a start without a managed
-  wallet session) must not start headlessly, and a service scope cancelled by
-  `onTaskRemoved` must be recreated before a later start. Cancellation while acquiring an
-  external route must increment the generation, release the provider, clear the endpoint
-  and publish a non-READY state; cancellation during revalidation invalidates the route
-  in the same way.
-- Transport changes release the old provider, stop embedded Tor when leaving it, clear
-  incompatible proxy state, and re-select a node on the new network. Compare route
-  identity (mode, proxy, destination network) rather than node-selection preferences
-  when reusing an applied route. Clear applied/recovery state under the transport lock
-  on failure, clear native/UI daemon trust and sync state, and serialize wallet open,
-  wipe and profile switches with transport changes. Switching profiles releases the route
-  and stops embedded Tor.
-- Do not add a new HTTP client, socket, DNS resolver, or download path that bypasses
-  wallet2’s proxy setting.
-- Do not log Tor control data or wallet credentials. SOCKS host/port is not a secret,
-  but do not add new endpoint logging in sensitive paths.
-- `usesCleartextTraffic="false"` keeps the Android framework from opening cleartext
-  connections. Wallet2/LWS HTTP is native and must still follow the selected transport,
-  including TLS for clearnet RPC/LWS except direct loopback in system-VPN mode, and TLS
-  through a remote custom SOCKS5 proxy. Do not add a framework HTTP client or enable
-  cleartext to work around a proxy error.
-- Patch 0008 forces TLS for `WalletImpl::doInit` (case-insensitive `https://` plus the
-  explicit JNI `use_tls` flag), but upstream `WalletManagerImpl::setDaemonAddress` keeps
-  its own autodetect HTTP client. Keep application code from calling manager-level RPC
-  methods over HTTPS/LWS unless that native path is patched and device-tested.
+- `TransportController` owns the selected route. Preserve embedded
+  Tor, Orbot, InviZible Pro with Tor, i2pd, InviZible Pro with I2P,
+  official I2P for Android, system VPN and custom SOCKS5. Onboarding
+  `ProxySettings` must delegate to the common editor.
+- Start the embedded daemon only after authentication when a wallet
+  needs that provider. Constructing a runtime object and starting a
+  daemon are distinct. Avoid pre-unlock readiness waits. Never start
+  embedded Tor on behalf of an external provider.
+- Use numeric or loopback proxy addresses and ports from 1 through
+  65535. External Tor and I2P require loopback. Keep the explicit
+  `socks5://` scheme, bracket IPv6 in the URI and forbid credentials
+  or a user-supplied scheme in the host field.
+- Probe external SOCKS5 with a bounded no-authentication greeting
+  only. Never send a destination or wallet data in that probe. Recheck
+  the official I2P package and its listener on reconnect. A matching
+  reply cannot establish provider identity or destination reachability.
+- Only a monitored system VPN may clear both SOCKS proxies for an
+  online session. Require an active default `TRANSPORT_VPN` network
+  and a registered callback. A custom clearnet route still requires
+  its configured SOCKS5 proxy. An offline signer clears both proxies
+  and remains offline.
+- RPC and LWS share the same route. Require TLS for clearnet except
+  direct system VPN loopback. Require TLS for **every** destination
+  through a remote custom proxy. A SOCKS destination on loopback can
+  refer to the proxy machine.
+- Preserve `usesCleartextTraffic="false"`. Native HTTP needs its own
+  checks. Patch 0008 requires TLS for a case-insensitive `https://`
+  address or the JNI `use_tls` flag in `WalletImpl::doInit`. The
+  separate manager-level RPC client retains autodetection. Keep its
+  RPC methods out of HTTPS and LWS traffic. Authorize its native
+  authorization gate only for plaintext clearnet RPC, never TLS/LWS,
+  onion or I2P, and revoke it on lock, route loss, fault, wipe, close,
+  reset or `setDaemon(null)` without a blocking empty-address write.
+  Confirm former-endpoint traffic on both ABIs before relying on it.
+- Keep full-node and LWS initialization untrusted, including after
+  reconnect. A catalog label affects ranking only. Review temporary
+  [key image trust](../../../docs/architecture/network-transport.md#full-rpc-node)
+  against the displayed credential-free URL, exact owner and live
+  authorization. Check native refresh overlap and reset failures.
+- Do not add a connection, DNS resolver, download or HTTP client
+  outside the selected route. An external browser uses its own
+  settings. Preserve the explicit warning and confirmation for
+  the optional I2P download link. Keep endpoints, bridge addresses,
+  wallet data and Tor event details out of diagnostics.
 
 ## Procedure
 
-1. **Trace the connection.** Identify the caller, the destination, and where the proxy
-   is applied. Confirm the path goes through `wallet2`, not an independent client.
-   Confirm the active profile's keys and transport route are used, not another profile's.
-2. **Preserve readiness semantics.** Wait for `socksFlow`/`socks`, do not poll a stale
-   value, and re-apply when Tor restarts.
-3. **Preserve failure semantics.** On Tor failure, pause refresh, mark disconnected,
-   and return an error. Do not set a fallback proxy or connect directly.
-4. **Handle restart.** If the daemon dies, the cached endpoint must be cleared and the
-   wallet must be re-proxied when the new endpoint appears. Stop confirmation must observe
-   daemon-off; do not report a successful stop from an action exception or timeout.
-5. **Keep LWS on the selected transport.** Use `LwsConfig.validateTransport` and let
-   `AnonWalletHandler.reapplyLightWallet()` apply the endpoint on transport changes. LWS
-   must not obtain a proxy from `TorService` directly, and must not start embedded Tor
-   when an external provider is selected.
-6. **Validate proxy input.** Numeric address or loopback, port 1..65535, no scheme or
-   credentials in the host. External Tor/I2P endpoints must be loopback.
-7. **Validate node network.** `.onion` only on Tor modes, `.i2p` only on I2P modes,
-   clearnet only on system VPN/custom-clearnet. Manual and automatic selection share
-   `NodeSelectionPolicy`.
-8. **Test in CI/device.** Tor/I2P/VPN behavior, restart, and transport transitions cannot
-   be proven statically.
+1. Trace each caller from the profile and UI draft through saved
+   policy, provider acquisition, wallet setup and the final native
+   request. Check the owner and session again after suspension.
+2. Use `LwsConfig.loadForSession` before choosing either backend.
+   A null result blocks both. Verify the destination with
+   `NodeSelectionPolicy.accepts` or `LwsConfig.validateTransport`,
+   including the validity of the selected transport. No alternate
+   server or unapproved full-node fallback is allowed.
+3. Compare manual selection, automatic selection and startup.
+   Keep the Monero chain, host, port, TLS and destination guards
+   common to all. Test an offline wallet with a populated catalog.
+   **Apply** with automatic selection on can connect it even if
+   startup had no RPC host. Do not equate a blank host with device
+   isolation or treat a backup as permission to contact a node.
+4. Let `AnonWalletHandler.applyProxy` acquire the endpoint and
+   apply it to both `WalletManager` and the live `Wallet`. If either
+   setter fails, restore both or keep the wallet offline until a
+   fresh open. Recheck exact proxy binding before LWS login.
+5. For transport edits compare route identity by mode, proxy and
+   destination network. Preference-only edits can keep the provider.
+   Revoke an old route under the transport lock before applying the
+   replacement. Serialize wallet open, profile switch, wipe and
+   configuration writes with wallet networking.
+6. Require the current wallet's applied authorization immediately
+   before networked construction and broadcast. Recheck stale
+   callbacks before publishing status, height or progress. A provider
+   marked ready cannot establish wallet connectivity or scan success.
+7. For LWS, trace startup, `reapplyLightWallet` and reconnect.
+   Check the [session rules](../monero-lws/SKILL.md#session-changes-and-recovery)
+   before permitting any view-key disclosure.
+8. On failure revoke authorization, pause refresh, take the wallet
+   offline and clear trust and transient sync state. Check cleanup
+   results and fault the session when controls fail. Propagate
+   cancellation after cleanup. Keep static review separate from
+   authorized CI and device evidence.
 
 ## Threat model
 
-- Tor hides the network path from the destination and local network observers. It does
-  not hide timing, transaction amounts, wallet sync patterns, the fact that Tor is used,
-  or guarantee resistance to traffic correlation.
-- I2P provides a different anonymity model and is not interchangeable with Tor. A VPN
-  hides the path from the destination but exposes it to the VPN operator.
-- A malicious or compromised daemon/LWS can lie about chain state. LWS additionally
-  sees the view key and incoming transaction metadata.
-- A proxy bypass leaks the user’s IP to the node/LWS. Treat it as a critical defect.
-- A DNS lookup before the proxy can leak the destination. Manual proxy input is
-  numeric for this reason. A remote custom SOCKS5 proxy sees and can tamper with
-  unencrypted payloads on the device-to-proxy hop; TLS is required there.
-- wallet2 `socks5://` parsing, bracketed IPv6 authority handling, remote DNS behavior
-  and TLS certificate verification require controlled-proxy/device evidence.
+Use the [observer table](../../../docs/architecture/network-transport.md#what-each-participant-can-observe).
+Tor and I2P can still reveal timing and volume to observers.
+The local network can see connections to relays, a VPN or a remote
+proxy. A VPN may exclude the wallet or handle DNS separately. A remote
+SOCKS operator can see the requested destination even with TLS.
+
+An untrusted node can misreport chain state. LWS additionally receives
+the address and private view key. Reusing an operator, RPC login or
+external provider can link profiles. Treat proxy bypass, unauthorized
+DNS and silent operator replacement as critical failures.
 
 ## Static checks
 
 ```sh
-grep -rn "OkHttp\|HttpURLConnection\|URL(\|Socket(\|DatagramSocket\|InetAddress" app/src/main/java
-grep -rn "setProxy\|applyProxy\|WALLET_USE_TOR\|WALLET_PROXY" app/src/main/java
-grep -rn "setTrustedDaemon\|lightWalletLogin" app/src/main/java
-grep -rn "TorSplash\|socksFlow\|socks" app/src/main/java
-grep -rn "usesCleartextTraffic" app/src/main/AndroidManifest.xml
+rg -n 'OkHttp|HttpURLConnection|URL\(|Socket\(|DatagramSocket|InetAddress' app/src/main/java
+rg -n 'setProxy|applyProxy|WALLET_USE_TOR|WALLET_PROXY' app/src/main/java
+rg -n 'setTrustedDaemon|lightWalletLogin|loadForSession|KeyImageApproval' app/src/main/java
+rg -n 'MainActivity|socksFlow|socksSnapshot|stopAndWait' app/src/main/java
+rg -n 'usesCleartextTraffic|net.i2p' app/src/main/AndroidManifest.xml
 ```
 
-Any new network client outside wallet2 is a red flag unless it is explicitly Tor-only
-and reviewed as a new trust boundary.
+Read `TransportPolicyTest`, `TransportPersistenceJvmTest`,
+`TransportPersistenceTest`, `NodeSelectionPolicyTest`,
+`TorListenerStateTest`, `NetworkEditorStateTest` and
+`KeyImageApprovalTest`. Extend affected synthetic cases. Inspect
+source guards for stale assumptions when routing or file names move.
 
 ## Completion criteria
 
-- [ ] No clearnet fallback.
-- [ ] Proxy applied to manager and live wallet.
-- [ ] Fail-closed on Tor/LWS failure.
-- [ ] Stale SOCKS port cannot be reused.
-- [ ] Proxy literals are validated without DNS; custom SOCKS5 declares an explicit
-      destination network and requires TLS for non-loopback LWS/RPC.
-- [ ] LWS uses the selected transport and rejects cross-network destinations.
-- [ ] VPN and custom-proxy modes are documented as trust shifts, not network anonymity.
-- [ ] No new unproxied network client or DNS path.
-- [ ] Runtime/network behavior marked unverified until CI/device testing.
-
-
-The current source guards validate full numeric proxy literals without InetAddress,
-canonicalize localhost, validate complete RPC hosts in both selection gates, invalidate
-missing Tor listeners and reject stale suspended authorization publication. Keep cancellation
-propagation. These guards cannot revoke an endpoint already returned, prove socket closure
-or provide authenticated SOCKS circuit isolation; see `docs/architecture/network-transport.md`.
-
-
-Onboarding ProxySettings delegates to the common editor; do not restore handler-level
-manual proxy mutation or independent legacy preference writes. TransportConfig.save must
-report Editor.commit failure; controller keeps the prior authoritative config, attempts
-network-only restoration and drops authorization. VPN loss invalidates generations; VPN
-reappearance alone does not authorize traffic. Preference-only changes preserve the current
-provider. These guards do not prove old native sockets have closed or per-app VPN routing.
-
-Probe external SOCKS5 endpoints with a bounded no-auth greeting and no destination request. A matching reply proves protocol readiness at that instant only, not provider identity or DNS safety.
+- [ ] Both products and profiles keep the expected startup policy.
+- [ ] The provider, destination, proxy strings and TLS checks agree.
+- [ ] No failed or stale operation authorizes an alternate route.
+- [ ] Trust reset, profile replacement, listener loss, cancellation
+      and failure of each write have regression coverage.
+- [ ] The app cannot infer a working route from a transport label.
+- [ ] Report unverified DNS, IPv6, TLS, bridge use, provider identity,
+      VPN coverage and socket lifetime separately from static checks.
 
 ## Connection and cancellation pitfalls
 
-Require the current wallet's applied transport authorization immediately before
-networked transaction construction or broadcast. Settings validity alone does
-not establish that wallet2 uses the selected provider. Treat that check as an
-entry guard and validate in-flight shutdown and DNS routing on a device.
+Keep one ordered Tor action consumer. Publish only validated loopback
+listeners for the active run. Embedded acquisition waits up to 60
+seconds. Failure releases the provider. On an unexpected daemon stop,
+invalidate the endpoint, rotate the run token and retry after ten
+seconds only while wanted. A failed start may leave a partial daemon.
+Keep the running guard set and request a confirmed stop.
 
-Run embedded Tor actions through one ordered consumer and tag listener events
-with the active run token. Intentional stop/dispose and daemon-off transitions
-rotate the token and clear the endpoint, so a late listener cannot republish a
-revoked port. On a transient embedded-Tor restart, reauthorize and reapply the
-new SOCKS endpoint only for the captured current wallet, profile, transport and
-LWS snapshot; any mismatch or failure leaves the wallet paused and offline.
-Never start Tor before PIN/profile authentication; do not derive pre-unlock
-network behavior from shared RPC or profile-specific LWS preferences. Verify
-stop/start order, same-port reuse and daemon-restart recovery on a device;
-static token checks do not prove runtime socket closure.
+`stop()` and `dispose()` enqueue work. Use `stopAndWait()` where
+confirmation matters. Never delete Tor directories after a timeout
+or failed action. Bound activity teardown. Clear the in-memory event
+list on startup, stop, disposal, lock, profile changes and wipe.
+Keep the foreground service nonsticky. Reject null starts and starts
+without a managed wallet. Recreate a canceled service scope when
+needed after task removal.
 
-Reject VPN authorization if default-network callback registration fails.
-Retry registration only on a later authorization attempt, check both registration
-and capability lookup failure, then replace a connected VPN without a gap. The old
-handle must stay invalid. A SOCKS destination on loopback belongs to the proxy, so
-require TLS for every custom-clearnet LWS destination. Normalize `localhost` to
-`127.0.0.1` and use locale-independent host canonicalization.
+On transient Tor restart, reauthorize only for the captured wallet,
+profile, route and LWS snapshot. Exercise same-port reuse and delayed
+events. Canceled acquisition or revalidation must invalidate the
+generation, release the provider and clear its endpoint.
+
+Reject VPN authorization if callback registration or capability lookup
+fails. Retry registration on a later authorization. Exercise loss,
+replacement without a gap and recovery. Reject the old network handle.
+VPN reappearance alone cannot authorize traffic. Verify socket behavior
+during the interval before Android reports a change.
 
 ## Restored transport settings and literal parsing
 
-Treat partially restored preferences as untrusted. A stale legacy SOCKS endpoint
-or a previous RPC hostname could route traffic to a different operator, linking
-sessions and exposing wallet metadata. Migrate only when the modern transport
-keys are absent. Unknown enums, wrong preference types and incomplete custom
-routes must fail validation before provider acquisition. An empty custom
-endpoint is the blocked editor state. Reading preferences must not rewrite them.
-Keep the legacy MAIN keys and current on-disk format unchanged; DECOY keys are
-separate. This check cannot detect replacement of a complete, internally consistent
-configuration. External provider modes are probed for loopback unauthenticated SOCKS5;
-I2P Java package presence is rechecked on reconnect. Provider endpoints are not
-cryptographically identified.
+Preserve MAIN's legacy keys. DECOY uses separate `decoyNetwork*`
+and active node keys. The catalog, cache, logs and Tor directories
+remain shared. Migrate legacy MAIN settings only if all modern route
+and selection keys are absent. A decoy with only node-selection flags
+can use the embedded default. Reject unknown enums, wrong types,
+partial routes and invalid proxies before acquisition. An empty
+custom endpoint represents blocked settings. Do not rewrite preferences
+during reads. Complete record replacement can escape these checks.
 
-Check the same raw proxy literal at validation and acquisition. Bound the text
-before splitting it, allowing 47 characters for bracketed IPv6 with a dotted
-tail. Android and Compose may already have allocated the source string.
-Exercise valid IPv6, nested brackets, an old proxy alongside a partial modern
-record and explicit recovery in both flavors. Device checks still need to
-confirm no DNS or connection attempt before recovery. Roll back the reader
-change without migrating data and keep malformed records offline.
+Use the same raw proxy input at validation and acquisition. Bound it
+at 47 characters before splitting. Exercise bracketed IPv6 with a
+dotted tail, nested brackets, zones, numeric lookalikes and
+`localhost` normalization to `127.0.0.1`. Validate without DNS and
+use locale-independent case conversion for node names.
 
-Use TransportConfig.matchesAppliedProxy and LwsConfig.matchesSession around
-native login. Match the exact acquired listener, saved profile and HTTP scheme.
-Review the wallet2 connector and WalletImpl locality checks for DNS leakage.
-Exercise bridge routing through the configured external Tor provider.
-Embedded Tor has no bridge settings. For LWS, use the
-[session checks](../monero-lws/SKILL.md) before disclosing the view key.
-Provider availability alone cannot authorize a different server.
+Check `TransportConfig.save` commit results. A failed write can change
+in-memory values. Keep the previous authoritative policy, attempt to
+restore just the captured profile's network settings and invalidate
+authorization. Test a stale legacy proxy beside partial modern settings
+and explicit recovery in both products. Roll back a reader change
+without migrating data and keep malformed records offline.
 
 ## Maintenance & Continuous Learning
 
-When a provider changes, update the route matrix and trace authorization from
-acquisition through loss and reconnect. Keep DNS and packet observations
-separate from policy checks.
-
-Review the [route matrix and observer limits](../../../docs/architecture/network-transport.md)
-and apply the [documentation procedure](../documentation/SKILL.md).
+Update the [route matrix](../../../docs/architecture/network-transport.md)
+and [user guide](../../../docs/user/networking.md) when a provider
+changes. Embedded Tor has no bridge settings. Review external bridges
+on the selected provider and require controlled observations before
+claiming DNS behavior, socket closure or circuit isolation. Apply the
+[documentation procedure](../documentation/SKILL.md).

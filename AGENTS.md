@@ -2,141 +2,139 @@
 
 ## 1. Mission and scope
 
-ANONERO builds two Android Monero wallets from one Kotlin and C++ codebase.
-Protect anonymity first. Preserve privacy, fund safety and key integrity
-throughout. Never claim these properties from static inspection or passing
-tests alone. Stop and report a conflict before weakening any safeguard.
+Protect anonymity first. Preserve privacy, key integrity, recoverability
+and fund safety. Stop and report a conflict before weakening any safeguard.
+ANON can spend. NERO is view-only and can prepare unsigned payments. Keep
+both package IDs, signers, storage boundaries and exchange formats intact.
 
-Read this entry point for every prompt. The safety rules apply everywhere.
-Follow the closest directory instructions, then relevant skills, then
-general conventions. A narrower scope can add restrictions. Read the
-[operating guides](.agents/README.md) for the applicable work before editing.
-
-Start the [coordination procedure](.agents/skills/agent-coordination/SKILL.md)
-for each independent prompt. Use §9 for the completion gate.
+Read this entry point for every prompt. Start the
+[coordination procedure](.agents/skills/agent-coordination/SKILL.md) and
+check the [task register](.agents/TASKS.md) before assigning work. The
+root safeguards apply everywhere. Read the closest directory instructions
+and matching [skills](.agents/SKILLS.md) before editing. Narrower scopes
+can add restrictions. See §9 for the completion gate.
 
 ## 2. Find the implementation
 
-- [app/AGENTS.md](app/AGENTS.md) covers Kotlin, Compose, services and
-  profiles. ANON spends. NERO is view-only and can prepare unsigned
-  payments. Preserve the two package IDs, signers and exchange formats.
-- [app/src/main/cpp/AGENTS.md](app/src/main/cpp/AGENTS.md) governs JNI.
-  Keep one managed wallet and one native library. Use wallet2 for
-  transaction construction, signing and light wallet sessions.
-- [external-libs/AGENTS.md](external-libs/AGENTS.md) covers the pinned
-  submodule, patches and native archives. Verify the [dependency record](docs/architecture/dependencies.md)
-  against the gitlink, manifests and build scripts before updating pins.
-- [.github/workflows/AGENTS.md](.github/workflows/AGENTS.md) governs CI,
-  artifact custody, signing and draft staging.
+| Area | Instructions | Technical reference |
+| --- | --- | --- |
+| Kotlin, Compose, services, profiles | [app/AGENTS.md](app/AGENTS.md) | [Android lifecycle](docs/architecture/overview.md) and [UI](docs/architecture/design-system.md) |
+| JNI and native handles | [app/src/main/cpp/AGENTS.md](app/src/main/cpp/AGENTS.md) | [Ownership and callbacks](docs/architecture/jni-boundary.md) |
+| Monero, monero-lws and native build | [external-libs/AGENTS.md](external-libs/AGENTS.md) | [Pins](docs/architecture/dependencies.md) and [patches](external-libs/patches/README.md) |
+| CI, signing and draft staging | [.github/workflows/AGENTS.md](.github/workflows/AGENTS.md) | [Job and artifact contracts](docs/build-and-release.md) |
 
 ## 3. Engineering constraints
 
-Apply the [engineering rules](.agents/engineering.md) to code and dependency
-work. Keep Android 10 (API 29), both ARM ABIs, Kotlin for Android, C++ for
-native work and JNI as the only boundary. No new Java or Rust, alternate
-runtime, Google Play Services or publication to Google Play. Prefer upstream
-Monero and monero-lws code. Keep Android changes in separate patches.
-Preserve notices, authorship, licenses and obligations for linked code.
+Follow the [engineering rules](.agents/engineering.md). Preserve Android
+10 (API 29), both ARM ABIs, Kotlin, C++ and the JNI boundary. No new
+Java, Rust, alternate runtime, Google Play Services or publication to
+Google Play. Keep one managed wallet and one native library. Use wallet2
+for construction, signing and light sessions. Prefer upstream operations,
+record local native changes as patches and verify pins against the
+gitlink, manifests and build scripts. Preserve authorship, notices,
+licenses and distribution obligations.
 
 ## 4. Wallet safety
 
-Read [wallet safeguards](.agents/wallet-safety.md) before touching wallet,
-UI, storage, network or security boundaries. Document the asset, adversary,
-linkability, data flow, failure modes, mitigations, remaining risks,
-compatibility, regression evidence and rollback **before** editing.
+Read [wallet safeguards](.agents/wallet-safety.md) before changing
+wallet, UI, storage, network or security boundaries. Record assets,
+observers, linkability, data flows, failures, mitigations, remaining
+risks, compatibility, regression evidence and rollback **before** editing.
 
-- Never disclose seeds or spend keys to services. Keep credentials, wallet
-  data and identifying metadata out of diagnostics and fixtures.
+- Keep secrets, wallet data and identifying metadata out of diagnostics
+  and fixtures. Never send seeds or spend keys to services.
 - Fail closed on missing keys, unknown spend state, authentication, TLS,
   proxy or route failure. Keep embedded Tor as the default. No silent
-  fallback, external DNS bypass or unapproved network path.
-- Treat LWS as untrusted. Bind view-key disclosure to explicit consent,
-  profile and exact endpoint. Never silently change servers.
-- Isolate main and decoy state. Preserve lock behavior, authenticated
-  backups, legacy readers, native ownership and atomic result conversion.
+  fallback, external DNS bypass or unapproved connection.
+- Bind view-key disclosure to explicit consent, profile and exact
+  endpoint. Treat LWS as untrusted. Never silently change servers.
+- Isolate MAIN and DECOY. Preserve lock behavior, authenticated backups,
+  legacy readers, native ownership and atomic result conversion.
 
 ## 5. Build, test and evidence policy
 
-Local work is static only. Never compile, run tests, invoke Gradle, CMake,
-Ninja, make, containers, adb or emulators. You may write tests for authorized
-CI. Human build instructions do not grant execution permission.
+Local work is static only. Never compile, run tests or invoke Gradle,
+CMake, Ninja, make, containers, adb or emulators. You may write tests
+for authorized CI. Human build instructions grant no execution rights.
 
-Use [verification and change control](.agents/verification.md) for static
-checks, diagnosis and evidence. Review historical successes, failures,
-cancellations and later stages. Trace warnings to their source, search for
-related failures and add regression coverage. Never silence a failing gate.
-Separate verified static facts, inferences and unverified behavior.
+Use [verification and change control](.agents/verification.md) to trace
+warnings, failures, cancellations and skipped stages. Check related
+patterns and add regression coverage. Never silence a failing gate.
+Separate static facts, inferences and verified results. Neither tests
+nor source inspection prove anonymity, privacy or security.
 
 ## 6. GitHub Actions
 
-Keep repository workflows manual via `workflow_dispatch`. Inspect existing
-runs with `gh run list` and `gh run view`. Follow a run with `gh run watch`
-only within the requested scope. Observation grants no write permission.
-Require explicit approval for each dispatch, retry, cancellation, deployment
-approval, signing, publication or protection change. Bind evidence to the
-exact commit and attempt. Use the [release procedure](.agents/skills/releases/SKILL.md)
-before any distribution decision.
+Keep repository workflows manual via `workflow_dispatch`. Inspect
+history with `gh run list` and `gh run view`. Use `gh run watch` only
+when following is in scope. Match evidence to the exact SHA and attempt.
+Require explicit approval for each dispatch, retry, cancellation,
+deployment approval, signing, publication or protection change.
+Follow the [release procedure](.agents/skills/releases/SKILL.md) before
+any distribution decision.
 
 ## 7. Documentation map
 
-Use the [human index](docs/README.md) for product facts and
-[skill catalog](.agents/SKILLS.md) for procedures. Check [open validation](docs/development/validation.md#failure-and-recovery-scenarios)
-and [device coverage](docs/development/validation.md#device-matrix) before assuming work is complete.
+Use the [operating guides](.agents/README.md) for procedures and the
+[human index](docs/README.md) for product facts. Distinguish published
+[release evidence](docs/reference/release-history.md) from source changes
+and the [validation plan](docs/development/validation.md).
 
 ## 8. Git and distribution
 
 ### 8.1 Mandatory authorization
 
-Permissions apply only to the current task and named operations. Never
-infer consent from earlier prompts, silence, automation or an instruction
-to continue. Require explicit approval for each commit (including amend),
-push, tag creation or publication, draft and public release. Apply the same
-rule to API, CLI and indirect operations. Use the [approval checklist](.agents/verification.md#81-mandatory-authorization)
-if permission is missing. Preserve unrelated work and leave unauthorized
-changes uncommitted.
+Work on `main` only. Never create release branches, rewrite published
+history or force-push. Preserve unrelated work. Each commit or amend,
+push, tag creation or publication, draft and public release needs explicit
+user authorization for this task and operation, including API or
+indirect equivalents. Silence, previous approvals and successful CI grant no
+rights. Use the [approval checklist](.agents/verification.md#81-mandatory-authorization)
+when approval is needed. Leave unauthorized changes uncommitted.
 
-Work on `main` only. Never create release branches. Use the configured
-identity, small thematic commits and US English messages. Never credit an
-agent as author or coauthor. Use immutable annotated `v<SemVer>` tags on
-main. Verify the exact signed artifacts, device evidence and required
-checks before public distribution. A successful workflow grants no rights.
+When authorized, use the configured identity, small thematic commits
+and US English messages. Never credit an agent as author or coauthor.
+Use immutable annotated `v<SemVer>` tags on verified commits of `main`.
+Verify the exact signed artifacts, device evidence and required checks
+before public distribution.
 
 ## 9. Execution and completion gate
 
-Parallel work is limited to one independent prompt at a time. These
-instructions govern agent behavior. They cannot control the host queue.
-
-1. Process independent prompts one at a time in arrival order. Never start,
-   plan or delegate a later prompt until this one closes. Apply corrections
-   to current work immediately and notify affected workers. Honor explicit
-   cancellation and account for partial work.
-2. Always launch multiple read-only subagents for initial reconnaissance
-   when supported. Collect all findings before planning writes. Distribute
-   substantial implementation, using successive batches when necessary.
-   Give each component one writer. Subagents may work concurrently.
-3. Maintain a task register. All workers inherit the same limits and
-   permission boundaries. Only the main agent can perform authorized
-   Git or remote writes. Require explicit delegation for descendants.
-4. Query every worker and descendant. Wait for all to finish, collect and
-   review every report, file and artifact, resolve conflicts, finish missing
-   work and integrate compatible results. Obtain independent cross-review.
-5. Recheck corrections and the complete diff against a quiet worktree.
-   Verify requirements, documentation, secrets, compatibility, unrelated
-   changes and cleanup. Account for all processes and evidence gaps.
-6. Confirm no active workers or descendants and close them where supported.
-   Report verified results, changes, blockers and host limitations. Never
-   claim incomplete work as finished or hand it to another prompt. If the
-   host cannot stop an unresponsive worker, follow the blocked-worker
-   procedure and report its ID and status. Never treat a timeout as success.
+1. Treat each independent prompt as a unit in arrival order. Never start,
+   plan or delegate a later queued prompt before the current one and all
+   its workers finish. This governs agent behavior within host controls.
+2. Compatible instructions accumulate. Recover earlier unfinished tasks
+   into active work. Apply corrections immediately, honor cancellations,
+   preserve partial work and notify affected workers. Never recover an
+   expired permission.
+3. Launch multiple independent read-only subagents for initial
+   reconnaissance when supported. Collect all findings before planning
+   writes. Agree on shared interfaces, distribute substantial work and
+   run independent tasks in parallel. Give each component one writer.
+   Reassign free workers in successive batches.
+4. Maintain [TASKS.md](.agents/TASKS.md) across assignments, compaction
+   and handoff. Retain every outcome. Workers inherit all restrictions.
+   Require explicit delegation for descendants. Each parent must report
+   them, wait for them and integrate their results before finishing.
+   Only the main agent may perform authorized Git or remote writes.
+5. The main agent owns integration and final review. Query and wait for
+   every worker and descendant. Inspect each report, change and artifact,
+   resolve conflicts, finish missing work and obtain independent review.
+   Recheck corrections and the complete diff against a quiet tree.
+6. Confirm no active workers, descendants or unexplained jobs remain.
+   Close finished workers where supported. Reconcile the register and
+   report evidence, gaps and host limits. A timeout never proves closure.
+   Follow the [blocked-worker procedure](.agents/skills/agent-coordination/SKILL.md#failure-blocked-and-timeout-handling)
+   if needed. Never present incomplete work as finished.
 
 ## Continuous Agent & Skills Maintenance
 
-For every relevant change apply the [documentation skill](.agents/skills/documentation/SKILL.md).
-Review user and developer guides, root and scoped instructions,
-[SKILLS.md](.agents/SKILLS.md) and relevant `SKILL.md` files, architecture,
-build, dependencies, compatibility matrices, threat model,
-validation plan, open checks and changelog. Update affected facts only. Never add
-filler. Stale documentation blocks completion.
+Apply the [documentation skill](.agents/skills/documentation/SKILL.md)
+to every relevant change. Review the affected human guides, root and
+scoped AGENTS files, [SKILLS.md](.agents/SKILLS.md), matching SKILL.md
+files, architecture, build instructions, dependencies, compatibility,
+threat model, open tasks, validation plan and changelog. Update affected
+facts only. Stale documentation blocks completion.
 
 Run `python3 scripts/validate-agent-knowledge.py --scope worktree` before
 review. Inspect AK004 manually. See the [validation contract](.agents/validation.md)

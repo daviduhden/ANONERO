@@ -1,245 +1,256 @@
 ---
 name: monero-wallet
-description: "Use when implementing or reviewing Monero wallet behavior: create and restore, accounts and subaddresses, balances and history, UTXOs and coin control, transaction construction, fees, signing, key images and outputs, synchronization, or wallet file lifecycle."
+description: "Use for wallet creation and recovery, account ownership, subaddresses, outputs, payment review, signing, key-image exchange, synchronization and wallet file lifetime in ANON and NERO."
 ---
 
 # Monero wallet behavior
 
 ## When to use
 
-- Wallet creation, seed restore, passphrase, restore height, or wallet file lifecycle.
-- Accounts, subaddresses, labels, balances, history, notes, transactions.
-- UTXO listing, freeze/thaw, coin control, send, sweep, pay-to-many, fee estimate.
-- Message signing/verification, key-image/output export/import, unsigned/signed
-  transaction exchange.
-- Sync, background sync, light-wallet mode, or daemon connection behavior.
-
-Do not use for UI-only changes, Keystore/PIN internals, or Tor proxying; use the
-matching skill.
-
-## Anonymity properties and limits
-
-Monero supplies ring signatures, stealth addresses, and confidential amounts. ANONERO
-supports anonymity by avoiding intentional subaddress reuse, exposing freeze/thaw and coin
-control, keeping wallet2 as the transaction authority, and offering airgapped signing.
-These are linkability-reduction measures, not guarantees:
-
-- Pay-to-many reduces the number of transactions but still links the outputs in one set.
-- Coin control can reduce unintended input linkage only when the user chooses inputs
-  correctly; incorrect selection can worsen linkability.
-- No intentional subaddress reuse is a wallet policy; external addresses, exchange
-  records, and on-chain graph analysis remain outside its control.
-- Sign/verify and message features provide authenticity, not anonymity.
-- Transaction construction, fees, and ring size must remain wallet2 behavior.
+Use this procedure for wallet2 operations and their Android callers.
+Include labels, balances, history, notes, freezes, fees, message
+signatures and background refresh. Pair it with the
+[JNI procedure](../native-jni/SKILL.md) for native changes and the
+[credentials procedure](../cryptographic-security/SKILL.md) for PIN,
+backup and Keystore changes.
 
 ## Read first
 
-- `AGENTS.md`
-- `app/AGENTS.md`
-- `app/src/main/java/dev/uhden/model/Wallet.kt`
-- `app/src/main/java/dev/uhden/model/WalletManager.kt`
-- `app/src/main/java/dev/uhden/model/Coins.kt`
-- `app/src/main/java/dev/uhden/model/CoinsInfo.kt`
-- `app/src/main/java/dev/uhden/model/TransactionHistory.kt`
-- `app/src/main/java/dev/uhden/model/TransactionInfo.kt`
-- `app/src/main/java/dev/uhden/model/PendingTransaction.kt`
-- `app/src/main/java/dev/uhden/model/UnsignedTransaction.kt`
-- `app/src/main/java/dev/uhden/model/SigningSummary.kt`
-- `app/src/main/java/dev/uhden/services/AnonWalletHandler.kt`
-- `app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt`
-- `app/src/main/java/dev/uhden/ui/onboard/OnboardViewModel.kt`
-- `app/src/main/java/dev/uhden/util/MoneroAmount.kt`
+Read the [root](../../../AGENTS.md) and [app](../../../app/AGENTS.md)
+instructions. In [the Kotlin source tree](../../../app/src/main/java/dev/uhden/),
+follow the relevant path.
+
+- For creation and recovery, read `ui/onboard/OnboardViewModel.kt`,
+  `model/WalletManager.kt`, `model/Wallet.kt` and `util/WalletProfiles.kt`.
+- For synchronization and ownership, trace `services/WalletState.kt`,
+  `services/AnonWalletHandler.kt` and `services/MoneroHandlerThread.kt`.
+  Inspect `model/Coins.kt`, `CoinsInfo.kt`, `TransactionHistory.kt` and
+  `TransactionInfo.kt` before changing snapshots.
+- For payment intent, read `ui/home/Send.kt`, `PayToMany.kt`,
+  `PaymentDraft.kt`, `graph/routes/SendScreenRoute.kt` and
+  `util/MoneroAmount.kt`. Follow construction through
+  `model/PendingTransaction.kt` or `model/UnsignedTransaction.kt`
+  to `ui/home/spend/ReviewTransaction.kt` and `model/SigningSummary.kt`.
+
+## Anonymity properties and limits
+
+A fresh subaddress reduces reuse. Labels, payment requests, exchange
+records and timing can still link parties. A multi-recipient payment
+can link recipients. Manual output selection can link previously
+separate activity. Signing a message associates text with an address.
+Specify which identifiers each participant learns. Do not promise
+anonymity, even when signing offline.
 
 ## Invariants
 
-- Amounts are atomic units (`Long`) internally. Parse user input with
-  `MoneroAmount.parseExact`, never `Double` or `getAmountFromDouble`, for new code.
-  Reject zero, negative, over-precision, and overflow before constructing a
-  transaction.
-- Polyseed is 16 words; legacy mnemonics are 25 words. Passphrase handling and
-  restore height are wallet2 semantics; do not reimplement them.
-- Do not reuse subaddresses. Use `getLatestSubAddress` / `getNewAddress` and preserve
-  the existing “no subaddress reuse” behavior.
-- wallet2 is the authority for fee, ring size, output selection, change, and signing.
-  Do not add a local fee formula or consensus rule.
-- Multi-destination payments are one wallet2 transaction set, not several sends.
-  Validate destination/amount counts and use exact addition (`Math.addExact`).
-- Unsigned transaction review must use wallet2's `confirmationMessage` and
-  `SigningSummary`. Do not build review rows from advisory destination getters.
-- Sign the loaded `UnsignedTransaction` object (`UnsignedTransaction.sign`) when the
-  user reviewed that object. Do not silently reload and sign a different file.
-- Persist after mutation: `store()` after account/subaddress/label/note/freeze changes
-  and after transaction broadcast. Pause refresh before a backup copy and resume after.
-- Publish confirmed native broadcast acceptance before local refresh and storage.
-  Treat any subsequent recovery failure as a diagnostic, so it cannot invite resubmission.
-- View-only `nero` has no spend key. Use `viewOnlyBalance` paths and do not add spend,
-  decoy, or backup-export behavior.
-- Never log seeds, passphrases, wallet passwords, private keys, or full transaction
-  details in sensitive paths.
-
-## Persistence and payment ID checks
-
-- New wallet creation must rewrite the keys file after applying an explicit restore height
-  (managed and unmanaged paths both call `setPassword` after `setRestoreHeight`) so closing
-  and reopening preserves the requested height. A zero height keeps wallet2's generated
-  height and must still be positive.
-- Standard Monero payment IDs are 16 hexadecimal characters (64 bits); integrated-address
-  payment IDs are 64 hex characters. Keep instrumented helper tests aligned with the API.
+Only ANON holds spend authority. NERO can prepare payments. Neither
+app may relay an imported signed file. Keep wallet2 authoritative for
+output selection, fees, ring size, change and signatures. Keep secrets
+and transaction details out of diagnostics.
 
 ## Procedure
 
-1. **Identify the wallet2 operation.** Find the existing Kotlin method and JNI export.
-   If it does not exist, use `native-jni` and add the boundary carefully.
-2. **Trace the data flow.** UI -> ViewModel -> `WalletState`/`AnonWalletHandler` ->
-   `Wallet` -> JNI -> wallet2. Note whether the path mutates the wallet or disk.
-3. **Preserve value semantics.** Keep amounts atomic and exact. Keep direction,
-   account, and address indices as wallet2 indices.
-4. **Preserve transaction semantics.** Do not split a multi-destination payment,
-   change the output set, or substitute a locally computed fee.
-5. **Handle failure as failure.** A null/zero handle, empty txid, non-OK status, or
-   wallet2 error string must not be shown or treated as success.
-6. **Persist and refresh.** Call `store()`, `refreshHistory()`, and the appropriate
-   coin refresh after mutations.
-7. **Test pure logic in JVM.** Amount parsing, summary parsing, label rules, and
-   migration logic can be unit-tested. Wallet2 behavior needs CI/device evidence.
-8. **Check both flavors.** `anon` and `nero` differ in spend capability and balance
-   source.
+1. Trace the UI action through its ViewModel, wallet owner, Kotlin
+   wrapper, JNI export and wallet2. Identify mutations, suspension
+   points, file ownership and when the UI can report success.
+2. Capture `WalletState.accountOwner`, including wallet instance,
+   profile and major account index. Check `isCurrentAccount` before and
+   after native work and at the final user action. A Kotlin smart cast
+   cannot establish that the account is still current.
+3. Serialize construction, review loading, import, export, signing and
+   broadcast under the wallet network lock. A point-in-time ownership
+   check cannot prevent concurrent close. Do not hold this lock while
+   waiting for human approval.
+4. Reject invalid handles, non-OK status, nonempty native errors
+   and missing required results. Dispose a
+   failed pending object before publishing any wrapper.
+5. Check `store()` after mutations. Refresh affected history, outputs
+   and UI state. Separate native acceptance from local persistence
+   failure. Trace cancellation and recovery through both products.
+
+## Persistence and payment ID checks
+
+- Preserve wallet2 handling of 16-word Polyseed and 25-word legacy
+  wallets, passphrases and restore heights. For managed and auxiliary
+  creation, rewrite keys with `setPassword` after `setRestoreHeight`.
+  A zero requested height preserves wallet2's positive generated
+  height. Check the value after closing and reopening.
+- Reserve a managed path through successful native close. Callbacks
+  must see no active owner during close. Check both managed and
+  auxiliary reservations before removal. Preserve recovery files and
+  credentials on failed close or incomplete deletion. Pause refresh
+  around a backup copy and resume it only for the current wallet.
+- Distinguish the generated short ID from the explicit ID accepted
+  by Send. `NativeHandleFailureTest` expects 16 hexadecimal characters
+  from `Wallet.generatePaymentId()`. The `tx_payment_id` URI field
+  requires 64 hexadecimal characters and native validation. Reject
+  a separate ID when the address already carries one.
+- Normalize only the URI scheme boundary. Keep wallet2 address
+  validation. Reject duplicate recognized parameters and simultaneous
+  `payment_id` and `tx_payment_id`. An address change clears the ID.
+  An amount edit preserves it. Show the ID during review. Reject
+  explicit IDs in Pay to many.
+
+## Payment and recovery pitfalls
+
+### Send and Pay to many
+
+Use `MoneroAmount.parseExact` and signed atomic `Long` values. Reject
+zero, negative, over-precise or overflowing payments. Omitted or zero
+URI amounts leave the field empty. Only an explicit sweep with no
+entered amount can delegate the amount to wallet2. Check edits, scans
+and contradictions at submission as well as in the form. Display the
+actual wallet2 sweep amount.
+
+Capture one immutable request. Revalidate each ordered address and
+amount pair, count and `Math.addExact` total at submission. Preserve
+one wallet2 transaction set and the 16-recipient UI limit. A row scan
+must replace both fields. A general scan must never replace a filled
+row silently. Reject duplicate submissions, stale validation results
+and drafts that cross lock, account, profile or wallet changes.
+
+Resolve explicit outputs against a fresh snapshot for the captured
+account. Check every requested key image before JNI, including sweeps
+and multi-destination construction. Reject missing, duplicate,
+unavailable or overflowing selections. A failed lookup must never
+authorize an unrestricted sweep.
+
+### Review, sign and broadcast
+
+For a pending request, verify `PendingPayment.review` against the
+account, amount returned by wallet2, ordered recipients and payment
+ID. Require a single transaction. `ReviewRequest` captures draft kind,
+exact native wrapper identity and single-recipient amount in process
+memory only; clear it on lock/request loss. Check the exact wrapper
+from construction through review, export and commit. Exercise
+replacement before review opens as well as after it loads and reject
+wrong-kind or cross-role imports. Matching totals alone cannot
+establish identity. Switching from a manual coin selection in Send
+to Pay to many requires an explicit transition or carried selection;
+never imply the inputs were retained.
+
+For imported unsigned sets, use wallet2's `confirmationMessage`.
+Use `SigningSummary` for structured rows and show change separately.
+If the parser cannot render rows, review the complete nonblank
+wallet2 message. Never substitute advisory destination getters.
+Reject multiple transactions. Check that failures before replacement
+leave the valid draft intact. Exercise a blank or unreadable summary
+after the new wrapper takes the slot. Block approval, release the
+right object and never assume the displaced draft is still available.
+
+Block approval until the user can inspect all values. Check the
+session again immediately before the action. Sign the reviewed
+`UnsignedTransaction` instance and require storage before releasing
+the signed result. Keep reviewed validity separate from mutable
+native status after a failed sign or export. Check rejection feedback
+even when a coroutine catches a failure and returns normally.
+
+Only ANON can sign or broadcast. Publish accepted submission before
+local refresh and storage. A failed refresh must never invite another
+broadcast. Require explicit review before any new submission attempt
+and preserve unresolved outcomes for reconciliation.
+
+### NERO and QR exchange
+
+NERO has no spend key. Keep decoy, backup export, signing and broadcast
+unavailable. Validate version and fields with `NeroKeyPayloadCodec`.
+Keep seeds and node credentials out of previews and QR dialogs.
+
+- Check `hasUnknownKeyImages()` before using a view-only balance and
+  again before construction under the lock. After import, resume only
+  the unchanged request for the same owner. Revalidate its total and
+  preserve single submission.
+- Require a connected full node for key-image import. Keep the
+  scanner closed in LWS mode. Verify one decision for the displayed
+  endpoint, route, profile and session. Treat daemon trust as wallet
+  wide. Check concurrent native refresh, reset on every exit and
+  revocation if reset fails. A Kotlin lock alone cannot prove that
+  native refresh observed only the intended trust state.
+- Trace each direction in the [offline exchange](../../../docs/user/offline-signing.md).
+  Reject incompatible roles before mutating a wallet. Recipient
+  scanners must reject UR transaction imports. After explicit imports,
+  refresh history, outputs and `WalletState`, including on offline ANON.
+- Prepare the export only after its required approval. Replace stale
+  scratch data and verify the writer succeeded with a nonempty regular
+  file. Reject symbolic links. Bound animated QR reads and imports to
+  2 MiB. Preflight fragmentation and keep explicit file export available
+  when animation cannot be produced. Disable unavailable scan actions.
+- Recheck account, profile, lock and artifact identity when the picker
+  returns. Exercise interruption, late callbacks and partial writes.
+  Document that the external provider can retain a copy.
+- Keep signed-file relay disabled in both apps until wallet2 can verify
+  the actual recipients, amounts, fees, payment ID and change and submit
+  that same verified object. Signed export currently requires an
+  external broadcaster.
+
+### Receiving, account changes and history
+
+Request a fresh address through `WalletState.issueReceiveAddress` and
+`Wallet.issueSubaddress` in `ui/util/WalletExtensions.kt`. Opening
+Receive or asking for another address can allocate one. Recomposition,
+balance refresh and label edits must not allocate another. Keep the
+selected index tied to its account. Never infer an address is unused
+from an empty history.
+
+Check the native count against the highest observed indices, append
+once, confirm the count advanced by one, store and validate the
+address. Test false and throwing native results. Before copy, verify
+the displayed wallet, index, address and optional exact amount.
+Exclude labels and payer identifiers from payment requests.
+
+Keep one lazy history wrapper and one lazy output wrapper per wallet.
+Native refresh invalidates borrowed rows. Serialize refresh through
+the final JNI copy, load notes before publishing history and refresh
+only once on account selection. Failed refresh must never show the
+prior account's funds under a new index.
+
+Freeze and thaw must match one unspent row across all accounts by
+public key, transaction and internal index before and after the
+mutation. Check the observed flag. Publish the observed state and
+report failure if storage fails. Keep the active node in the catalog
+until another node becomes active.
+
+### Light wallet recovery
+
+Compare both scan heights, verify owned outputs, retain transfer
+indices and freeze state, and distinguish imported key images from
+possible server spends. Reconcile cross-account receipts separately
+from change. Invalidate fees on init and reject spending after an
+incomplete scan. Compare exact input images before dropping local
+broadcast reservations. Check omitted transactions, equal-value
+substitutions and stale pool entries. Follow the
+[LWS procedure](../monero-lws/SKILL.md) for wire and session checks.
 
 ## Static checks
 
+From the repository root, trace each match to its actual caller.
+
 ```sh
-grep -rn "getAmountFromDouble\|toDouble()\|Double" app/src/main/java/dev/uhden/ui app/src/main/java/dev/uhden/model
-grep -rn "createTransaction\|createSweepTransaction\|createTransactionMultDest" app/src/main/java
-grep -rn "store()\|refreshHistory()\|disposePendingTransaction" app/src/main/java/dev/uhden
-grep -rn "confirmationMessage\|SigningSummary" app/src/main/java/dev/uhden
-grep -rn "SWEEP_ALL\|Long.MAX_VALUE" app/src/main/java/dev/uhden
+rg -n 'getAmountFromDouble|toDouble\(|Double|Long.MAX_VALUE' app/src/main/java/dev/uhden
+rg -n 'createTransaction|createSweepTransaction|hasUnknownKeyImages' app/src/main/java
+rg -n 'store\(|refreshHistory\(|disposePendingTransaction' app/src/main/java
+rg -n 'confirmationMessage|SigningSummary|PendingPayment' app/src/main/java
 python3 scripts/check-jni-contract.py
 ```
 
 ## Completion criteria
 
-- [ ] No floating-point amount path added.
-- [ ] No subaddress reuse.
-- [ ] Anonymity effects and limits are documented for coin control, pay-to-many, and
-      airgapped flows.
-- [ ] wallet2 remains authoritative for fees, selection, and signing.
-- [ ] Unsigned review uses wallet2's confirmation summary.
-- [ ] Failure values cannot be mistaken for success.
-- [ ] Mutations persist and refresh.
-- [ ] `anon` and `nero` behavior considered.
-- [ ] No secret logging.
-- [ ] CI evidence required; static review is not fund-safety proof.
-
-
-Multi-recipient UI checks are bound to their address snapshot; submission recaptures and
-revalidates the full request, and preparation refuses concurrent requests. The app form's
-16-recipient bound does not replace wallet2 validation/fees. Freeze/thaw verifies the
-refreshed native flag and publishes observed state even if persistence later fails, while
-returning failure. Failed account snapshot refresh must not display prior-account funds
-under the new index. Use the retained auxiliary-wallet registry for backup/decoy files.
-
-Wallet construction paths must validate all explicit key images against a fresh output
-snapshot for the captured account, including sweep and multi-destination paths. Reject
-missing, duplicate, or unavailable outputs and overflowing totals before JNI. A failed
-lookup must never turn into an unrestricted sweep. Snapshot validation does not replace
-wallet2 selection or native lifecycle synchronization.
-
-A managed path is reserved from acquisition through successful native close.
-Callbacks see no active owner during close. Profile removal must check the managed
-and auxiliary reservations and preserve credentials on incomplete file deletion.
-
-Normalize only the payment URI scheme boundary. Reject duplicate recognized fields and
-keep wallet2 address validation. Standard Monero URIs use `tx_payment_id`; accept
-`payment_id` only as a documented alias, reject both together, and require the 64-hex long
-payment ID accepted by wallet2 `createTransaction`. Bind the payment ID into pending
-review and display wallet2's imported payment ID; reject a scanned payment ID in
-PayToMany rather than dropping it. Clear the scanned payment ID only when the address
-changes, not when the amount changes. Before publishing a spend export, remove stale
-artifacts and verify the new file is nonempty and regular. Bound QR reads and animated QR
-payloads (currently 2 MiB) independently from the document-export option, preflight UR
-fragmentation, reject non-regular/symlink scratch files, show file-only fallback text and
-disable the QR CTA when no UR can be produced, and check that the requesting wallet,
-profile, account and lock state are still current. Per-recipient PayToMany scanning rejects
-UR results before any wallet import; only the wallet-level scanner imports UR payloads.
-Wrap native import, export, signing, broadcast and review-state loading in the wallet
-network lock and refresh native coins after explicit imports even on an offline signer.
-Failed unsigned imports validate before disposing the existing draft; review state checks
-the active account owner and only marks reviewed validity after all session checks pass.
-
-## Payment and recovery pitfalls
-
-Keep signed-file relay disabled in both ANON and NERO until wallet2 validates the same
-object that will be submitted against reviewed recipients, amounts, fees, payment ID and
-change. ANON may sign a reviewed imported unsigned transaction and export the signed file
-for external broadcast only; label that limitation. For pending transactions, verify the
-reviewed wallet, account, profile and object are still current before starting an
-operation, reject multi-transaction pending sets for review, and keep the retryable
-reviewed validity separate from mutable native status after a failed sign/export attempt.
-A point-in-time check does not prevent a concurrent close. View-only QR key payloads use
-`NeroKeyPayloadCodec` with exact version/field validation; restore previews and QR
-dialogs must not expose seeds or node credentials.
-
-Allocate receive subaddresses on explicit requests, including opening Receive or
-requesting another address. A balance, label or history refresh can run repeatedly
-without a user asking to share a new address. Do not remove the active node from the
-catalog until another node is active. Capture
-the wallet and major index, append exactly once at the native count, confirm the
-count advanced by one, store successfully and validate the resulting address
-before showing it. An unpaid address may already have been shared. Never recycle
-it based on empty history. Refuse issuance if the known indices are ahead of the
-native count, and test false or throwing native results on device.
-
-Check status before configuring a managed wallet. Keep setup failures distinct
-from credential rejection. For pending payments, test equal totals with
-different addresses, amounts or order against PendingPayment.review. Reject
-stale accounts and missing request data. Sweeps use wallet2's resulting amount.
-For imports, show wallet2 change separately and require storage before
-releasing the signed file. Test rejection feedback even when the job returns
-normally after catching a failure.
-
-Use one lazy history wrapper and one lazy output wrapper per wallet. Native
-refresh deletes borrowed rows. Serialize refresh through the last JNI copy,
-load notes before publishing history, and refresh only once on account selection.
-Freeze/thaw must retain the displayed owner and match one unspent row across
-all accounts by public key, transaction and internal index before and after.
-Exercise a concurrent sync and account switch during mutation on both ABIs.
-
-Use WalletState.accountOwner for account actions. Capture the wallet, major
-index and profile before launching work. Check isCurrentAccount before and
-after native operations. For both single-recipient Send and Pay to Many, pass
-that same owner/index to construction and verify the exact pending wrapper on
-both sides of unsigned export. In NERO, preflight the same recipient total for
-key images before multi-destination construction; after importing key images,
-submit the unchanged form without relaxing the single-use draft guard.
-
-View-only multi-destination payments use the same wallet2 transaction set and
-`confirmationMessage` review as ANON, but signed-file broadcast stays disabled.
-Check `hasUnknownKeyImages()` before using NERO's view-only balance.
-When images are missing, require a trusted full node for import. In LWS mode
-explain that requirement and keep the scanner closed. After a successful
-key-image import, refresh history, outputs and
-`WalletState` before resubmitting the unchanged form; wallet2 still decides fees
-and selection. A nonzero native handle with non-OK status or a nonempty error
-string must be disposed and invalidated before any pending wrapper is published.
-
-When a stable Boolean captures a nullable account check, Kotlin can narrow
-the immutable owner after the validity guard. Keep the live session check
-at click time because the account can change after form validation.
-
-For light wallet refresh, compare both scan heights, verify owned outputs,
-retain transfer indices and freeze state, and distinguish imported key images
-from possible server spends. Reconcile cross-account receipts separately from
-change. Invalidate fees on init and reject spending from an incomplete scan.
-For local broadcasts, compare the exact input images before dropping the
-reservation. Check an omitted transaction, a substitute input of equal value
-and a stale pool entry after confirmation. Follow the
-[LWS procedure](../monero-lws/SKILL.md) for wire and session checks.
+- Check both flavors and all affected native owners. Document any
+  unresolved discrepancy between a released APK and source.
+- In authorized CI, cover amount parsing, URI ambiguity, scan
+  replacement, invalid outputs, equal totals with changed addresses
+  or order, masked review, QR bounds and import cancellation.
+- Verify reopen, account changes, concurrent refresh, failed storage
+  and close on both ARM ABIs using disposable wallets. Keep real
+  credentials and payment details out of diagnostics and fixtures.
+- Separate source inspection, added regressions and executed results.
+  Static review cannot establish fund safety.
 
 ## Maintenance & Continuous Learning
 
-Track account changes, reservation ownership and pending-wrapper disposal
-through the affected operation. Require disposable-wallet evidence before
-claiming balance or spend correctness.
-
-Review the [payment instructions](../../../docs/user/payments.md)
-and apply the [documentation procedure](../documentation/SKILL.md).
+Track account changes, reservation ownership and pending-wrapper
+disposal through the affected operation. Review the
+[payment instructions](../../../docs/user/payments.md) and
+[offline exchange](../../../docs/user/offline-signing.md) against the
+published tag. Label development differences explicitly. Apply the
+[documentation procedure](../documentation/SKILL.md).

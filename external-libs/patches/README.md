@@ -1,16 +1,17 @@
 # ANONERO Monero wallet-API patch series
 
-These patches extend the official Monero wallet API with support used by ANONERO's
-JNI adapter and related wallet-API surface. `apply.sh` applies 0001–0008 and 0011–0012 in lexical
-order with `git apply --index`. Apply against the pinned tree directly. Intermediate
-blob hashes from patch development may be absent from a shallow checkout.
-A rejected hunk must stop the build. The [Containerfile](../Containerfile) applies
-0009, 0010 and 0013 only to its source copy after nested submodule checkout.
+These patches extend the official Monero wallet API used by ANONERO's
+JNI adapter. [apply.sh](apply.sh) applies 0001–0008 and 0011–0012 in
+lexical order with `git apply --index` against the pinned tree.
+Intermediate blob hashes from patch development may be absent from a
+shallow checkout. A rejected hunk stops the build. The
+[Containerfile](../Containerfile) applies 0009, 0010 and 0013 only to
+its source copy after nested submodule checkout.
 
 ## Base
 
-- Repository: `https://github.com/monero-project/monero.git`
-- Commit: `618450bc6b3c9fc87f82156c9b6153f6af00b814` (v0.18.5.5)
+[Monero v0.18.5.5](https://github.com/monero-project/monero/tree/618450bc6b3c9fc87f82156c9b6153f6af00b814)
+at commit `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
 
 ## Origin and license
 
@@ -65,9 +66,10 @@ provided under Apache-2.0. It is not part of the `monero_c` series.
   `618450bc6b3c9fc87f82156c9b6153f6af00b814`.
 - The `monero_c` RandomX-fork context in `.gitmodules` was replaced with the
   official `tevador/RandomX` entry. ANONERO does not need the iOS RandomX fork.
-- No ANONERO application source, network, or consensus rule is changed. Patch 0004
-  extends Monero's encrypted account keys blob and keys-file JSON with Polyseed data;
-  existing-wallet compatibility requires native/device verification.
+- The adaptations in 0001–0007 leave the application sources and
+  Monero's network and consensus rules unchanged. Patch 0004 adds
+  Polyseed data to the encrypted account keys and keys-file JSON.
+  Verify existing wallets on both device architectures.
 - Safety-only corrections applied to the adapted patches: 0002 keeps the upstream
   `AUTO_LOCK_CMD` mutex acquisition and adds a clarifying comment, uses fixed UR
   error text/status, `unique_ptr` ownership for loaded UR transactions, and
@@ -96,11 +98,13 @@ provided under Apache-2.0. It is not part of the `monero_c` series.
   unaffected.
 - A `wallet_rpc_server` call-site update for the new preferred-input parameter, plus
   `CMAKE_CURRENT_SOURCE_DIR` paths so the submodule build does not touch the parent tree.
-- Enforced TLS for `https://` daemon/LWS addresses: wallet2's autodetect mode would
-  otherwise retry in cleartext when the TLS handshake fails. A true JNI `use_tls` flag
-  also forces TLS regardless of scheme. Plain `http://` endpoints use upstream autodetect
-  only when `use_tls` is false; `.onion`/`.i2p` endpoints use `http://` and rely on their
-  transport.
+- Patch 0008 requires TLS in `WalletImpl::doInit` for a case-insensitive
+  `https://` address or an explicit JNI `use_tls` flag. Autodetection
+  could otherwise retry in cleartext after a failed handshake. The
+  [route policy](../../docs/architecture/network-transport.md#choose-a-route)
+  permits HTTP on local Tor and I2P paths and on direct VPN loopback.
+  Remote custom proxies require TLS even for onion and I2P services.
+  The separate manager-level RPC client retains autodetection.
 
 ## Nested submodules
 
@@ -140,11 +144,17 @@ sync with the exclusions in `apply.sh`.
 
 ## Validation
 
-Review the complete series on the pinned base in native CI. Verify the nested
-submodule revisions and check that both `apply.sh` and the Containerfile
-recognize `struct CoinsInfo` and `viewOnlyBalance`. Check the TLS marker in
-`src/wallet/api/wallet.cpp` even when earlier patches are present. Require
-the native compile and Android link checks before accepting a new base.
+The early `CoinsInfo`, `viewOnlyBalance` and TLS markers can survive
+changes to later patches. The helper also checks 0011 and 0012 in
+reverse against the index. A checkout prepared for 2.4.0 can fail
+this check after the full-node trust change. Use a fresh checkout of
+the pinned tree to preserve any local changes in the old one.
+
+The markers and reverse checks cannot establish that every hunk in
+an existing tree matches. Verify the complete series on clean sources,
+compare nested submodule revisions and check native compilation,
+Android linkage and [LWS integration](../../docs/build-and-release.md#native-lws-verification).
+Collect [device evidence for both ARM targets](../../docs/development/validation.md#device-matrix).
 Review each patch's license and attribution before redistribution.
 
 ### Diagnostic policy for patched sources
@@ -158,10 +168,21 @@ silent during import, export, freeze and spending.
 
 ## Light wallet patches
 
-0011 adds the wire reader to the wallet target, extends the RPC fields, prevents
-implicit trust or local address probing in LWS mode, bounds HTTP reception and
-coordinates Wallet API access. 0012 adapts wallet2 login, scan, output validation,
-fees, ring requests and relay. Both contain local Apache-2.0 changes against
-BSD-3-Clause Monero sources. Preserve all upstream notices. The reader has a
-separate [binary notice](../../app/src/main/assets/licenses/monero-lws.txt).
-See the [endpoint contract](../../docs/architecture/light-wallet-server.md).
+[0011](0011-lws-client.patch) adds the wire reader to the wallet
+target, extends RPC fields, limits HTTP reception for the nine LWS
+paths and coordinates access to wallet snapshots. In the unreleased
+source, `WalletImpl::doInit` passes false for daemon trust for both
+RPC and LWS, skips address locality checks and selects the remote
+refresh interval. This differs from [2.4.0](../../docs/reference/release-history.md).
+The Android [key image import path](../../docs/architecture/network-transport.md#full-rpc-node)
+can still request temporary trust for a full node.
+
+[0012](0012-lws-outputs.patch) adapts wallet2 login, scan, output
+validation, fees, ring requests and submission. It revokes LWS
+authorization on proxy changes and offline transitions. See the
+[endpoint contract](../../docs/architecture/light-wallet-server.md)
+for response limits and the scope of the Linux fixture.
+
+Both contain local Apache-2.0 changes against BSD-3-Clause Monero
+sources. Preserve all upstream notices. The reader has a separate
+[binary notice](../../app/src/main/assets/licenses/monero-lws.txt).

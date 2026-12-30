@@ -1,282 +1,261 @@
 ---
 name: jetpack-compose
-description: "Use when changing ANONERO's Jetpack Compose UI: screens, navigation graphs, state collection, theming, reusable components, accessibility, or localized strings. Not for wallet, native, or service logic."
+description: "Use for ANONERO Compose screens, navigation, dialogs, state collection, Material themes, accessibility, responsive layouts and UI review. Include the matching wallet or service procedure for operations behind a control."
 ---
 
 # Jetpack Compose UI
 
 ## When to use
 
-- Adding or changing a Compose screen, component, dialog, bottom sheet, navigation
-  route, or theme token.
-- Fixing state collection, recomposition, back handling, accessibility, or layout.
-- Adding or changing user-visible text and translations.
-
-Do not use for wallet state, Tor/LWS, JNI, or cryptographic changes.
+Use this procedure for a changed screen, route, state transition,
+notification entry point, preview or shared component. Pair it with
+[Kotlin](../android-kotlin/SKILL.md) for lifetimes,
+[wallet privacy](../wallet-privacy/SKILL.md) for disclosure and lock,
+[Monero wallet](../monero-wallet/SKILL.md) for financial actions and
+[localization](../localization/SKILL.md) for visible and spoken text.
 
 ## Read first
 
-- `AGENTS.md`
-- `app/AGENTS.md`
-- `app/src/main/java/dev/uhden/ui/MainActivity.kt`
-- `app/src/main/java/dev/uhden/ui/home/graph/HomeGraph.kt`
-- `app/src/main/java/dev/uhden/ui/onboard/graph/OnboardingGraph.kt`
-- `app/src/main/java/dev/uhden/ui/home/graph/routes/HomeRoutes.kt`
-- `app/src/main/java/dev/uhden/ui/components/`
-- `app/src/main/java/dev/uhden/ui/theme/`
-- `scripts/check-i18n.py`
+Read [AGENTS.md](../../../AGENTS.md), [app/AGENTS.md](../../../app/AGENTS.md),
+the [design system](../../../docs/architecture/design-system.md) and
+[wallet safeguards](../../wallet-safety.md). Check the
+[task register](../../TASKS.md) for partial UI changes, missing strings
+and unresolved payment review checks. Compare published instructions
+against the release tag. The development tree can have different UI
+and cannot serve as evidence of released controls.
+
+Start under `app/src/main/java/dev/uhden/ui/`.
+
+- `MainActivity.kt` owns the root navigation controller and lock overlay.
+  `onboard/graph/OnboardingGraph.kt` handles setup. For an existing
+  wallet, `home/graph/HomeGraph.kt` chooses between a PIN route and
+  the retained wallet session.
+- `home/Home.kt` owns the inner controller. Check
+  `home/BottomNavigationItem.kt` and `home/graph/routes/HomeRoutes.kt`.
+  `TransactionsRoute` opens the overview. `WalletHistoryRoute` opens
+  history. Check the actual pop and single-top behavior on tab changes.
+- `components/` holds shared controls, QR rendering and scanning.
+  `theme/` defines color, type, shape and spacing. Read the component
+  and its callers before applying a change across screens.
 
 ## Invariants
 
-- `MainActivity` sets `FLAG_SECURE` for the whole window. Do not remove it, bypass it,
-  or create a screen that renders wallet data outside that window.
-- The lock screen overlay must stay above content until wallet background sync has
-  exited. Do not dismiss it optimistically on PIN entry.
-- All user-visible text comes from resources. Supported locales are base, `es-rES`,
-  `ru-rRU`, and `b+zh+Hans`. Preserve placeholders and use each locale’s plural rules.
-- Do not put seeds, passphrases, PINs, wallet passwords, or full sensitive data in
-  previews, `contentDescription`, test tags, or error text.
-- Keep navigation type-safe: use the existing serializable route classes in
-  `ui/home/graph/routes/` and `ui/onboard/graph/`.
-- State is hoisted. Composables render state and emit events; wallet and policy logic
-  stay in ViewModels/services.
-- Do not create a second source of truth with `remember { mutableStateOf(...) }` for
-  data already exposed by `WalletState`.
-- Use theme tokens and existing components; do not hardcode colors or one-off
-  typography unless the design system genuinely lacks a token.
-- Accessibility: actionable icons need a meaningful `contentDescription`; decorative
-  images may use `null` with a comment; touch targets should meet Material guidance.
+Keep `FLAG_SECURE` on the activity. Ensure dialogs and sheets that
+display sensitive data also use `SecureFlagPolicy.SecureOn`. Do not
+put secrets, recipients, amounts, private labels or QR payloads into
+navigation arguments, saved state, logs, test tags, error text or
+previews. Use synthetic data for previews and fixtures. Inspect
+semantics when hiding data. A mask alone cannot protect the underlying
+screen, semantics or confirmation action.
+
+Follow the [screen observation rules](../../../docs/architecture/design-system.md#observing-a-screen).
+Check the Koin owner and lifecycle at each `koinViewModel` and
+`koinInject` call. Inspect any use of `collectAsState` during lock,
+backgrounding and resumption. Avoid detached observers, stale
+LiveData reads in callbacks and duplicate copies of wallet state.
+Keep policy, storage, native calls and wallet mutation in the owning
+service or ViewModel. Revalidate each callback after a wait.
 
 ## Procedure
 
-1. **Locate the route and graph.** Find the existing route in `HomeRoutes.kt`,
-   `HomeGraph.kt` or `OnboardingGraph.kt`. Reuse the route pattern.
-2. **Identify the ViewModel.** Use `koinViewModel`/`koinInject` as the surrounding
-   screens do. Do not instantiate a repository or wallet directly in a composable.
-3. **Collect state correctly.** Use `collectAsState` or `asLiveData().observeAsState`
-   consistent with the screen. Keep `remember` only for ephemeral UI state (dialog
-   visibility, text field buffer).
-4. **Add resources.** Follow the [localization procedure](../localization/SKILL.md)
-   for every catalog, plural quantity and product label. Translate complete
-   sentences and pass values as arguments. Keep technical/product terms consistent across locales:
-   Spanish `monedero`, `frase de paso`, `modo discreto`; Russian `подадрес`,
-   `PIN принуждения`, `seed-фраза`; Chinese `查看密钥`, `密钥映像`, `明网`,
-   `代币控制`. Do not translate identifiers, protocol tokens, or backup formats.
-5. **Handle lifecycle/back.** Use `BackHandler` where the screen owns a destructive or
-   multi-step flow. Do not leave a completed transaction screen one tap away from
-   re-sending.
-6. **Secure dialogs.** Use `DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)`
-   for secret-entry dialogs, as `SecureWipe.kt` does.
-7. **Preview safely.** Previews must not include real addresses, balances, seeds, or
-   decoy state. Use synthetic values.
-8. **Static validation.** Run `python3 scripts/check-i18n.py`. The guard checks locale
-   key/plural parity, required plural quantities, placeholder counts and format
-   syntax, possible unchanged English prose, unresolved `R.string`/`@string`
-   references, and hardcoded prose in Compose/notification/XML literals (including
-   multiline and interpolated labels). Unsupported locale resource directories fail.
-   Do not run Compose or an emulator locally.
+1. Trace the entry route, visible action, account and flavor. Identify
+   the owner of the input, asynchronous job and terminal result. Use
+   existing Koin bindings. Check every shortcut and alternate entry.
+2. Document what survives rotation, lock, backgrounding and process
+   death. Use process-memory route tokens via `ProcessRoutePayloads`.
+   Treat a missing token or restore URI as expired. Invalidate sensitive
+   payloads on explicit exit, completion, lock and owner change. Routine
+   composition disposal can also occur during recreation.
+3. Guard work before dispatch. Check immutable inputs, list length and
+   order, wallet, profile, account and lock again before mutation and
+   publication. Drop stale results after edits. Capture the particular
+   note and receipt before writing. Surface failures in localized state.
+4. Provide separate loading, empty, unavailable, stale, failure, retry
+   and completion states where applicable. Keep progress truthful.
+   Do not infer completion from an absent value, a ready route or a
+   coroutine returning. Retry only when the operation is safe to repeat.
+5. Define Back and cancellation for each step. Consume Back during
+   irreversible work. Preserve recovery after partial failure. Prevent
+   duplicate launches, callbacks and navigation. Verify that returning
+   to a completed flow cannot resubmit.
+6. Review keyboard, touch, screen reader and switch access with all
+   localized labels. Use the existing visual system. Inspect source and
+   regression coverage before requesting runtime evidence.
 
 ## Static checks
 
 ```sh
+ui=app/src/main/java/dev/uhden/ui
+rg -n 'rememberSaveable|rememberTextFieldState|onDispose' "$ui"
+rg -n 'BackHandler|DialogProperties|ModalBottomSheet|FLAG_SECURE' "$ui"
+rg -n 'contentDescription|stateDescription|liveRegion|semantics' "$ui"
+rg -n 'Text\(|toastState\.show|showSnackbar|@Preview' "$ui"
 python3 scripts/check-i18n.py
-grep -rn 'Text("' app/src/main/java/dev/uhden/ui
-grep -rn 'contentDescription = "' app/src/main/java/dev/uhden/ui
-grep -rn 'contentDescription = null' app/src/main/java/dev/uhden/ui
-grep -rn 'toastState.show("' app/src/main/java/dev/uhden/ui
-grep -rn "FLAG_SECURE" app/src/main/java
 ```
 
-Review any `contentDescription = null` to confirm the element is decorative.
+Check decorative exceptions, screen transitions and in-flight work by
+hand. The catalog guard cannot establish runtime layout, contrast,
+focus order or the safety of a delayed callback.
 
 ## Visual system, states and localization
 
-Define the complete Material scheme in `ui/theme/Theme.kt`; do not leave baseline
-purple surfaces or use `secondary` as a dialog background. Keep `surfaceContainer*`,
-`onSurfaceVariant` and `outline` neutral and contrast-checked in light and dark. Use
-`CenteredAlertDialog` for dialogs so IME insets and bounded scrolling are shared;
-sensitive bottom sheets must set `ModalBottomSheetProperties(securePolicy =
-SecureFlagPolicy.SecureOn)`. Use the passed scaffold modifier/padding in screens
-that are hosted by bottom navigation; apply `imePadding()` and scroll to forms.
+Use `AnonNeroTheme` and the complete Material 3 color scheme. Pair
+surface and foreground roles. Avoid default purple surfaces and
+secondary-colored dialog backgrounds. Check light, dark, OLED, system
+night changes and edge-to-edge bars. Use body styles for prose, title
+styles for headings and Roboto Mono for aligned amounts and identifiers.
+Check contrast in all states including disabled and error content.
 
-Every data screen must expose explicit loading, empty, failure and retry states;
-never derive "loading" only from a null value or leave a blank body under an empty
-title. Give fields and top bars localized titles/labels, announce PIN/validation
-errors with a live region, distinguish backspace from long-press clear, and mark
-selected option rows with `selectable(role = Role.RadioButton)` plus a passive
-radio control. Replace hidden gesture-only actions with a visible control or an
-accessibility action. Give daemon/connection dots a status `contentDescription` and
-use text/icon feedback for status, not color alone. PIN keypad cells need button role;
-sweep and amount errors belong in the amount/mode controls, not only behind a
-disabled button. Restore/error screens must consume Back while busy and return to
-the prior step; onboarding completion navigates directly to `HomeScreenRoute()`,
-while route payloads are removed on explicit back/completion rather than composition
-disposal. Keep Spanish (`monedero`, `frase de paso`, `modo discreto`), Russian
-(`подадрес`, `PIN принуждения`, `seed-фраза`) and Chinese (`查看密钥`, `密钥映像`,
-`明网`, `代币控制`) terminology consistent and avoid concatenating translated
-sentence fragments into titles. Use 24-hour log timestamps and plural resources for
-dynamic counts. Render default subaddress/account labels and dates/times from resources
-or locale-aware formatters rather than persisting English or fixed-order dates;
-compose multi-part messages from one formatted template; map import/parse failures to
-typed resource IDs instead of displaying `Throwable.message`. Add generic accessibility
-descriptions to QR canvases and the camera preview, and a digit-count state description
-to PIN dot rows; never put payloads or PIN values in semantics. Verify long translations,
-320 dp width, 200% font scale and TalkBack on device, plus landscape for non-locked
-Compose dialogs/previews where applicable; static checks cannot
-prove layout or contrast.
+Use `WalletLayout` tokens and `walletContentWidth()` for a centered
+reading column. Apply host scaffold padding and insets once. Keep forms
+scrollable with the IME open. Let action rows wrap and targets grow
+beyond the 48 dp minimum. The manifest requests portrait. Check short
+windows, large displays and resizing. Never assume a fixed orientation
+or infer hinge avoidance, a navigation rail, dual panes, dynamic color
+or Expressive motion from a width cap. For adaptive changes, keep the
+same destination and owner, respect reduced motion and keep confirmation
+fields and QR codes on a single unobstructed surface.
+
+Use `CenteredAlertDialog` for standard notices and confirmations.
+Preserve the caller's dialog properties, enabled state and destructive
+styling. Keep dismiss before confirm in the centered action slot.
+Use explicit hidden and expanded sheet anchors where partial expansion
+is disallowed. Keep the two ANON restore choices in one centered,
+scrollable column. NERO goes directly to view credential import.
+Center standalone network actions without moving toolbar controls.
+
+- Use one accessible toggle or radio action per settings row. Give the
+  row its role and make the child control passive. Label actionable
+  icons once. Document decorative null descriptions. Use `a11y_back`
+  for Back. Provide an accessible alternative for gesture-only actions.
+- Announce errors through a live region. Expose status with text or
+  labeled icons, including connection indicators. Place validation
+  beside the incorrect field. Do not rely on color, vibration or a
+  disabled button alone. If using `ShakeController.shake(view)`,
+  assign `shakeConfig` before haptics.
+- Check `onboard/PinPad.kt` from setup and unlock. Expose button roles.
+  Distinguish backspace from long-press clear. Draw dots by count with
+  `repeat`. Announce length only. Hide shortcuts in both layout and
+  semantics while throttled or before the minimum length.
+- Use localized titles, placeholders, dates, counts and fallback labels.
+  Keep generic descriptions for QR codes and camera previews. Never
+  include encoded content or private input in accessibility labels.
 
 ## Lifecycle and UI state checks
 
-- A `ShakeController.shake(view)` convenience overload must assign `shakeConfig` before
-  haptics so `Modifier.shake` actually animates. Do not leave discarded configuration or
-  unreachable dialog branches and dead callbacks in screens, and remove any string
-  resources that become orphaned so both flavors stay at zero lint warnings.
-- Prefer collected Compose state over a ViewModel LiveData `.value` read inside a callback.
-  For receive addresses, save the selected subaddress fields with `rememberSaveable` keyed by
-  account and retain them across lock/unlock instead of issuing on every effect restart.
-- Onboarding node setup must consume system Back while saving, roll back only keys that
-  existed before the attempt, and clear saved host credentials on explicit empty-host
-  submission. LWS failure rollback restores host, port, TLS and enabled state together.
-- Decoy creation and duress changes need a synchronous latch before launching IO. Keep an
-  unacknowledged decoy seed in a ViewModel across lock/configuration changes and display it
-  only after PIN verification.
-
-## Completion criteria
-
-- [ ] Route/graph wiring is consistent with existing navigation.
-- [ ] State comes from the existing owner; no duplicated wallet state.
-- [ ] All text and placeholders exist in every supported locale.
-- [ ] Accessibility labels are meaningful.
-- [ ] `FLAG_SECURE` and lock-screen behavior are intact.
-- [ ] Destructive/completed flows cannot be re-triggered by back navigation.
-- [ ] No secret or real wallet data in previews.
-- [ ] `check-i18n.py` passes; rendering remains unverified until CI/device testing.
-
-
-Guard asynchronous validation with immutable input snapshots, including list shape and
-content. Indexing an older validation list after adding/removing a row is unsafe. Snapshot
-inputs again at submission, block repeated mutations and clear signature/verification
-results when inputs change. On account/output action failures show localized feedback;
-catch disposal cleanup refusals without crashing the UI. Updated back buttons use a11y_back.
-
-Derive send readiness from the validated recipient and current balance, spend mode, and coin selection. Keep an unresolved explicit selection distinct from an empty selection, and bind NERO preflight to the same request as review. Pay-to-many follows the same view-only key-image QR loop as single Send and recaptures the displayed owner before review; removing the old view-only warning must not remove the key-image preflight or the unique pending-wrapper check.
-
-Close each CameraX image proxy in a `finally` block that covers format checks, image
-access and detection callbacks. Keep decoded payloads out of diagnostics. In receipt
-details, use the transaction's own account and subaddress indices. Validate the
-history entry against the current wallet session before resolving addresses and
-again before publishing results from the IO dispatcher.
-
-Capture the receipt and note text before launching a write. Carry its original wallet
-and profile to WalletState and surface rejected or unpersisted edits. For animated UR
-output, key both the stored frame and its coroutine to the actual payload and encoder
-parameters. A fixed-key or detached producer can redisplay a superseded export.
-
-App-initiated document pickers and permission prompts must not be mistaken for the user
-leaving the app. Track in-flight external activities and clear the guard on activity
-completion; bound permission prompt guards with a timeout and clear them on resume so a
-permanently denied request cannot bypass background locking. Deliver successful picker
-callbacks only after the lock/session guard clears. Keep Send and Pay-to-Many drafts in
-saveable state so returning from Review restores the form, clear them on lock/account
-changes, and show offline or view-only balance validation inline instead of deferring it
-to construction. Enable the close/finish CTA for signed and unsigned QR exports when a
-file fallback exists even if animated QR encoding failed.
+- `MainActivity` passes the saved bundle to Android only when a live
+  nonconfiguration owner was retained. A fresh process must restart
+  wallet discovery and authentication. Never reconstruct a wallet
+  action from restored identifiers.
+- Distinguish opening a wallet from unlocking a background session.
+  Keep the full overlay until restoration or fresh open succeeds.
+  Block Back and pointer hits, remove covered semantics and dismiss
+  sheets and dialogs above it. Clear sensitive forms, pending consent
+  and prepared exports. A stale event cannot authorize a new session.
+- Track app-initiated external activities and permission prompts.
+  Bound prompt guards and clear them on completion, failure and resume.
+  A picker can return after a lock or owner change. Recheck before
+  using its result. Bind log exports to generation and session, including
+  onboarding when no wallet is open.
+- Use composition-local `remember { TextFieldState() }` with explicit
+  `TextObfuscationMode.Hidden` for passphrases. Preserve password IME
+  options when changing the action. Clear text and undo history.
+  Recheck the submitted value and owner before revealing a result.
+  A keyboard action must never bypass destructive confirmation.
+- Keep incomplete seed confirmation blocked with a visible retry.
+  Retain an unacknowledged seed in memory across recreation and
+  reauthenticate after a lock. Latch decoy, duress, restore and wipe
+  submissions before dispatch. Prevent outside dismissal of credential
+  dialogs during recovery. Complete onboarding through the intended
+  `HomeScreenRoute()` only for the authorized wallet.
+- Block Back during node setup writes. Clear credentials on endpoint
+  changes. An empty host for offline setup removes active node keys.
+  Roll back node key presence and values on failure. For LWS, a failed
+  write leaves editable endpoint fields without valid session consent.
+  Show repair and block both backends. See
+  [network policy](../../../docs/architecture/network-transport.md).
 
 ## State and accessibility pitfalls
 
-For camera-backed AndroidView instances, dispose the exact bound use cases
-and reject results posted by previous compositions. Camera provider completion
-and callbacks can arrive after dismissal or permission loss. Keep image and UR
-processing on the analysis worker and deliver UI and navigation actions on
-the main thread. Test Compose rule migrations with the production effect delays
-and the explicit test clock used by animated QR regressions.
-
-Use a composition-local `remember { TextFieldState() }` and explicit
-`TextObfuscationMode.Hidden` for passphrases. The saveable field-state factory
-can restore the secret across recreation, and the default obfuscation mode
-can reveal the last character. Preserve password IME options when overriding
-the action. With asynchronous verification, compare the submitted text and
-session again before publishing the result. For modal sheets that previously
-skipped partial expansion, specify both enabled anchors and start hidden.
-When clearing a secure field, also clear its undo history. Foundation records
-programmatic edits, including clearing the text.
+- `home/Receive.kt` keeps an in-memory selection index for the current
+  owner. Obtain the actual address and label from `WalletState`. Issue
+  once on entry or by explicit request. Preserve a same-owner selection
+  over lock and rotation. Clear amount and temporary reveals on lock.
+  Never persist an address to avoid reissuing. Bind receipt lookups to
+  the transaction's account, subaddress and original wallet before IO
+  and publication.
+- With CameraX, release the exact bound use cases. Check permission,
+  dismissal, denial, unavailable settings and return from settings.
+  Ignore late callbacks after disposal. Close each image proxy in
+  `finally`, including early format failures. Analyze off Main. Dispatch
+  UI changes on Main. Do not persist camera frames or permission prompts.
+- Bind animated QR frames and producers to the payload and encoder
+  parameters. Preserve UTF-8, black-on-white integer modules and a
+  four-module quiet zone. Reject oversize codes without showing a stale
+  matrix. Leave an explicit finish path if file fallback is available.
+  Clear artifacts on lock, owner change and completion. Keep the
+  single-transaction import limit visible. Never direct NERO to backup
+  export or either app to relay an imported signed file.
 
 ## Payment review and accessibility
 
-A stale route can name different recipients with the same total as an imported
-payment. In ReviewModel.reviewDestinations, give wallet2 rows or its nonblank
-raw confirmation exclusive precedence. For pending payments reject incomplete
-rows and inconsistent totals. Matching totals alone cannot authenticate a
-pending recipient. Keep confirmation after all review rows in the scrollable
-list. Check ReviewDestinationsTest in CI, then verify both flavors with long
-addresses, maximum font size and TalkBack; check landscape in non-locked previews/dialogs.
-
-Expose one switch state and action per settings row. Give icon buttons localized
-labels without wallet data. Draw PIN dots from the length with repeat. Mapping
-digits to composable calls allocates an unused list of Unit. Check both PIN
-entry paths after editing the shared pattern, including removal and reset.
-
-Keep camera permission recovery available before and after the first request.
-A missing rationale can also mean Android will refuse to show another prompt.
-Check dismissal without a decoded frame, denial, blocked settings access and
-permission grant on return. Avoid persisting the request state or camera data.
-
-Check unused resources in both flavors and all translations. Keep unsigned
-import errors explicit about the single-transaction limit. Never suggest
-backup export in NERO. For QR encoder changes require UTF-8 round trips and
-oversize rejection without rendering a previous matrix.
-
-The full-screen lock overlay must block Back and full-screen pointer hits and hide
-the underlying subtree from semantics; render lock shortcut actions only when the PIN
-is long enough and throttling is inactive. Close dialogs/sheets and clear drafts on
-lock in every screen that opens one. Seed confirmation next stays disabled when loading
-failed or the seed is empty, with an explicit retry. Restore password dialogs reject
-outside dismissal and concurrent submits. QR exchange clears the prepared artifact on
-lock or session change before preparing again. Log sharing must work during onboarding
-without a managed wallet while still binding to generation/profile/session.
-
-For the ANON restore chooser, keep both actions in one centered column.
-Material alert action slots align to the trailing edge and can rearrange
-buttons as width changes. Check both button centers against the dialog,
-including wrapped Spanish and Russian labels. Keep the content scrollable
-with large text; MainActivity is portrait-locked, so exercise landscape only in non-locked
-Compose previews/dialogs where applicable. NERO goes directly to key restoration.
-
-Use CenteredAlertDialog for standard confirmations and notices. It centers
-each row in one action slot, with dismissal before confirmation. Preserve
-the caller's DialogProperties, enabled state and destructive action styling.
-Run CenteredAlertDialogTest in CI for single, paired and wrapped actions.
-Center standalone network actions within the available width. Keep toolbar
-navigation and list controls aligned with their own context.
+1. `home/PaymentDraft.kt` binds Send and Pay to Many to a navigation
+   entry's ViewModel. Preserve a valid form behind Review. Discard it
+   on lock or account change even while offscreen. Never save payment
+   data in an Android bundle. Recheck sweep after amount edits, exact
+   atomic values, balance, recipient order and each explicitly selected
+   output. Unresolved selection must never imply an account sweep.
+2. Bind NERO's key image preflight to that request. Require a current
+   approved full node for import. Check the updated state before
+   resubmitting for review. Keep the same ownership checks for multiple
+   recipients. Show offline and invalid balance conditions inline.
+3. In `home/spend/ReviewTransaction.kt`, check
+   `ReviewModel.reviewDestinations`. For imported unsigned data use
+   wallet2 rows or its nonblank raw confirmation exclusively. Reject
+   multiple transactions. For pending payments verify exact rows,
+   amount, fees, payment ID and owner. Equal totals cannot verify
+   recipients. Bind the native object at creation through review and
+   submission. Flag any gap explicitly.
+4. Keep approval after all details in the scrolling list. Require a
+   visible, unlocked review. Reserve broadcast before dispatch and
+   separate acceptance from cleanup failure. Treat interrupted outcomes
+   as uncertain. Never offer an automatic resend.
 
 ## Message signatures and wallet identity
 
-An observer could link a pseudonymous account to the primary wallet if a
-message signed under the primary key appeared beneath another address.
-Pass the displayed active account address explicitly to wallet2. Never retry
-a rejected request without that address. Restrict signing to ANON and keep
-verification available across accounts and flavors. Capture the message
-and displayed address before requesting the PIN. Require the authenticated
-wallet, profile, account and unlocked state before native work and again
-before publication. Verify wallet2 output against the exact displayed address
-and message before offering it for copying. Use only the sensitive clipboard
-helper. Do not retain inputs, PIN dialogs or results across a lock or owner
-change. Preserve exact UTF-8 bytes and the wallet2 signature format. Update
-the JNI declaration and its C++ adapter together when adding the address.
+Match the message and displayed active account address before PIN
+entry, after authentication and before publication. Sign only in ANON.
+Pass the displayed address to wallet2 and never retry with a default
+address. Verify the resulting signature against that address and exact
+UTF-8 message before offering copy through `SecureClipboard`. Preserve
+the wallet2 format. Update Kotlin and JNI together for signature changes.
+Allow verification in both apps and across accounts. Invalidate inputs,
+PIN dialogs and results on lock or owner change. Clear stale results
+when either input changes. A shared signature cannot be recalled.
 
-Check owner and input changes during PIN confirmation and native callbacks,
-invalid text, refusal by wallet2, clipboard failures and lock during copy.
-CI must exercise both flavors and verify round trips with non-BMP text on
-a disposable wallet. These checks cannot revoke an already shared signature
-or interrupt an in-flight native operation. Block distribution if account
-identity cannot be confirmed. Revert the affected UI together with its tests
-and revalidate before resuming distribution.
+## Completion criteria
+
+Review `PaymentDraftTest`, `ReviewDestinationsTest`,
+`ReceiveRequestTest`, `CenteredAlertDialogTest`, `QrEncoderTest`,
+`QrCameraDeliveryTest` and `AnimatedQrCodeSessionTest` when affected.
+Preserve animation test clock and production delays. Check both products
+for orphaned resources, dead callbacks and unused branches. Report
+unresolved controls, identity checks or missing resources before
+distribution. Keep review requests process-local, clear them on lock,
+and verify camera result delivery before dismissal. Keep the previous
+compatible recovery path available if a rollback is needed.
+
+In authorized CI and on disposable devices, check 320 dp width, short
+landscape windows, 200% font scale, long translations, TalkBack,
+rotation, lock during submission, activity recreation and process
+death. Verify signature round trips for non-BMP text, mismatches,
+wallet2 refusal and clipboard failures. Check dialog button centers
+with wrapping Spanish and Russian labels. Keep results separate from
+the [validation plan](../../../docs/development/validation.md).
 
 ## Maintenance & Continuous Learning
 
-For each changed route, record what survives recreation, what lock must discard
-and how accessibility users receive the result. Check localized controls with
-the [localization skill](../localization/SKILL.md).
-
-Review the [interface and device checks](../../../docs/development/validation.md)
-and apply the [documentation procedure](../documentation/SKILL.md).
+For each changed route, record what survives recreation, what lock must
+discard and how users receive a safe result. Reconcile navigation,
+theme and layout facts with the design system and apply the
+[documentation procedure](../documentation/SKILL.md).
