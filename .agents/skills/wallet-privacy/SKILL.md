@@ -80,10 +80,12 @@ and values or leave the session blocked. Inspect rollback failures too.
   Publish the overlay and clear clipboard, spend cache and route drafts
   before waiting for network or transport locks, including during
   initialization and when no wallet is open yet. Latch a pending lock
-  request across wallet opening. Clear onboarding form state on lock
-  and dismiss only an unconfigured no-wallet overlay. Use the disposal
-  hook so JVM checks need no native wallet manager. Dispose of pending
-  native work under the locks.
+  request across wallet opening. Clear onboarding focus, IME, dialogs,
+  local fields and ViewModel state on lock, return to the welcome step,
+  and dismiss only an unconfigured no-wallet overlay. While provisioning
+  is running, retain only the CREATE passphrase required to display the
+  new seed. Use the disposal hook so JVM checks need no native wallet
+  manager. Dispose of pending native work under the locks.
 - For ANON with a ready full node, check that native background sync
   removes spend access. For LWS, offline or unapplied routes, require
   close and a fresh PIN-authenticated open. NERO can retain its view-only

@@ -128,9 +128,11 @@ The activity observes `backgroundSyncFlow`. A true value locks the UI.
 It does **not** prove that wallet2 is syncing. On lock,
 [WalletState](../../app/src/main/java/dev/uhden/services/WalletState.kt)
 first hides the wallet and drops transient route data. A lock request is
-latched even when no wallet is visible; onboarding forms clear sensitive
-state and an unconfigured no-wallet overlay can be dismissed after that
-cleanup. Fresh unlock waits for route, initialization and login
+latched even when no wallet is visible; onboarding forms are removed
+from composition, clear focus and sensitive state, and an unconfigured
+no-wallet overlay is dismissed back to the welcome step after that
+cleanup, except while provisioning retains only its needed CREATE
+passphrase until seed display. Fresh unlock waits for route, initialization and login
 readiness before clearing the lock gate. It attempts to
 dispose of a pending draft under the operation locks.
 

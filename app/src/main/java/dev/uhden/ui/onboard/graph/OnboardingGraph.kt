@@ -125,7 +125,10 @@ fun NavGraphBuilder.onboardingGraph(
         startDestination = OnboardingWelcomeScreen,
     ) {
         composable<OnboardingWelcomeScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
             OnboardingWelcome(
+                locked = locked,
                 onRestoreClick = {
                     onboardViewModel.setMode(Mode.RESTORE)
                     if (it != null) {
@@ -160,6 +163,9 @@ fun NavGraphBuilder.onboardingGraph(
             )
         }
         composable<OnboardNodeSetupScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            if (locked) return@composable
             SetupNodeComposable(
                 onBackPressed = {
                     onboardViewModel.clearSensitiveState()
@@ -175,6 +181,9 @@ fun NavGraphBuilder.onboardingGraph(
             )
         }
         composable<OnboardRestoreScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            if (locked) return@composable
             RestoreWallet(
                 onboardViewModel = onboardViewModel,
                 onBackPressed = {
@@ -192,9 +201,12 @@ fun NavGraphBuilder.onboardingGraph(
             val backUpPath = ProcessRoutePayloads.restoreUri()
             val context = LocalContext.current
             val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
             val walletHandler = koinInject<AnonWalletHandler>()
+            if (locked) return@composable
             RestorePreview(
                 backUpPath = backUpPath,
+                locked = locked,
                 onBackPressed = {
                     ProcessRoutePayloads.clearRestoreUri()
                     navController.navigateUp()
@@ -229,7 +241,10 @@ fun NavGraphBuilder.onboardingGraph(
             val context = LocalContext.current
             val walletState = koinInject<WalletState>()
             val walletHandler = koinInject<AnonWalletHandler>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            if (locked) return@composable
             val finishRestore = finish@{
+                if (walletState.backgroundSync || walletState.backgroundSyncRunning) return@finish
                 val prefs = AnonConfig.context?.getSharedPreferences(AnonConfig.PREFS, Context.MODE_PRIVATE)
                 val profile = WalletSession.profile
                 val configuredHost =
@@ -255,6 +270,9 @@ fun NavGraphBuilder.onboardingGraph(
             )
         }
         composable<OnboardPassPhraseScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            if (locked) return@composable
             SetupPassphrase(
                 restoring = onboardViewModel.getMode() == Mode.RESTORE,
                 onBackPressed = {
@@ -286,7 +304,6 @@ fun NavGraphBuilder.onboardingGraph(
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
             val active = !locked && lifecycle == Lifecycle.State.RESUMED
             val busy = status == ProvisionStatus.RUNNING || status == ProvisionStatus.COMPLETE
-            BackHandler(enabled = busy) { }
             LaunchedEffect(status, active) {
                 if (!active || status != ProvisionStatus.COMPLETE || walletState.backgroundSync) return@LaunchedEffect
                 // A fresh PIN unlock starts its own service. Only start the original
@@ -308,6 +325,8 @@ fun NavGraphBuilder.onboardingGraph(
                     }
                 }
             }
+            if (locked) return@composable
+            BackHandler(enabled = busy) { }
             if (busy) {
                 OnboardLoadingComposable(stringResource(if (restoring) R.string.restoring_wallet else R.string.creating_wallet))
                 return@composable
@@ -387,6 +406,9 @@ fun NavGraphBuilder.onboardingGraph(
             )
         }
         composable<OnboardImportKeysScreen> {
+            val walletState = koinInject<WalletState>()
+            val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+            if (locked) return@composable
             RestoreFromKeys(
                 oNextPressed = {
                     onboardViewModel.setNeroPayload(it)

@@ -39,11 +39,31 @@ object PinThrottle {
     private const val STEP_MS = 30_000L
     private const val CORRUPT_WAIT_MS = 300_000L
 
+    // Four free attempts plus ten throttled steps equals the maximum five-minute wait.
+    private const val CORRUPT_ATTEMPTS = 14
+
     // If the rebased timestamp could not be committed, keep the gate closed in this
     // process until the deadline even though Android may have updated memory first.
     private val failedRebaseDeadline = IdentityHashMap<SharedPreferences, Long>()
 
     private fun waitFor(attempts: Int) = (attempts - 4).coerceIn(0, 10) * STEP_MS
+
+    private fun quarantineCorrupt(
+        prefs: SharedPreferences,
+        now: Long,
+    ): Long {
+        val repaired =
+            try {
+                prefs.commitEdit {
+                    putInt(ATTEMPTS, CORRUPT_ATTEMPTS)
+                    putLong(LAST, now)
+                }
+            } catch (_: RuntimeException) {
+                false
+            }
+        if (!repaired) failedRebaseDeadline[prefs] = now + CORRUPT_WAIT_MS
+        return CORRUPT_WAIT_MS
+    }
 
     private fun readAttempts(prefs: SharedPreferences): Int? =
         try {
@@ -69,8 +89,8 @@ object PinThrottle {
             if (now < deadline) return deadline - now
             failedRebaseDeadline.remove(prefs)
         }
-        val attempts = readAttempts(prefs) ?: return CORRUPT_WAIT_MS
-        var last = readLast(prefs) ?: return CORRUPT_WAIT_MS
+        val attempts = readAttempts(prefs) ?: return quarantineCorrupt(prefs, now)
+        var last = readLast(prefs) ?: return quarantineCorrupt(prefs, now)
         // boot clock went backwards: the phone rebooted, so the wait starts over from now
         if (now < last) {
             last = now

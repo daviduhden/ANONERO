@@ -46,7 +46,12 @@ fun PinSetup(
     val original = remember(minimum) { PinEntry(minimum) }
     val entry = remember(minimum) { PinEntry(minimum) }
     var mismatch by remember(minimum) { mutableStateOf(false) }
-    DisposableEffect(original) { onDispose { original.clear() } }
+    DisposableEffect(original, entry) {
+        onDispose {
+            original.clear()
+            entry.clear()
+        }
+    }
 
     fun back() {
         original.clear()

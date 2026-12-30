@@ -98,8 +98,10 @@ or native call. Trace callbacks, cancellation and ownership in reverse.
   success offline and preserve later lock/fault state.
 - For `ui/MainActivity.kt` and `WalletState`, keep lock transitions
   independent of activity recreation. Latch a lock request even when
-  no wallet is visible, clear sensitive setup state, and dismiss only
-  an unconfigured no-wallet overlay. Publish the overlay and clear
+  no wallet is visible, clear focus, IME, dialogs, local fields and
+  sensitive setup state, return to the welcome step, and dismiss only
+  an unconfigured no-wallet overlay while preserving active CREATE
+  provisioning through seed display. Publish the overlay and clear
   sensitive drafts, clipboard and cache before waiting for network or
   transport locks. Keep native disposal under serialization and close
   under the documented wallet-then-transport lock order. On failure,

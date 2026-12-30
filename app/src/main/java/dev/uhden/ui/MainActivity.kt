@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -74,7 +76,9 @@ import dev.uhden.ui.home.graph.routes.Home
 import dev.uhden.ui.home.graph.routes.HomeScreenRoute
 import dev.uhden.ui.home.graph.routes.LockScreenRoute
 import dev.uhden.ui.onboard.OnboardViewModel
+import dev.uhden.ui.onboard.ProvisionStatus
 import dev.uhden.ui.onboard.graph.LandingScreenRoute
+import dev.uhden.ui.onboard.graph.OnboardingWelcomeScreen
 import dev.uhden.ui.onboard.graph.onboardingGraph
 import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.ui.theme.ThemeMode
@@ -225,6 +229,8 @@ class MainActivity : ComponentActivity() {
         applySystemBars(initialLightBars)
         setContent {
             val context = LocalContext.current
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
             val onboardViewModel = koinViewModel<OnboardViewModel>()
 
             LaunchedEffect(Unit) {
@@ -257,7 +263,20 @@ class MainActivity : ComponentActivity() {
                 val showLockScreen by
                     walletState.backgroundSyncFlow.collectAsState(initial = walletState.backgroundSync)
                 LaunchedEffect(showLockScreen) {
+                    if (showLockScreen) {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                    }
+                }
+                LaunchedEffect(showLockScreen, onboardViewModel.status) {
                     if (!showLockScreen) return@LaunchedEffect
+                    if (onboardViewModel.status == ProvisionStatus.RUNNING) {
+                        // Provisioning already captured its inputs; preserve its safe
+                        // completion path and release the unconfigured overlay immediately.
+                        onboardViewModel.clearSensitiveStateOnLock()
+                        walletState.dismissLockWithoutWallet()
+                        return@LaunchedEffect
+                    }
                     val persistedWallet =
                         withContext(Dispatchers.IO) {
                             try {
@@ -268,11 +287,15 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     if (!persistedWallet && walletState.backgroundSync && WalletManager.instance?.wallet == null) {
-                        // No configured wallet credential can unlock this overlay. Sensitive
-                        // onboarding state was cleared on lock; resume onboarding without a
-                        // deadlocked PIN gate. A configured wallet whose managed slot is closed
-                        // for a fresh unlock must keep the overlay.
-                        onboardViewModel.clearSensitiveState()
+                        // No configured wallet credential can unlock this overlay. Clear
+                        // sensitive onboarding state, return to the safe first step, and
+                        // dismiss the otherwise deadlocked gate. A configured wallet whose
+                        // managed slot is closed for a fresh unlock keeps the overlay.
+                        onboardViewModel.clearSensitiveStateOnLock()
+                        navController.navigate(OnboardingWelcomeScreen) {
+                            popUpTo(OnboardingWelcomeScreen) { inclusive = true }
+                            launchSingleTop = true
+                        }
                         walletState.dismissLockWithoutWallet()
                     }
                 }

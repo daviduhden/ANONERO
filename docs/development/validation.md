@@ -207,7 +207,11 @@ exercise failures that a normal device walkthrough can miss.
   TLS defaults. Confirm checked height failure sentinels, manager-level RPC/DNS
   revocation after a prior RPC session, fresh-unlock startup failure and lock
   during onboarding, and failed draft disposal blocking close. Confirm native
-  refresh/proxy/offline exception containment.
+  refresh/proxy/offline exception containment. Switch away during onboarding
+  passphrase, seed, node, restore dialog and key-import fields; return to the
+  welcome step with focus/IME cleared and no dialog above the overlay, and
+  verify a running CREATE flow still reaches seed display. Corrupt PIN throttle
+  values must quarantine for five minutes and then allow a counted attempt.
 - [ ] On both ARM ABIs, use CheckJNI to exercise listener callbacks
   during close, stale history and coin handles, failed staging disposal,
   restore heights, invalid hash variants and nonempty message verification.

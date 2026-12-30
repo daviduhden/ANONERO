@@ -195,14 +195,13 @@ fun SetupNodeComposable(
             !walletState.backgroundSync && !walletState.backgroundSyncRunning
 
     DisposableEffect(Unit) { onDispose { clearCredentials() } }
-    LaunchedEffect(profile, locked, retry) {
+    LaunchedEffect(profile, retry) {
         clearCredentials()
         rpcHost = ""
         error = null
         credentialsCleared = false
         loading = true
         loadFailed = false
-        if (locked) return@LaunchedEffect
         try {
             val saved =
                 withContext(Dispatchers.IO) {
@@ -290,7 +289,7 @@ fun SetupNodeComposable(
     val editable = !saving && !loading && !loadFailed && !locked
     OnboardingForm(
         title = stringResource(R.string.node_connection),
-        backEnabled = !saving,
+        backEnabled = !saving && !locked,
         onBack = {
             if (!saving) {
                 clearCredentials()

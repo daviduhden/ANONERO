@@ -67,7 +67,7 @@ class PinThrottleClockTest {
     }
 
     @Test
-    fun `corrupt or negative values keep the gate closed`() {
+    fun `corrupt or negative values are quarantined then retry normally`() {
         for (values in listOf(
             mapOf("pin_attempts" to "5", "pin_last_attempt" to 1L),
             mapOf("pin_attempts" to -1, "pin_last_attempt" to 1L),
@@ -77,6 +77,10 @@ class PinThrottleClockTest {
             val store = FakeSharedPreferences(values)
             assertEquals(300_000L, PinThrottle.waitLeft(store.prefs, 60_000L))
             assertEquals(300_000L, PinThrottle.tryAttempt(store.prefs, 60_000L))
+            assertEquals(0L, PinThrottle.waitLeft(store.prefs, 360_000L))
+            assertEquals(0L, PinThrottle.tryAttempt(store.prefs, 360_000L))
+            assertTrue(store.rawValue("pin_attempts") is Int)
+            assertTrue(store.rawValue("pin_last_attempt") is Long)
         }
     }
 

@@ -101,6 +101,9 @@ class OnboardViewModel(
     @Volatile
     private var restorePayload: RestorePayload? = null
 
+    @Volatile
+    private var clearAfterProvision = false
+
     fun setMode(mode: Mode) {
         if (status != ProvisionStatus.IDLE) return
         clearSensitiveState()
@@ -184,6 +187,21 @@ class OnboardViewModel(
         provisioned = null
         neroKeyPayload = null
         restorePayload = null
+        clearAfterProvision = false
+    }
+
+    internal fun clearSensitiveStateOnLock() {
+        if (status != ProvisionStatus.RUNNING) {
+            clearSensitiveState()
+            return
+        }
+        // The running job already captured its inputs. Keep only the CREATE
+        // passphrase needed to display the newly created seed after completion;
+        // failed or restored flows clear it without retaining it.
+        clearAfterProvision = true
+        neroKeyPayload = null
+        restorePayload = null
+        if (mode == Mode.RESTORE) passPhrase = ""
     }
 
     override fun onCleared() {
@@ -218,12 +236,17 @@ class OnboardViewModel(
                 neroKeyPayload = null
                 restorePayload = null
                 if (requestedMode == Mode.RESTORE) passPhrase = ""
+                clearAfterProvision = false
                 status = ProvisionStatus.COMPLETE
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: RestoreTargetNotEmptyException) {
+                if (clearAfterProvision) passPhrase = ""
+                clearAfterProvision = false
                 status = ProvisionStatus.TARGET_NOT_EMPTY
             } catch (_: Exception) {
+                if (clearAfterProvision) passPhrase = ""
+                clearAfterProvision = false
                 status = ProvisionStatus.FAILED
             }
         }

@@ -15,8 +15,9 @@ no evidence of runtime layout, contrast or screen reader behavior.
 [MainActivity](../../app/src/main/java/dev/uhden/ui/MainActivity.kt)
 owns the root controller. The lock overlay normally covers either graph
 while a wallet or session is open. A lock requested before a persisted
-wallet exists is briefly published, clears onboarding ViewModel state
-and route payloads, and is dismissed rather than remaining as a PIN gate
+wallet exists is briefly published, removes onboarding fields and
+dialogs from composition, clears focus, IME and ViewModel/route state,
+and is dismissed to the welcome step rather than remaining as a PIN gate
 over setup fields. Keep its full-screen pointer guard behind the unlock
 surface as a sibling so gaps stay blocked without canceling keypad
 gestures on touch movement. The PIN route opens an existing wallet. An overlay unlock must

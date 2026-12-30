@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,7 @@ import dev.uhden.ui.theme.WalletLayout
 
 @Composable
 fun OnboardingWelcome(
+    locked: Boolean = false,
     onCreateClick: () -> Unit = {},
     onRestoreClick: (backupPath: String?) -> Unit = {},
     onRestoreFromKeys: () -> Unit = {},
@@ -79,12 +81,19 @@ fun OnboardingWelcome(
 ) {
     var restoreOptions by remember { mutableStateOf(false) }
     var pickerFailed by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        restoreOptions = false
-        if (uri != null) onRestoreClick(uri.toString())
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            restoreOptions = false
+            if (uri != null && !locked) onRestoreClick(uri.toString())
+        }
+    LaunchedEffect(locked) {
+        if (locked) {
+            restoreOptions = false
+            pickerFailed = false
+        }
     }
 
-    if (restoreOptions) {
+    if (restoreOptions && !locked) {
         RestoreOptionsDialog(
             onDismiss = { restoreOptions = false },
             onSeed = {
@@ -138,31 +147,41 @@ fun OnboardingWelcome(
             )
             val action = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = WalletLayout.touch)
             if (AnonConfig.viewOnly) {
-                Button(onClick = onRestoreFromKeys, modifier = action) {
+                Button(onClick = onRestoreFromKeys, modifier = action, enabled = !locked) {
                     Text(stringResource(R.string.import_view_keys), textAlign = TextAlign.Center)
                 }
             } else {
-                Button(onClick = onCreateClick, modifier = action) {
+                Button(onClick = onCreateClick, modifier = action, enabled = !locked) {
                     Text(stringResource(R.string.create_wallet), textAlign = TextAlign.Center)
                 }
                 OutlinedButton(
                     onClick = {
+                        if (locked) return@OutlinedButton
                         pickerFailed = false
                         restoreOptions = true
                     },
                     modifier = action,
+                    enabled = !locked,
                 ) {
                     Text(stringResource(R.string.restore_wallet), textAlign = TextAlign.Center)
                 }
                 if (pickerFailed) OnboardingError(stringResource(R.string.onboard_picker_failed))
             }
-            TextButton(onClick = onProxySettings, modifier = action) {
+            TextButton(
+                onClick = { if (!locked) onProxySettings() },
+                modifier = action,
+                enabled = !locked,
+            ) {
                 // The adjacent label already describes the action.
                 Icon(Icons.Default.Settings, contentDescription = null)
                 Spacer(Modifier.width(WalletLayout.gap))
                 Text(stringResource(R.string.proxy), textAlign = TextAlign.Center)
             }
-            TextButton(onClick = onLogsScreen, modifier = action) {
+            TextButton(
+                onClick = { if (!locked) onLogsScreen() },
+                modifier = action,
+                enabled = !locked,
+            ) {
                 Text(stringResource(R.string.view_logs), textAlign = TextAlign.Center)
             }
         }

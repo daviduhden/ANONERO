@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +107,7 @@ internal fun pinBackClearsCredential(payloadVersion: Int): Boolean = payloadVers
 fun RestorePreview(
     modifier: Modifier = Modifier,
     backUpPath: String?,
+    locked: Boolean = false,
     onBackPressed: () -> Unit = {},
     oNextPressed: () -> Unit = {},
     navigateTo: (route: Any) -> Unit = {},
@@ -126,6 +128,7 @@ fun RestorePreview(
     val cleanupScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     val errorShake = rememberShakeController()
     val view = LocalView.current
+    val currentLocked by rememberUpdatedState(locked)
 
     fun clearRestoreCredentials() {
         passPhraseState.clearText()
@@ -164,6 +167,14 @@ fun RestorePreview(
             loading = false
             backupPayload = null
             errorMessage = R.string.restore_failed
+        }
+    }
+    LaunchedEffect(locked) {
+        if (locked) {
+            clearRestoreCredentials()
+            passphraseDialog = false
+            showPinSetup = false
+            backupPayload = null
         }
     }
 
@@ -217,10 +228,15 @@ fun RestorePreview(
         }
     }
 
-    LaunchedEffect(passphraseDialog) {
-        if (passphraseDialog) {
+    LaunchedEffect(passphraseDialog, locked) {
+        if (passphraseDialog && !locked) {
             delay(100)
             focusRequester.requestFocus()
+        }
+    }
+
+    if (locked) {
+        return Box {
         }
     }
 
@@ -388,7 +404,7 @@ fun RestorePreview(
                                     Timber.tag(TAG).w("Restore cache cleanup deferred")
                                 }
                                 delay(1000)
-                                oNextPressed()
+                                if (!currentLocked) oNextPressed()
                             } else {
                                 errorMessage = R.string.restore_failed
                             }

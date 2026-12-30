@@ -92,9 +92,11 @@ restore heights before proceeding.
   attempts to replace them after successful verification.
 - [PinThrottle](../../app/src/main/java/dev/uhden/util/PinThrottle.kt)
   records each attempt before checking the PIN. A failed write denies
-  that attempt. Malformed throttle state keeps the gate closed.
-  The wait uses elapsed time since boot and rises after five counted
-  attempts, up to five minutes.
+  that attempt. Malformed or negative throttle state is quarantined
+  into a valid maximum-wait record, keeping the gate closed for five
+  minutes before one counted attempt is allowed. The wait uses elapsed
+  time since boot and rises after five counted attempts, up to five
+  minutes.
 - The legacy CrAzYpass path uses `KeyStoreHelper.getCrazyPass` and
   native `slowHash`. Preserve the historical ARM32 variant rules for
   affected records. See the [legacy entry points](../architecture/jni-boundary.md#preserve-legacy-entry-points).
@@ -148,24 +150,27 @@ wallet password.
 In 2.4.0, `WalletState.enterBackgroundSync` returns before raising the
 overlay if no wallet is open; sensitive setup or restore forms can be
 visible in that state. The development source latches the lock request
-before checking wallet visibility. When no persisted wallet exists, the
-activity clears the onboarding ViewModel's sensitive state and route
-payloads, then dismisses the no-wallet overlay; a configured wallet
-whose managed slot is closed keeps the lock. Composition-local
-onboarding fields and dialogs remain a separate review boundary. Device
-locking remains essential either way.
+before checking wallet visibility. When no persisted wallet exists and
+provisioning is not running, the activity clears focus and the IME,
+removes onboarding fields and dialogs from composition, clears the
+onboarding ViewModel's sensitive state and route payloads, returns to
+the welcome step, then dismisses the no-wallet overlay. An in-flight
+provisioning flow keeps only the CREATE passphrase needed to reveal
+the newly created seed after completion. A configured wallet whose
+managed slot is closed keeps the lock. Device locking remains
+essential either way.
 
 The development activity observes `WalletState` to cover the UI on lock.
 It clears the covered tree's accessibility semantics, blocks covered
 content with a full-screen pointer guard behind the unlock surface,
-keeps system Back in the lock screen, and treats dialogs and other
-windows as a separate review boundary. The guard must not wrap the
-unlock controls: an ancestor that consumes final-pass pointer changes
-cancels descendant taps when a touch emits movement, which froze the
-2.4.0 background unlock screen. Check dialogs, other windows,
-accessibility focus, hardware keyboards and the on-screen keyboard
-separately. The lock requests cleanup of the clipboard, cached exports,
-route payloads and pending drafts. These requests can fail. The
+keeps system Back in the lock screen, and dismisses onboarding dialogs
+from composition while locked. The guard must not wrap the unlock
+controls: an ancestor that consumes final-pass pointer changes cancels
+descendant taps when a touch emits movement, which froze the 2.4.0
+background unlock screen. Check dialogs, other windows, accessibility
+focus, hardware keyboards and the on-screen keyboard separately. The
+lock requests cleanup of the clipboard, cached exports, route payloads
+and pending drafts. These requests can fail. The
 [session table](../architecture/overview.md#ownership-during-refresh-lock-and-close)
 distinguishes an overlay, native background sync and a closed wallet.
 
