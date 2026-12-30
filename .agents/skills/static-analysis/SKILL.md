@@ -53,7 +53,11 @@ relevant source and guard for the change.
    across both flavors. For Kotlin, trace helper imports, `by inject`
    delegates, nullable preferences and locals removed in refactors.
    Check root build scripts independently. Review aliases, operators,
-   delegates and extension resolution before removing an import.
+   delegates and extension resolution before removing an import. Treat
+   project compiler warnings reported as `w:` diagnostics and Android
+   Lint warnings as release defects: fix the cause or a stale test
+   expectation instead of suppressing them. Separate third-party
+   native/build warnings from project-owned source before reporting.
 4. Choose relevant [static checks](#useful-static-checks). Read their
    implementation first. Parse affected manifests, resources and
    dependency files independently of the textual guards.
