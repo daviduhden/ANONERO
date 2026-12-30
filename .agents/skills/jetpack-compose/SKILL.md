@@ -150,8 +150,13 @@ Center standalone network actions without moving toolbar controls.
 - Distinguish opening a wallet from unlocking a background session.
   Keep the full overlay until restoration or fresh open succeeds.
   Block Back and pointer hits, remove covered semantics and dismiss
-  sheets and dialogs above it. Clear sensitive forms, pending consent
-  and prepared exports. A stale event cannot authorize a new session.
+  sheets and dialogs above it. Keep the lock pointer guard as a
+  full-screen sibling behind unlock controls, never an ancestor that
+  consumes `PointerEventPass.Final` changes across the keypad; an
+  ancestor guard cancels descendant taps when a touch emits movement.
+  Cover jittered touches and blocked gaps in an instrumented test.
+  Clear sensitive forms, pending consent and prepared exports. A stale
+  event cannot authorize a new session.
 - Track app-initiated external activities and permission prompts.
   Bound prompt guards and clear them on completion, failure and resume.
   A picker can return after a lock or owner change. Recheck before

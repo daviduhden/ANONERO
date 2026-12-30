@@ -246,7 +246,9 @@ exercise failures that a normal device walkthrough can miss.
 - [ ] Validate lock, stealth, background sync, decoy, duress and wipe during
   interrupted operations. Check Back, pointer and TalkBack isolation of the lock
   overlay, open dialogs/sheets, seed-load failure, QR lock transitions and stale
-  notification cleanup. Check KeyStore failures with and without StrongBox.
+  notification cleanup. Switch to another app and return, then tap the returned
+  PIN keypad with slight finger movement and confirm gaps remain blocked. Check
+  KeyStore failures with and without StrongBox.
 - [ ] Exercise process death during onboarding credential commit before wallet
   creation, backup restore before binding, and profile wipe after native close.
   Verify startup recovery or a retryable cleanup path. A partial profile

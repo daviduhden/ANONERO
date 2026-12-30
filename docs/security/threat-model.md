@@ -145,17 +145,27 @@ wallet password.
 
 ## Locking and background sync
 
-Both 2.4.0 and the development source return from
-`WalletState.enterBackgroundSync` before raising the overlay if no
-wallet is open. Sensitive setup or restore forms can be visible in
-that state. Device locking remains essential.
+In 2.4.0, `WalletState.enterBackgroundSync` returns before raising the
+overlay if no wallet is open; sensitive setup or restore forms can be
+visible in that state. The development source latches the lock request
+before checking wallet visibility. When no persisted wallet exists, the
+activity clears the onboarding ViewModel's sensitive state and route
+payloads, then dismisses the no-wallet overlay; a configured wallet
+whose managed slot is closed keeps the lock. Composition-local
+onboarding fields and dialogs remain a separate review boundary. Device
+locking remains essential either way.
 
 The development activity observes `WalletState` to cover the UI on lock.
-It clears the covered tree's accessibility semantics, intercepts pointer
-events and handles Back. Check dialogs, other windows, accessibility
-focus, hardware keyboards and the on-screen keyboard separately. The
-lock requests cleanup of the clipboard, cached exports, route payloads
-and pending drafts. These requests can fail. The
+It clears the covered tree's accessibility semantics, blocks covered
+content with a full-screen pointer guard behind the unlock surface,
+keeps system Back in the lock screen, and treats dialogs and other
+windows as a separate review boundary. The guard must not wrap the
+unlock controls: an ancestor that consumes final-pass pointer changes
+cancels descendant taps when a touch emits movement, which froze the
+2.4.0 background unlock screen. Check dialogs, other windows,
+accessibility focus, hardware keyboards and the on-screen keyboard
+separately. The lock requests cleanup of the clipboard, cached exports,
+route payloads and pending drafts. These requests can fail. The
 [session table](../architecture/overview.md#ownership-during-refresh-lock-and-close)
 distinguishes an overlay, native background sync and a closed wallet.
 

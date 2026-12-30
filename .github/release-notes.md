@@ -19,6 +19,7 @@ This release expands wallet history and receiving controls, adds an OLED theme, 
 - Require explicit full-node consent for key image import, keep full-node daemon trust off by default, and reset trust and offline state after initialization or login failures.
 - Distinguish missing, present and corrupt wrapped wallet secrets, preserve recovery files, reject PIN fallback for corrupt references, validate restored-node network records and bound restore installation.
 - Keep recoverable node, provider and LWS startup failures offline without locking the user out of Settings or Secure Wipe; wait for wallet startup readiness before clearing a fresh unlock and latch lock requests during onboarding or slow opens.
+- Fix the background lock screen becoming unresponsive after switching apps by keeping pointer blocking behind the unlock controls without canceling keypad taps.
 - Serialize wallet teardown with transport revocation and retry failed stealth notification redaction during synchronization.
 - Reload transport preferences after restoring a backup, preserve legacy backup passphrases when returning from PIN entry, and enforce QR exchange direction by app role.
 - Persist a local LWS repair marker when a preference write and its compensation both fail, so an older enabled endpoint is not silently reused after restart.

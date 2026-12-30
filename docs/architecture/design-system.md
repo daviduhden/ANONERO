@@ -13,9 +13,13 @@ no evidence of runtime layout, contrast or screen reader behavior.
 ## Navigation and state
 
 [MainActivity](../../app/src/main/java/dev/uhden/ui/MainActivity.kt)
-owns the root controller. The lock overlay can cover either graph
-once a wallet is open. It cannot protect setup fields before wallet
-acquisition. The PIN route opens an existing wallet. An overlay unlock must
+owns the root controller. The lock overlay normally covers either graph
+while a wallet or session is open. A lock requested before a persisted
+wallet exists is briefly published, clears onboarding ViewModel state
+and route payloads, and is dismissed rather than remaining as a PIN gate
+over setup fields. Keep its full-screen pointer guard behind the unlock
+surface as a sibling so gaps stay blocked without canceling keypad
+gestures on touch movement. The PIN route opens an existing wallet. An overlay unlock must
 also account for the [native session state](overview.md#ownership-during-refresh-lock-and-close).
 
 ```mermaid

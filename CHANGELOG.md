@@ -30,6 +30,9 @@ public availability.
   Validate restored-node network records and bound restore installation copies.
 - Wait for wallet startup readiness before clearing a fresh unlock, latch lock requests
   during onboarding or slow opens, and serialize teardown with transport revocation.
+- Fix the background lock overlay consuming pointer changes above its own keypad, which
+  canceled unlock taps after switching apps; keep pointer blocking behind the unlock
+  controls and cover jittered touches plus covered-content blocking in an instrumented test.
 - Revoke native manager RPC/DNS authorization when switching offline, reset trust and
   offline state on init/login failure, expose checked height readbacks, and retain
   failed draft disposals until close can succeed.
