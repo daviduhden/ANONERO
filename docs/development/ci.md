@@ -45,24 +45,30 @@ gh run view "$run" --attempt "$attempt" --log
 ```
 
 For a warning in a successful step, use `gh run view "$run" --job JOB_ID --log`
-with the numeric job ID from the first command. Keep logs in a private
+with a numeric job ID from the selected attempt's jobs. For an older
+attempt, include `--attempt "$attempt"` in the job listing. Keep logs in a private
 session. Match the attempt before downloading reports. Reproduce the smallest
 affected [test](README.md#run-tests-locally) or
 [native build](../build-and-release.md#native-build) with disposable data.
 A local reproduction helps explain the problem. Require a new CI result for
 the corrected revision before attributing the fix to a release.
 
+Check the job graph and [concurrency group](github-security.md#what-a-manual-workflow-controls)
+before using the examples below. A canceled run, a job skipped with
+`run_instrumented=false`, a test that never started and a failed test
+need different follow-up.
+
 ## Build and dependency resolution
 
 | Symptom | What to check |
 | --- | --- |
-| Gradle fails before configuration | Confirm the wrapper JAR exists at the tested SHA as checked by `setup-gradle` (`validate-wrappers: true`). Inspect the first dependency resolution error before changing repositories or pins. |
+| Gradle fails before configuration | Check [wrapper presence and checksum format](../../.github/scripts/check-gradle-wrapper.sh) at the tested SHA, then review `setup-gradle` wrapper validation. Inspect the first dependency resolution error before changing repositories or pins. |
 | Maven Central returns HTTP 429 | Check the [retry conditions](#maven-central-throttling-before-gradle-tasks) and which job owns the request. |
 | An SDK download times out | Check runner and network state before rerunning an authorized workflow. [The SDK installer](../../.github/scripts/install-android-sdk.sh) has no automatic retry. |
 | Android SDK setup cannot recreate `/usr/local/lib/android` | Keep the preinstalled SDK parent directory when freeing runner disk space in any job that uses `setup-android`. The non-root runner cannot recreate `/usr/local/lib`. |
 | A cache hit still causes downloads | Check which job saved the entry and whether it contained the required modules. Compare a cold run with a successful restore using the same inputs. Keep release dependency caches disabled. |
 | Native sources or patches are missing | Compare the Monero gitlink, checked-out submodule SHA, patch inventory and checksums. Inspect the first rejected patch. Preserve the pinned source and exact application requirements. |
-| Native patch application reports "repository lacks the necessary blob to perform 3-way merge" | Apply the pinned series with `git apply --index` on a clean, initialized submodule at the pinned commit. Never request a 3-way merge that requires absent blobs. Preserve the first rejected patch and rerun on a fresh submodule checkout. |
+| Native patch application reports "repository lacks the necessary blob to perform 3-way merge" | Preserve the first failure. In a fresh recursive checkout at the pinned revision, use `make -C external-libs patches`. The [driver](../../external-libs/patches/apply.sh) selects Monero patches, skips container-only inputs and initializes nested submodules. Avoid a three-way merge that needs missing blobs. |
 | Automatic Dependency Submission fails with Maven Central HTTP 429 | The GitHub-managed submission workflow resolves the root buildscript independently of repository tests. Confirm the log shows an external configuration-time 429 rather than an application failure, keep dependency review and Tests evidence separate, and rerun only when authorized. |
 | A generated build tool cannot execute | Check whether the generator was compiled for the host or for Android. Host generators must run on the runner. Inspect the target compiler separately. |
 | OpenSSL reports a duplicate Android API definition | Inspect the actual Clang wrapper for each ABI. Preserve the explicit API floor when removing duplicate flags. An unintended switch to the NDK maximum can silence the warning while breaking compatibility. |
@@ -96,9 +102,9 @@ The workflows keep shell and report logic in [`.github/scripts/`](../../.github/
   `distributionSha256Sum` before Gradle runs. The `setup-gradle` action with
   `validate-wrappers: true` validates the wrapper JAR itself.
 - [install-android-sdk.sh](../../.github/scripts/install-android-sdk.sh)
-  installs unpinned `platform-tools`, the pinned platform/build tools
-  (`standard`), and pins the NDK/CMake in `native` mode, then asserts `aapt2` or
-  NDK presence.
+  installs unpinned `platform-tools` and the pinned platform and build
+  tools. It checks for `aapt2` in both modes. The `native` mode also installs
+  the pinned NDK and CMake and checks the NDK.
 - [free-runner-disk.sh](../../.github/scripts/free-runner-disk.sh) removes
   optional runner toolchains. Android jobs that invoke disk cleanup must pass
   `--keep-android`.
@@ -132,10 +138,29 @@ diagnostics and treat unexplained annotations as unresolved.
 
 ## Kotlin, resources and native interfaces
 
+[Tests 52107321193, attempt 1](https://github.com/daviduhden/ANONERO/actions/runs/52107321193/attempts/1)
+at `9614c13dc4eac46c1e18550c6bc9fa7990336475` illustrates a selection
+failure. The JVM step failed before producing test XML. The emulator
+ran the debug suites independently. The older [2.4.0 evidence](../reference/release-history.md#scope-of-the-results)
+covers the suite that existed at that tag.
+
+When Gradle cannot find `testAnonStageNetUnitTest`, check task selection
+before investigating missing JUnit XML. [AGP 9](https://developer.android.com/build/releases/agp-9-0-0-release-notes)
+defaults to creating unit tests only for the instrumentation build type.
+Keep `android.onlyEnableUnitTestForTheTestedBuildType=false` in
+[`gradle.properties`](../../gradle.properties) for both products. Confirm
+that each of the six task directories contains passing tests. A successful
+debug device run cannot supply the missing JVM reports.
+
 - For unresolved symbols or type errors, inspect imports, coroutine receiver
   scope, injected dependencies, nullable preference reads and every call site.
   Rethrow coroutine cancellation before handling ordinary failures. Keep pure
   JVM fixtures free of constructors that load the native wallet library.
+- For a missing `R.string` field, count distinct names separately from
+  call sites. Find the base resource and each locale, including feature
+  files named `strings*.xml`. Check XML syntax, Android escaping and
+  format arguments before blaming generated classes. Repeated reports
+  can point to one omitted key.
 - Compare lint XML and compiler output for both flavors. Group repeated warnings
   by source location and rule. Inspect resource escaping, translated format
   arguments, plural quantities and Compose context reads. A suggested preference
@@ -254,7 +279,8 @@ whenever native close or credential rollback has an uncertain outcome.
 | Session and profile ownership | Delay verification, wallet opening, note writes and close across lock, profile switch and same-profile reopen. Stale callbacks must neither disclose secrets nor modify a replacement wallet. Failed close must prevent deletion. |
 | PIN and secure fields | Simulate a failed preference commit after an in-memory update. The attempt must be recorded before verification. Check complete masking, submission, cancellation, recreation and clearing of text and undo history. |
 | Backup and recovery | Check supported legacy formats, independent archive and wallet credentials, wrong inputs, malformed metadata, interrupted installation and failed close. Use private staging. Confirm identity after reopening, verify cleanup and preserve recoverable snapshots on failure. |
-| Light wallet and Tor | Change profiles while a connection waits. Recheck consent, wallet ownership and the untrusted setting before login and after return or exception. Keep refresh stopped if trust cannot be confirmed. A late listener callback must not restore a revoked endpoint. |
+| LWS and Tor | Check missing fields and failed writes as well as a changed profile during connection. Recheck consent and untrusted state around login. A late listener cannot restore a revoked endpoint. |
+| Key image import | Check endpoint changes, cancellation, concurrent refresh and failed trust reset. Wallet-wide daemon trust is a separate boundary from UI approval. |
 | Payments and review | Check ambiguous URIs, duplicate arguments, missing or duplicate selected outputs, wrong accounts and overflow. Require an authoritative summary for the exact object being signed. A refresh or store failure after wallet acceptance must not prompt another broadcast. |
 | Receiving and history | Repeated refreshes must not allocate addresses. Verify the account, subaddress index, count and successful store before showing a new address. Exercise null, empty and populated transfer lists with both Android Parcel readers. |
 | QR and files | Release every camera frame exactly once, including error paths. Discard old frames when the payload changes. Reject stale or partial spend exports and bound in-memory QR reads while preserving explicit file export. |

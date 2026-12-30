@@ -2,23 +2,29 @@
 
 Use the [changelog](../../CHANGELOG.md) for user-visible changes. The table
 below ties each published Android version to its source and build
-records. A workflow can produce a private draft. The public release
-pages establish availability separately.
+records. The links identify the specific workflow attempts reviewed.
+A workflow can produce a private draft. The public release pages
+establish availability separately.
 
 | Public release | Date (UTC) | Android code | Tagged commit | Build records |
 | --- | --- | ---: | --- | --- |
-| [2.4.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.4.0) | 2026-12-26 | 12 | `5cbb91ac1fd9e991875b1f33e0d62dde21feaf2d` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/51982923878), [Release](https://github.com/daviduhden/ANONERO/actions/runs/51990237167) |
-| [2.3.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.3.0) | 2026-12-23 | 11 | `6421684c689c8099069a24c422b46891e0cb1043` | [Release](https://github.com/daviduhden/ANONERO/actions/runs/51233020945) |
-| [2.2.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.2.0) | 2026-12-21 | 10 | `bc6a7ec56763c086444530b8ab54c94c1fa490b7` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50793937981), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50802847267) |
-| [2.1.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.1.0) | 2026-12-21 | 9 | `9ed98d04473933e1fca8d56600e0fba042468525` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50771182944), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50779619246) |
-| [2.0.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.0.0) | 2026-12-21 | 8 | `f3a8af31bceadf577d278ae531f2c2d0ebeff3f5` | [Release](https://github.com/daviduhden/ANONERO/actions/runs/50703088699) |
+| [2.4.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.4.0) | 2026-12-26 | 12 | `5cbb91ac1fd9e991875b1f33e0d62dde21feaf2d` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/51982923878/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/51990237167/attempts/1) |
+| [2.3.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.3.0) | 2026-12-23 | 11 | `6421684c689c8099069a24c422b46891e0cb1043` | [Release](https://github.com/daviduhden/ANONERO/actions/runs/51233020945/attempts/1) |
+| [2.2.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.2.0) | 2026-12-21 | 10 | `bc6a7ec56763c086444530b8ab54c94c1fa490b7` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50793937981/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50802847267/attempts/1) |
+| [2.1.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.1.0) | 2026-12-21 | 9 | `9ed98d04473933e1fca8d56600e0fba042468525` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50771182944/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50779619246/attempts/1) |
+| [2.0.0](https://github.com/daviduhden/ANONERO/releases/tag/v2.0.0) | 2026-12-21 | 8 | `f3a8af31bceadf577d278ae531f2c2d0ebeff3f5` | [Tests](https://github.com/daviduhden/ANONERO/actions/runs/50697979398/attempts/1), [Release](https://github.com/daviduhden/ANONERO/actions/runs/50703088699/attempts/1) |
 
 ## Compare download inventories
 
-Versions 2.0.0 through 2.2.0 included eight APK names, `SHA256SUMS`
-and a detached `SHA256SUMS.asc` signature. Versions 2.3.0 and 2.4.0
-included ten APK names and `SHA256SUMS`. The two additional names
-are aliases for the universal APKs. Use the
+| Public versions | Files checked by the release workflow | Additional public file |
+| --- | --- | --- |
+| 2.0.0 through 2.2.0 | Eight APK names and `SHA256SUMS` | Detached signature `SHA256SUMS.asc` |
+| 2.3.0 and 2.4.0 | Ten APK names and `SHA256SUMS` | None |
+
+The detached signatures were separate from the earlier nine-file
+draft checks. The two additional APK names from 2.3.0 onward are
+aliases of the universal APKs. See [draft verification](../build-and-release.md#verify-and-publish-the-same-draft)
+for the current procedure. Use the
 [signer record](../android-release-signing.md) for package verification.
 Asset counts and checksums alone cannot identify the publisher.
 
@@ -29,12 +35,14 @@ Asset counts and checksums alone cannot identify the publisher.
   isolated codec fixture leave [device coverage](../development/validation.md#device-matrix) and
   [live server checks](../build-and-release.md#native-lws-verification)
   to separate validation.
-- **2.3.0** followed [Tests 51225476517](https://github.com/daviduhden/ANONERO/actions/runs/51225476517)
+- **2.3.0** followed [Tests 51225476517](https://github.com/daviduhden/ANONERO/actions/runs/51225476517/attempts/1)
   at `87d76922a365429809c418d9a147f87a8a2d2306`. Both apps passed JVM
   tests, lint without warnings, native builds, debug assembly and API 35
-  instrumentation. Repository guidance check `51225480567`, CodeQL
-  `51225476338`, Dependency Review `51226357384` and Automatic Dependency
-  Submission `51225475873` passed. The Bouncy Castle dependency alert
+  instrumentation. The [repository guidance check](https://github.com/daviduhden/ANONERO/actions/runs/51225480567/attempts/1),
+  [CodeQL](https://github.com/daviduhden/ANONERO/actions/runs/51225476338/attempts/1),
+  [Dependency Review](https://github.com/daviduhden/ANONERO/actions/runs/51226357384/attempts/1)
+  and [Automatic Dependency Submission](https://github.com/daviduhden/ANONERO/actions/runs/51225475873/attempts/1)
+  passed. The Bouncy Castle dependency alert
   was resolved. The tagged revision added release-status documentation
   and passed the Release workflow.
 - **2.2.0** and **2.1.0** passed the linked Tests and Release runs.
@@ -47,16 +55,21 @@ behavior, security or reliable network routing on a new build.
 ## Historical beta evidence
 
 The historical beta commit `4c29edcb38a5c03513c0530e24c75beee4979021` produced
-2.0.0-beta.2 with version code 6. The [release run](https://github.com/daviduhden/ANONERO/actions/runs/50650276124)
+2.0.0-beta.2 with version code 6. The [release run](https://github.com/daviduhden/ANONERO/actions/runs/50650276124/attempts/2)
 succeeded on its second attempt. Each flavor reported 155 JVM cases and
 13 API 35 instrumented cases. The release inventory includes six versioned
 APKs, two universal aliases and one checksum file.
 
+The [beta.3 source revision](https://github.com/daviduhden/ANONERO/commit/31492c16c827b9610746ca63ea8ce74106082a9f)
+declared code 7. Include an installation of that candidate in upgrade
+checks if it has the matching signer. A version declared in source
+does not establish that it was distributed.
+
 ## Historical pre-2.0.0 CI evidence
 
 Revision `c556b5337967e2b5381390e5093241fb3b0ea125` passed
-[Tests](https://github.com/daviduhden/ANONERO/actions/runs/50676144806)
-and the [repository guidance check](https://github.com/daviduhden/ANONERO/actions/runs/50676141008)
+[Tests](https://github.com/daviduhden/ANONERO/actions/runs/50676144806/attempts/1)
+and the [repository guidance check](https://github.com/daviduhden/ANONERO/actions/runs/50676141008/attempts/1)
 on the first attempt. Each app passed 165 JVM and 13 instrumented tests
 on the API 35 emulator. Both debug APKs linked JNI. Native compilation
 used Clang 21 for both ARM targets. Neither the bc-ur shift warning nor

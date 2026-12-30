@@ -1,56 +1,62 @@
 # ANONERO
 
-ANONERO is a Monero wallet for Android. Its primary goal is anonymity,
-making it harder to connect your identity with your wallet activity.
-You keep control of your keys and decide how to connect to the network.
+ANONERO is a Monero (XMR) wallet for Android. Its primary goal is
+anonymity, making it harder to link you to your wallet activity. You
+control the keys and choose how the wallet reaches the network.
 
-Built on [Monerujo](https://github.com/m2049r/xmrwallet), this fork
-separates spending and monitoring into two apps. It uses embedded Tor
-by default and can exchange transaction data between devices by QR code.
+This fork of [Monerujo](https://github.com/m2049r/xmrwallet) separates
+spending and monitoring into two apps. Both use embedded Tor by default.
 
 ## Which app do I need?
 
-| Choose | What you can do |
+| If you want to… | Choose |
 | --- | --- |
-| **ANON** | Create or restore a wallet, receive XMR, pay one or more recipients and sign transactions. Choose this for a single phone that can spend. |
-| **NERO** | Monitor incoming payments and prepare unsigned transactions without putting the private spend key on that phone. You need view credentials for an existing wallet. |
+| Create or recover a wallet, receive XMR and pay one or more people on one phone | **ANON** holds your spending keys and can sign and send payments. |
+| Watch an existing wallet without carrying the spending keys | **NERO** uses your address and private view key. It can prepare unsigned payments. |
+| Keep signing keys on a disconnected device | **NERO** prepares the payment. **ANON** reviews and signs it offline. Neither app can broadcast an imported signed file. |
 
-Both apps support accounts and subaddresses. NERO needs current spending
-information to identify spent funds. For a two-device setup, read the
-[offline signing guide](docs/user/offline-signing.md) first. Neither
-app broadcasts a signed file returned from an offline signer.
+[Both apps](docs/user/features.md#choosing-a-wallet) support accounts
+and subaddresses. NERO needs updated
+[key images](docs/user/offline-signing.md#update-outputs-and-key-images)
+to recognize spent funds. For two devices, plan how to broadcast the
+signed payment before exchanging [QR codes](docs/user/offline-signing.md).
 
 ## Install or update
 
-1. Use an ARM device running **Android 10 or later**. Download the
-   universal APK for your app and `SHA256SUMS` from
-   [GitHub Releases](https://github.com/daviduhden/ANONERO/releases).
-2. [Check the file, package and signing certificate](docs/android-release-signing.md#check-the-signer-before-installing).
-   For updates, install over the same app. If Android refuses an update,
-   keep the working installation and verify your recovery information.
-   Historical `io.anonero.*` packages have separate storage.
-3. [Set up the wallet](docs/user/getting-started.md). Before receiving funds,
-   store your recovery words and seed passphrase separately, offline.
-   The maintainers cannot recover them for you.
+1. Use **Android 10 or later** on a 32-bit or 64-bit ARM device. Get
+   your app's universal APK and `SHA256SUMS` from the same
+   [GitHub release](https://github.com/daviduhden/ANONERO/releases).
+2. [Verify the checksum, package and signing certificate](docs/android-release-signing.md#check-the-signer-before-installing).
+   Check the certificate against a fingerprint you trust independently.
+3. [Install and set up your wallet](docs/user/getting-started.md).
+   Before receiving funds in ANON, store your recovery words and seed
+   passphrase separately, offline. The project cannot recover them.
+
+**Updating?** Keep the existing app and its data. [Check recovery and
+saved servers](docs/user/getting-started.md#update-an-existing-installation)
+before installing over the same package. Keep a working installation
+if Android refuses the update. Older `io.anonero.*` packages have
+separate storage.
 
 ## What stays private?
 
-Embedded Tor is the default route. Supply a compatible onion node
-when setting up an online wallet with this route. You can also
-use [external Tor, I2P, a system VPN or custom SOCKS5](docs/user/networking.md).
-A node can correlate request timing even when it cannot see your home
-IP address. Stealth mode limits what someone nearby sees on the device.
+With a conventional Monero node, your wallet scans locally. For
+embedded Tor, supply an onion node. Other options include external
+Tor with bridges, I2P, a system VPN or a custom SOCKS5 proxy. [Compare routes](docs/user/networking.md)
+and [network terms](docs/reference/terminology.md#how-a-wallet-connects)
+before choosing a provider. A node can correlate request timing even
+when it cannot see your home IP address.
 
-With a full node, your wallet scans locally. An optional
-[Light Wallet Server](docs/user/light-wallet-server.md) receives your
-address and **private view key**. Its operator can identify incoming
-payments even after you disconnect. No route guarantees anonymity or
-protects keys on a compromised phone. Read the [threat model](docs/security/threat-model.md).
+An optional, experimental [Light Wallet Server](docs/user/light-wallet-server.md)
+receives your address and **private view key**. Its operator can keep
+identifying incoming payments after you disconnect. Neither a network
+route nor [stealth mode](docs/user/privacy.md) guarantees anonymity or
+protects keys on a compromised device. See the [threat model](docs/security/threat-model.md).
 
 ## Guides and support
 
-- [Wallet guides](docs/README.md) · [Troubleshooting](docs/user/troubleshooting.md)
-- [Changes by version](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+- [Wallet guides](docs/README.md#use-the-wallet) · [Troubleshooting](docs/user/troubleshooting.md)
+- [Changes by version](CHANGELOG.md) · [Build from source](docs/build-and-release.md#build-from-source) · [Contributing](CONTRIBUTING.md)
 - [Report a vulnerability privately](.github/SECURITY.md)
 
 ANONERO's modifications use the [Apache License 2.0](LICENSE).

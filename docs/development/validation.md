@@ -14,6 +14,7 @@ Keep build, physical device, live network and legal evidence distinct.
 
 - [Candidate checks](#candidate-ci)
 - [Device matrix](#device-matrix)
+- [Window and accessibility coverage](#window-and-accessibility-coverage)
 - [Failure and recovery scenarios](#failure-and-recovery-scenarios)
 - [Distribution decision](#distribution-decision)
 
@@ -25,6 +26,8 @@ compiler warnings even after a successful retry. Require JVM results,
 Android Lint and JNI assembly for every flavor and build type, static
 checker regressions, localization, native archives and API 35
 instrumentation for both debug products. Follow the [CI guide](ci.md).
+Check the variant in each report. A job that fails during task selection
+produces no test verdict. An omitted emulator job cannot count as a pass.
 
 ## Device matrix
 
@@ -37,29 +40,58 @@ cover native hardware behavior.
 | Sign Unicode and embedded NUL on account 1, change account during PIN entry | Verify the exact text with account 1. Reject account 0 and discard stale results. |
 | Duplicate output key, spent output, concurrent refresh during freeze or thaw | Refuse ambiguous targets. Verify the persisted flag after reopen. |
 | Switch accounts during multi-recipient preparation | Discard the old form and prevent review under a different owner. |
-| Replace a wallet clipboard copy, deny clipboard access, then lock | Expiry leaves unrelated text alone. Clipboard exceptions cannot prevent locking. |
+| Replace a wallet copy before expiry, deny access, lock and restart | Timed expiry must leave unrelated text alone. Check explicit clearing separately because lock or wipe can clear a replacement clip. Failures must not prevent locking. |
 | New wallet, Polyseed, legacy restoration, NERO view-only import | Reopen the same wallet and restore height. Reject a spend wallet in NERO. |
 | Lock during refresh, low memory, restart, failed Keystore operations | No unlock on failure, no background spend capability or crossed profiles. |
 | Accounts, new subaddresses, freeze/thaw, coin control, history and notes | Changes survive reopen. No accidental reuse, partial list or account-wide sweep. |
 | Single payment, pay to many, altered recipients, failed store and disconnect | Exact atomic rows and fees. Block mismatches. Reconcile acceptance before any retry. |
 | NERO pay to many with missing key images | Export outputs, scan key images, keep form inputs and exact rows, and block signed-file relay. |
 | Message signing, output and key-image exchange, multipart QR | Verify the correct message. Reject changed data and incomplete imports. Dismissal releases the camera. |
-| Offline ANON signing with NERO single and multi-recipient requests | Check all outputs, change and fees. Refuse mismatched sessions or unverified NERO relay. |
-| Corrupt preference types and stale legacy routes | No crash or unauthorized route/LWS login. Disable corrupt LWS consent, keep stealth redaction, lock corrupt throttle state, and remove wrapped/legacy secrets. |
-| Failed pending construction, restored backup v1–v4 and interrupted wipe | No reviewable failed draft. Reject v0 and envelope/version mismatches. Legacy and current key material, active-profile transport/active-node/LWS keys and notifications are cleared; surviving profile keeps its settings. |
-| Embedded Tor crash/restart, rapid stop/start and stale callback | Reject non-loopback/invalid ports, confirm daemon-off before wipe deletion, reapply only the captured session, and remain offline on any mismatch; external modes never start it. |
-| Profile switch, transport apply, reconnect and wipe | Route and active-node/LWS keys stay per profile; preference-only changes keep the route; failures clear trust/sync state and leave no active native call racing close. |
-| VPN loss/replacement, registration failure and offline signer | No direct fallback or stale authorization; registration retries fail closed; background sync/offline signer emit no traffic without an applied route. |
-| Legacy backup nodes and restored active endpoint | Strict host validation, TLS default for clearnet, untrusted import, incompatible legacy active node leaves onboarding node setup. |
+| Offline ANON signing with NERO single and multi-recipient requests | Check all outputs, change and fees. Reject mismatched sessions and signed-file relay in both products. |
+| Corrupt preference types and stale legacy routes | Deny unapproved RPC and LWS access. Keep stealth redaction and PIN throttling. Preserve existing recovery material. |
+| Failed pending construction or incompatible backup | Reject unusable drafts, version 0 and envelope/version mismatches. Read the supported v1–v4 fixtures. |
+| Interrupted profile wipe | A failed close blocks deletion. On completed removal, clear the profile's old and current credentials, endpoint settings and stale notifications. Reopen the surviving profile. |
+| Embedded Tor crash or rapid restart | Reject stale callbacks, non-loopback hosts and invalid ports. Confirm daemon shutdown before state deletion. External modes must not start embedded Tor. |
+| Profile switch, route apply, reconnect and wipe | Keep service choice per profile. An ordering preference alone must not replace the live route. Check trust and sync cleanup on failure and guard close against overlapping calls. |
+| VPN loss, replacement or registration failure | No direct fallback or stale authorization. Check the retry on later authorization and the effects of app exclusion. |
+| Offline signer at startup and after settings changes | No traffic without an applied route. Check automatic selection with an empty host and a compatible catalog. Keep a signing device physically disconnected. |
+| Legacy node in an archive | For the development reader, require validated untrusted catalog candidates only, no restored credentials, active endpoint or LWS consent. Verify the [older behavior](../security/threat-model.md#network-settings-in-a-restored-wallet) separately. |
 | Lock overlay, open dialogs/sheets, Back/TalkBack and seed-load failure | No underlying interaction while locked, no dialog above the overlay, and no seed confirmation without a loaded seed. |
-| Restore preview duplicate submit, outside tap and process recreation | One extraction attempt, no stuck spinner, and state persists across recreation. |
+| Restore preview, duplicate submit, outside tap and process death | Allow at most one extraction. A live recreation must not replay it. After process loss, reject stale picker results and require a fresh authorized action. |
 | Backup migration, low disk space, interrupted restore, failed close | Original recovery material remains available. No plaintext export or profile substitution. |
 | Stealth, clipboard, notifications, recents and decoy wipe | No stale activity notice, progress or secret in stealth. Other profile remains usable. |
 | Four locales, light/dark, TalkBack, large text, narrow portrait width and tablet | No hidden recipients or unreachable actions. Inspect launch screens, icon identity, dialogs and denied camera recovery. |
 
-Verify the restore chooser and confirmation dialogs with large text. MainActivity is
-portrait-locked; test non-locked Compose dialogs and previews in landscape where applicable.
-Check single actions, button pairs, wrapped labels, cancellation and dismissal.
+### Window and accessibility coverage
+
+Record usable window width and height in dp, font scale, density,
+orientation and posture for each observation. Screen diagonals help
+select representative hardware. They cannot establish that a layout
+adapts to a window.
+
+| Window or device | Exercise | Inspect |
+| --- | --- | --- |
+| Small phone, including 320 dp width and a short window | Open the keyboard in restore, PIN, send, backup and network forms | Focus, scrolling, errors, cancel and confirm remain reachable. Check 48 dp targets and unclipped amounts. |
+| Standard and large phones | Switch tabs, select an account, filter history and review a multi-recipient payment | Back reaches the expected owner. No duplicate destinations or hidden recipient, fee or action. |
+| 7- and 8-inch tablets | Use portrait, landscape and split screen with a physical keyboard | Check column widths, reading order, visible focus, tab traversal and long labels. |
+| 10-, 11- and 13-inch tablets | Resize continuously across compact, medium, expanded, large and extra-large widths | Preserve the selected owner, safe navigation and scroll state. Record any unused space, clipping, forced orientation or missing adaptation. |
+| Folding devices | Fold and unfold, then try book and tabletop postures with vertical and horizontal hinges | QR modules, addresses, amounts, credentials and confirmation buttons remain clear of the hinge. Recheck lock state and any operation in progress. |
+| Resizable windows on supported Android versions | Switch apps, change height, change density, hide the IME and recreate the host | No unexpected authorization, secret restoration, connection attempt or replay of a payment or wipe. |
+
+Repeat with English (US), Spanish (Spain), Russian and Simplified
+Chinese. Exercise light, dark and system modes and OLED where the
+candidate provides it. Check normal and 200% font size, TalkBack,
+touch, gestures, keyboard, mouse or trackpad and reduced motion.
+Inspect system bars, contrast, status labels and both visible and
+spoken masking. Compare screenshots only from safe synthetic fixtures.
+Never bypass secure windows to collect a reference image.
+
+The [activity](../../app/src/main/AndroidManifest.xml) requests portrait.
+If a configuration is unavailable, record that limitation and inspect
+the corresponding isolated layout where possible. A preview cannot
+validate activity behavior, hinge placement or authentication. See the
+[UI reference](../architecture/design-system.md#accessibility-and-window-changes)
+for the current layout limits.
 
 Repeat RPC and supported LWS checks over embedded Tor, Orbot, InviZible Tor,
 i2pd, InviZible I2P, I2P for Android, custom SOCKS5 and system VPN. Use
@@ -82,21 +114,49 @@ exercise failures that a normal device walkthrough can miss.
 - [ ] Check corrupt preferences with a stale legacy proxy and RPC destination.
   No connection or LWS login may occur until a valid configuration is chosen.
   Cover wrong-typed wrapped secrets, PIN throttle, stealth, transport and LWS
-  values, plus legacy `walletKey-` removal and failed key deletion.
+  values, plus legacy `walletKey-` removal and failed key deletion. Simulate a
+  failed LWS write plus failed compensation and restart: the repair marker must
+  keep both backends blocked until an explicit save. Restore over a non-default
+  route and confirm node setup sees the cleared transport configuration.
+- [ ] For an [interrupted MAIN migration](../security/threat-model.md#interrupted-password-migration),
+  compare a missing, empty, wrong-typed, malformed and unreadable nonempty
+  secret reference. Only a missing reference may restore legacy snapshots;
+  corrupt references must preserve live files and snapshots and block backup
+  classification as PIN-keyed. Check keys-only and cache-only snapshots, both
+  together and failed cleanup after the new verifier was committed.
+  Preserve the originals and compare the wallet identity and metadata
+  after each successful recovery. Exclude legacy PIN opens in DECOY.
 - [ ] Validate opening, wrong credentials, failed setup and failed close on both
   ABIs. Confirm rejected sessions cannot sync or overwrite recovery files.
+  A recoverable missing-node, provider or LWS-login startup failure must leave the
+  authenticated wallet offline with Settings and Secure Wipe reachable, while a
+  failed account/label store must either roll back with verified readback or fault
+  the session closed.
 - [ ] Restore both v4 copy types and legacy v1–v3 backups on a second disposable
   device. Interrupt migration, encryption and rollback. Check profile isolation,
   missing keys, low storage and process death before removing any recovery copy.
-  Reject version 0 and mismatched legacy/AEAD envelopes; exercise duplicate restore
-  submit and outside dismissal.
+  Reject version 0 and mismatched legacy or authenticated envelopes.
+  Try a duplicate restore and dismissal from outside the dialog.
 
 ### Payments and offline exchange
 
-- [ ] Exercise payments and sweeps on a private test network. Compare recipients,
-  fees, change, account and selected inputs before signing. Reject unsupported imported
-  multi-transaction sets. Check that failed storage withholds signed export and
-  accepted broadcasts cannot be accidentally retried.
+- [ ] Edit or scan a new recipient after selecting sweep. Verify the
+  displayed amount, sweep choice and actual draft. Replace a pending
+  object before the review screen first reads it and again after that
+  read. Include equal totals with different rows and a different single
+  amount for the same address. Keep hidden reviews non-actionable.
+- [ ] Exercise payments and sweeps in `stageNet` builds with disposable
+  stagenet funds and controlled endpoints. Both debug and release use
+  mainnet. Compare recipients, fees, change, account and selected
+  inputs before signing. Reject unsupported imported multi-transaction
+  sets. Check that failed storage withholds signed export and accepted
+  broadcasts cannot be accidentally retried.
+- [ ] Use synthetic history rows and outputs that differ by one
+  atomic unit. Compare the account, address, history, coin selection,
+  available balance and final review against those values. Distinguish
+  failed from pending at zero confirmations. Compare masked values
+  and accessibility output. Check that switching from **Send** to
+  **Pay to many** cannot silently imply a retained manual selection.
 - [ ] Verify offline ANON and view-only NERO exchange. Include single- and
   multi-destination unsigned requests, fresh NERO wallets with unknown key images,
   output/key-image import refreshes, long `tx_payment_id` URIs and immediate review
@@ -104,19 +164,37 @@ exercise failures that a normal device walkthrough can miss.
   failure and file-only fallback, rejected UR scans in recipient fields, symlink scratch
   files, failed unsigned imports preserving an existing draft, QR cancellation cleanup,
   restore from versioned key payloads, and confirm signed-file relay stays disabled in both
-  builds. Keep NERO signed-file relay blocked pending native validation of the same
-  submitted object, including substituted outputs, fees and change. Do not promise
-  end-to-end relay.
+  builds. Cover substituted outputs, fees and change. Exercise file
+  export cancellation, a late provider callback, partial writes and
+  an import of the wrong payload for the current role, including output/key-image
+  direction in both apps. Back out of PIN entry on legacy and v4 restore previews
+  and verify the retry credential path.
 
 ### Network and native boundaries
 
 - [ ] Verify SOCKS DNS, HTTP/TLS behavior, VPN loss and exclusions, in-flight
   refresh and LWS consent on real devices. Exercise LWS IPv6 literal entry and
   bracketed URIs, A to B to A and stale-baseline consent dialogs, disable with an
-  invalid draft preserving the previous endpoint, invalid saved LWS records loading
-  disabled, and remote custom SOCKS5 proxy TLS enforcement for both LWS and RPC.
+  invalid draft preserving the previous endpoint and TLS enforcement
+  through remote custom proxies for both services. Compare a pristine
+  profile with missing, malformed and partially rolled back settings.
+  No invalid consent record may authorize either backend. Apply a new
+  approved endpoint in light mode before restarting and check which
+  server receives each request.
+- [ ] Open a full-node wallet and switch to an offline ANON signer in
+  the same process. Exercise both proxy clear failures and a late
+  callback. Verify no requests reach the old operator. Check the
+  [native manager and wallet separately](../architecture/network-transport.md#authorize-and-apply-the-endpoint)
+  before allowing a new route. A cleared Kotlin field cannot prove
+  disconnection.
+- [ ] Check key image approval against the actual RPC URL, account,
+  wallet and applied route. Race lock, native refresh, endpoint change
+  and cancellation before and during import. Verify revocation on every
+  exit and the fault path when clearing daemon trust fails. Observe what
+  the daemon receives even when the Kotlin operation is canceled.
 - [ ] Exercise embedded Tor crash/restart,
-  rapid stop/start, stale listener callbacks, loopback endpoint rejection,
+  rapid stop/start, stale listener callbacks, rejection of non-loopback
+  listeners and invalid ports,
   confirmed daemon-off before wipe and new SOCKS endpoint recovery. Confirm
   external modes never invoke the embedded runtime and Orbot/InviZible/i2pd/I2P
   Java use loopback unauthenticated SOCKS5 (HTTP/SAM/control ports rejected).
@@ -126,56 +204,58 @@ exercise failures that a normal device walkthrough can miss.
 - [ ] Verify wallet open/wipe/reconnect serialization against in-flight native
   calls, transport-loss trust/sync cleanup, offline-signer and background-sync
   traffic gates, VPN registration retry, and legacy backup node validation and
-  TLS defaults. Confirm native refresh/proxy/offline exception containment.
-- [ ] Exercise native/JNI safety regressions on both ARM ABIs with CheckJNI:
-  listener callback delivery during close, stale history/coins handles, failed
-  staging disposal, restore-height verification, invalid hash variants, non-empty
-  message verification, R8/minified smoke build only if minification is enabled,
-  and patch-series lock/UR/Polyseed/coin-control regressions. Validate 16 KiB ELF
-  alignment for all packaged libraries and verify patch hunk counts with
-  `git apply --numstat`.
+  TLS defaults. Confirm checked height failure sentinels, manager-level RPC/DNS
+  revocation after a prior RPC session, fresh-unlock startup failure and lock
+  during onboarding, and failed draft disposal blocking close. Confirm native
+  refresh/proxy/offline exception containment.
+- [ ] On both ARM ABIs, use CheckJNI to exercise listener callbacks
+  during close, stale history and coin handles, failed staging disposal,
+  restore heights, invalid hash variants and nonempty message verification.
+  Check R8 only if minification is enabled. Cover the lock, UR, Polyseed
+  and coin control patches. Inspect patch structure with `git apply --numstat`.
+  Verify application to the exact pinned sources separately. Check 16 KiB
+  ELF LOAD alignment for every packaged `arm64-v8a` library. Record ZIP
+  alignment, packaging mode and actual loading on a 16 KiB device separately.
 
 ### Interface and lifecycle
 
-- [ ] Verify localized layouts and copy on device in all four languages: long
-  Spanish/Russian strings, Chinese terminology, plurals at 0/1/2/5/many counts,
-  accessibility descriptions, notification channels and onboarding/error dialogs.
-  Confirm hardware/device rendering matches the static catalog checks.
-- [ ] Verify UI/UX regressions on a constrained Android device in light, dark and
-  system themes: 320 dp width, 200% font scale, TalkBack traversal (MainActivity is
-  portrait-locked; exercise non-locked Compose previews/dialogs in landscape where applicable),
-  IME-open dialogs/forms, PIN error announcements, camera-denied/bind-failure
-  recovery, LWS disabled/save feedback, Decoy creation progress, wipe lock/unlock
-  and failure exit, onboarding completion without a second PIN prompt, and route
-  payload cleanup on back vs rotation. Check long Spanish, Russian and Chinese
-  translations and contrast of neutral surface/outline/error tokens.
-- [ ] Profile resource use on a constrained Android device: idle background sync,
-  embedded Tor startup, long sync progress, notification updates, wallet history
-  refresh, log persistence, backup encryption/copy and QR export memory. Verify no
-  duplicate refresh/rescans, bounded notification churn, and no regressions in
-  fail-closed transport or lock behavior.
-- [ ] Exercise stabilization regressions: lock during open/restore, refresh/resync during
-  close, backgrounding during permission prompts and document pickers, rotation during
-  wipe/restore/onboarding, clipboard access denial and marker recovery, cancellation of
-  Send/PayToMany preparation, and partial wipe/restore recovery on disposable devices.
-- [ ] Exercise Kotlin lifecycle/concurrency regressions: double-tap onboarding save,
-  node preference rollback and cancellation, account/subaddress/freeze store failure
-  rollback, lock-screen cleanup updates, theme/system-bar switching, offline masking and
-  LWS consent with a changed transport snapshot. Verify on Android 10 and current API
-  levels.
+- [ ] Check all four languages on device. Include long Spanish and Russian
+  strings, Chinese terminology, plural forms, spoken descriptions,
+  notification channels and onboarding and error dialogs. Compare
+  rendered text with the catalogs. Use counts of 0, 1, 2, 5 and 21.
+- [ ] Follow the [window matrix](#window-and-accessibility-coverage)
+  through the entire setup and recovery flow. Check PIN announcements,
+  camera denial and bind failure, LWS repair or save failure, decoy
+  progress, wipe acknowledgment, lock and error exits. Check that
+  setup completes without an unintended second PIN prompt. Distinguish
+  Back and live recreation from a cold process restart.
+- [ ] Profile idle and long syncs, Tor startup, notification updates,
+  history refresh, logging, backup creation and QR export on a constrained
+  device. Inspect memory, duplicate refreshes, rescans and notification
+  frequency. Recheck transport and lock failures under load.
+- [ ] Lock during open and restore. Refresh during close. Background the
+  app during permission prompts or file selection. Rotate during wipe,
+  restore or onboarding. Deny clipboard access, check marker recovery
+  and cancel single and multi-recipient preparation. Inspect recovery
+  after partial wipe and restore on disposable devices.
+- [ ] Double-tap onboarding save. Interrupt node preference writes.
+  Force account, subaddress and freeze store failures and check rollback.
+  Exercise lock-screen cleanup, theme and system bar changes, offline
+  masking and LWS consent with a changed route. Repeat on Android 10
+  and current API levels.
 - [ ] Validate lock, stealth, background sync, decoy, duress and wipe during
   interrupted operations. Check Back, pointer and TalkBack isolation of the lock
   overlay, open dialogs/sheets, seed-load failure, QR lock transitions and stale
   notification cleanup. Check KeyStore failures with and without StrongBox.
 - [ ] Exercise process death during onboarding credential commit before wallet
   creation, backup restore before binding, and profile wipe after native close.
-  Verify startup reconciliation or a retryable cleanup path; a partial profile must
-  not permanently block onboarding or leave a stale unlocked session.
-- [ ] Verify on device the implemented fail-closed lock for ANON LWS, offline, and
-  unapplied-route sessions where wallet2 cannot remove spend capability with background
-  sync: the native wallet closes and unlock requires a fresh PIN-authenticated reopen.
-  Verify backup export serialization with lock/transport transitions and recovery seed
-  failure paths.
+  Verify startup recovery or a retryable cleanup path. A partial profile
+  must never leave a stale unlocked session or block onboarding permanently.
+- [ ] Verify the [lock transitions](../architecture/overview.md#ownership-during-refresh-lock-and-close)
+  on device, including ANON LWS, offline and unapplied routes. Require a
+  fresh authenticated open after close or a fault. In NERO, check what
+  stays live under the overlay. Verify backup serialization with lock
+  and transport changes and recovery seed failure paths.
 
 ## Distribution decision
 

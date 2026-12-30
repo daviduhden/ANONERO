@@ -10,11 +10,26 @@ Verify changes before submission. You are responsible for the correctness
 of your contribution and any regressions, regardless of the tools you use.
 There is no tool disclosure requirement.
 
+## Choose where to contribute
+
+| Change | Read first |
+| --- | --- |
+| A user guide or translation | [Wallet guides](docs/README.md#use-the-wallet) and [terminology](docs/reference/terminology.md) |
+| Android screens and wallet sessions | [Compose UI](docs/architecture/design-system.md) and [lifecycle](docs/architecture/overview.md) |
+| Wallet2 or JNI | [Native ownership](docs/architecture/jni-boundary.md) and [patch provenance](external-libs/patches/README.md) |
+| A transport or light wallet change | [Routing policy](docs/architecture/network-transport.md) and [LWS protocol](docs/architecture/light-wallet-server.md) |
+| Build inputs or packaging | [Dependencies](docs/architecture/dependencies.md) and [CI diagnostics](docs/development/ci.md) |
+
+Keep instructions for a released app consistent with its tagged source.
+Label development changes separately. Link to the owning guide for
+commands, compatibility tables and version information. Check links
+and headings after a move. Preserve license text and attribution.
+
 ## Get started
 
 1. Read the [security model](docs/security/threat-model.md) for the affected
    wallet, profile and transport.
-2. [Build a debug APK](docs/build-and-release.md#build-from-source)
+2. For code changes, [build a debug APK](docs/build-and-release.md#build-from-source)
    in a fresh checkout. Use a disposable wallet without funds.
 3. Choose [regression tests](docs/development/README.md#choosing-tests)
    and [static checks](docs/development/README.md#static-validation). Review
@@ -41,9 +56,10 @@ secrets only in the [matching protected environment](docs/android-release-signin
 - Explain how it affects linkability, metadata exposure, and trust in remote services.
 - Do not add tracking, persistent identifiers, analytics, or network paths outside the
   selected transport.
-- Preserve fail-closed transport behavior and the LWS consent/trust rules.
+- If a provider fails, keep the wallet offline. Require explicit consent
+  before disclosing a view key to a light wallet server (LWS).
 - Document residual anonymity, privacy, and security limits instead of claiming guarantees.
-- Add or update tests and documentation when behavior or guarantees change.
+- Add or update tests and documentation when behavior or limits change.
 
 Before changing sensitive behavior, describe the affected assets,
 trust boundaries, failure cases, upgrade behavior, tests and rollback

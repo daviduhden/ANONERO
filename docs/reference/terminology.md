@@ -9,6 +9,12 @@
   about you. Giving a service your view key changes that relationship.
 - **Confidentiality** limits who can read information. TLS protects data
   in transit between its endpoints. The server still sees the requests.
+- **Authenticity** concerns who or what produced a message. An APK
+  signature can tie the file to a signing key. You still need a trusted
+  record of which key belongs to each app.
+- **Integrity** is assurance that the content has stayed intact. A
+  checksum can detect a changed download if the expected digest is
+  trustworthy. It cannot identify who published the file.
 - **Security** includes preventing unauthorized spending, detecting
   tampering and retaining the ability to recover a wallet.
 - **Pseudonymity** means acting through an identifier other than your real
@@ -43,13 +49,19 @@ recovery and creates another sensitive copy. Read the
   recovery seed. A **decoy profile** has separate wallet data.
 - An **output** is an individual amount received in a transaction.
   A payment can consume several outputs and return change. A **key image**
-  helps recognize when an output has been spent. A view-only wallet can
-  miss spends without that information.
+  helps recognize when an output has been spent. A
+  [view-only wallet](https://www.getmonero.org/resources/user-guides/view_only.html)
+  can miss spends without that information.
 - **Confirmation** means inclusion in the chain. An output may remain
   locked after confirmation. A pending transaction may already have left
   your device even if you saw a timeout.
 
 ## From request to payment
+
+**Available** funds are the wallet's current estimate of what it can
+spend. The total may include locked outputs. A pending transfer can
+still fail. A **sweep** directs the spendable amount in the selected
+scope, less the fee, to a recipient. Check the actual reviewed amount.
 
 A **payment request** can carry an address, amount and optional payment
 ID. Check the request independently. An **unsigned transaction** is a
@@ -78,6 +90,12 @@ the connection uses TLS.
 the server to present a valid certificate. A **VPN** routes traffic
 through a provider. Android can exclude individual apps from a VPN.
 **Tor** and **I2P** use separate networks with different destinations.
+
+**Daemon trust** is a wallet setting that permits operations such as
+checking spent status with a node. A saved node's trust label can
+affect selection. Neither setting verifies the operator's honesty.
+**Bridges** are alternative entry points to Tor. Configure them in
+a supported external Tor provider.
 
 See [connection choices](../user/networking.md) and the
 [wallet guides](../README.md#use-the-wallet).

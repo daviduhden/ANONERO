@@ -4,7 +4,16 @@ Kotlin declares calls to the Monero wallet API as `external` methods.
 The C++ adapter in [anonero.cpp](../../app/src/main/cpp/anonero.cpp) and
 [anonero.h](../../app/src/main/cpp/anonero.h) exports C symbols named
 `Java_dev_uhden_*`. These names follow Kotlin's package hierarchy across
-both Android application IDs.
+both Android application IDs. This page describes **unreleased source**.
+The [release history](../reference/release-history.md) identifies
+the revisions covered by published artifacts.
+
+For a missing or stale value, trace [handle ownership](#track-native-ownership),
+[callbacks and close](#coordinate-callbacks-and-close) and the
+[operation's failure contract](#return-failures-to-kotlin).
+For changes to financial operations, follow the
+[reviewed transaction](#review-and-sign-the-same-transaction)
+from construction or import through the final action.
 
 ## Trace a call
 
@@ -22,6 +31,19 @@ links the [prebuilt wallet archives](dependencies.md#what-reaches-the-linker)
 into a single shared library. Both Android products use this boundary.
 A matching JNI symbol can still accept an incorrect descriptor, access
 a stale handle or construct a model with fields in the wrong order.
+
+To follow a call, start at the Kotlin wrapper, find the export in
+[anonero.cpp](../../app/src/main/cpp/anonero.cpp) by class and method,
+then identify who owns the result.
+
+| Operation | Entry points in the development source | What to check |
+| --- | --- | --- |
+| Display history | `Wallet.getHistoryJ` and [TransactionHistory.refreshJ](../../app/src/main/java/dev/uhden/model/TransactionHistory.kt) | The handle belongs to the wallet. Filter the snapshot for the selected account and recheck it after loading notes. |
+| Freeze or thaw | `Wallet.getCoinsJ` and [Coins.changeFrozen](../../app/src/main/java/dev/uhden/model/Coins.kt) | Refresh before and after `setFrozenJ` or `thawJ`. Match one eligible output from the displayed account each time. |
+| Prepare a single payment | [Wallet.createTransactionJ or createSweepTransaction](../../app/src/main/java/dev/uhden/model/Wallet.kt) | Preserve the account, destination, optional payment ID and any selected inputs. A sweep ignores the typed amount. |
+| Prepare a batch | `Wallet.createTransactionMultDestJ` | Preserve ordered destinations and atomic amounts through [review](#review-and-sign-the-same-transaction). There is no separate payment ID argument. |
+| Submit or export | [PendingTransaction.commit](../../app/src/main/java/dev/uhden/model/PendingTransaction.kt) | An empty filename requests submission. A nonempty path writes a file. Check the result before announcing either outcome. |
+| Sign an import | `Wallet.loadUnsignedTx` and [UnsignedTransaction.signJ](../../app/src/main/java/dev/uhden/model/UnsignedTransaction.kt) | Keep the reviewed wrapper alive. Never reopen the path to decide what to sign. |
 
 ## Keep Kotlin and native declarations in sync
 
@@ -48,14 +70,37 @@ a stale handle or construct a model with fields in the wrong order.
 
 ## Apply a network route
 
-`WalletManager.setProxyJ` and `Wallet.setProxyJ` receive the wallet2 proxy URI. ANONERO
-sends an explicit `socks5://host:port` (bracketed IPv6) intended to make the proxy resolve
-`.onion`/`.i2p` names, and sends an empty string to clear the proxy in system-VPN mode.
-The wallet library’s actual DNS/SOCKS parsing remains unverified without native/device evidence.
-A successful setter means wallet2 accepted the connector. Reachability is
-a separate check. JNI exposes no native proxy getter, so the handler must keep
-the manager and live wallet aligned when applying or clearing a route. See
-[network transport](network-transport.md) for rollback and authorization.
+`WalletManager.setProxyJ` and `Wallet.setProxyJ` receive the same
+`socks5://host:port` URI, with brackets around IPv6. The intent is to
+resolve onion and I2P destinations through the proxy. The handler
+passes an empty string to both setters for an authorized system VPN
+session or an offline signer with no endpoint. A successful setter
+means wallet2 accepted the connector. JNI exposes no native proxy
+getter. DNS behavior, reachability and socket closure require
+separate evidence.
+
+`WalletManager.setDaemon(null)` calls `clearDaemonAuthorizationJ`
+rather than sending a blocking empty address to wallet2. Manager-level
+RPC and DNS exports require the atomic authorization set by a successful
+`setDaemonAddressJ` for a plaintext `http://` clearnet RPC endpoint.
+TLS, LWS, onion and I2P endpoints do not authorize them. Lock, route
+revocation, fault, wipe, wallet close and manager reset clear the gate
+without touching wallet initialization state. Device traffic still
+needs confirmation because the manager client keeps its previous
+internal address.
+
+`Wallet.initJ` forwards the TLS flag and wallet mode. Patch 0008
+forces TLS for HTTPS daemon addresses. The manager's separate
+autodetect client lacks this guarantee. Patch 0011 disables implicit
+daemon trust on both RPC and LWS initialization. JNI checks that
+trust is still off after initialization. This differs from 2.4.0,
+which enabled trust on full-node connections.
+
+The [RPC key image approval](network-transport.md#full-rpc-node)
+can temporarily enable trust for one import. The flag is shared by
+the native wallet. The approval and Kotlin network lock alone cannot
+exclude concurrent native refresh. See the [transport policy](network-transport.md)
+for authorization, rollback and remaining checks.
 
 ## Convert values
 
@@ -71,6 +116,21 @@ the manager and live wallet aligned when applying or clearing a route. See
 | `List<...>` / `jobject` | `ArrayList` construction | `newCoinsInfo`, `newTransactionInfo`, `newTransferList` |
 | Kotlin object with `handle: Long` | pointer to wallet2 object | Lifetime is owned by the wallet layer |
 
+Use the signed Kotlin range for published values. `checkedAtomicAmount`
+rejects amounts, balances, fees and dust above `Long.MAX_VALUE`.
+Only the advertised maximum amount clamps to that limit.
+`checkedNativeLong` guards unsigned heights and history metadata.
+`checkedNativeInt` and `checkedCollectionSize` guard narrowing to
+Kotlin `Int`. Callers must also check totals. Valid rows can still
+overflow when added together.
+
+The wallet height getters use zero for an unavailable handle,
+out-of-range value or native failure. This applies to the wallet,
+approximate, daemon and daemon target heights on `Wallet`. The
+separate manager-level RPC getters use different code paths. A
+zero reading alone cannot distinguish an unavailable scan height
+from an LWS scan that has just started.
+
 ## Validate payment and recovery inputs
 
 A sender can supply untrusted text through a QR code or payment URI. Address
@@ -84,10 +144,16 @@ Before calling wallet2, the adapter accepts only the three network values in
 wraparound and missed history. Creation, opening and recovery preserve the
 zero-handle rejection convention. No wallet or credential format changes.
 
-Exercise both Android ABIs with CheckJNI in CI. Include malformed addresses,
-unknown networks, negative and zero heights, valid recovery, and native
-allocation failure. If a valid case regresses, hold the release and revert
-the adapter and matching contract changes together. Preserve wallet files.
+`createTransactionJ`, `createTransactionMultDestJ` and
+`createSweepTransaction` require a readable key image list.
+Only a successfully read empty list requests wallet2 automatic
+input selection. The converter rejects missing or mistyped
+entries, invalid 64-character ASCII hex and duplicate identities,
+including case variants. An unreadable selection must never broaden
+the inputs used for a payment. An output public key identifies a
+freeze or thaw operation. Its key image identifies an input for
+construction. The separate `createSweepUnmixableTransactionJ`
+export takes no selection and has no current UI caller.
 
 ## Acquire and configure a session
 
@@ -118,8 +184,10 @@ Roll back manager and adapter together if necessary and preserve recovery files.
 
 ## LWS session lifetime
 
-The existing wallet handle owns the light wallet session. The Kotlin handler
-checks consent, the active wallet and the route before starting login.
+The existing wallet handle owns the light wallet session. The Kotlin
+handler checks the [saved backend choice](network-transport.md#light-wallet-server),
+active wallet and authorized route. An invalid profile record can
+block both backends before JNI initialization.
 In light mode, `Wallet.initJ` rejects RPC credentials, a scheme that disagrees
 with the TLS flag, a nonempty proxy without a `socks5://` prefix and unexpected
 daemon trust. A prefix check cannot determine whether a route is authorized.
@@ -140,16 +208,36 @@ for tracing the Kotlin and native calls without printing credentials.
 | `TransactionHistory` | `Monero::TransactionHistory*` | Borrowed from the wallet until close |
 | `Coins` | `Monero::Coins*` | Borrowed from the wallet until close |
 | `PendingTransaction` | `Monero::PendingTransaction*` | Created by wallet transaction methods. Disposed by `Wallet.disposeTransaction` or when the wallet replaces it |
-| `UnsignedTransaction` | `Monero::UnsignedTransaction*` | Loaded from an unsigned file. Disposed through `disposeUnsignedTransaction` and released before `Wallet.close` |
+| `UnsignedTransaction` | `Monero::UnsignedTransaction*` | Loaded from a file. The Kotlin owner requests disposal through `disposeUnsignedTransaction` before wallet close or upon replacement |
 | `Wallet.listenerHandle` | `MyWalletListener*` | Installed by `setListenerJ`. Successful `closeJ` releases the Java target and deletes the adapter |
 | `CoinsInfo`, `TransactionInfo`, `Transfer` | Kotlin objects constructed from C++ | Owned by Kotlin after construction |
 
-`getHandle` in `anonero.h` performs no lifetime validation. It trusts that Kotlin only
-passes a handle created from a live native object. Do not persist handles, send them over
-IPC, or use them after a successful close. The [wallet lifecycle](overview.md)
-explains how `ManagedWalletSlot` keeps a path reserved during close and how
-`RetainedWallets` tracks auxiliary wallets for retry. A captured Java reference
-alone cannot keep the underlying native object alive.
+`getHandle` in `anonero.h` reads a long field. The field lookup
+helper clears JVM lookup exceptions and treats a missing field as
+an unavailable handle. A nonzero value cannot prove that the
+pointed-to object is live. Handles stay in process
+memory and must never cross IPC or survive a successful close. The
+[wallet lifecycle](overview.md) explains how `ManagedWalletSlot`
+reserves a path during close and how `RetainedWallets` tracks
+auxiliary wallets for retry.
+
+Pending and unsigned wrappers share one draft slot. Pending
+construction clears the previous draft. For an unsigned file,
+[Wallet.loadUnsignedTransaction](../../app/src/main/java/dev/uhden/model/Wallet.kt)
+checks native status, a single transaction and the selected account
+before replacing that slot. It requests disposal of the displaced
+wrapper. A later blank, unreadable or unverifiable confirmation can
+block review without restoring the previous draft.
+
+The draft lock protects changes to the slot. Neither a volatile field
+nor a Kotlin reference keeps a native object alive during an operation.
+
+Closing a wallet first removes the drafts from the slot and requests
+disposal. The wrapper is invalidated on reported disposal success.
+A reported failure logs a fixed warning. It does not put the old
+draft back. A failed wallet close therefore cannot be assumed to
+restore the draft. The manager invalidates borrowed history and
+coin handles only after native close succeeds.
 
 ## Coordinate callbacks and close
 
@@ -158,9 +246,9 @@ alone cannot keep the underlying native object alive.
   Callbacks invoke Kotlin outside the mutex, using the target they acquired.
 - `ScopedCallbackEnv` calls `attachJVM`. It detaches the thread only when it was the one that
   attached it. Do not call `DetachCurrentThread` on an already-attached thread.
-- Callback work runs inline on the calling thread. The Kotlin listener can refresh
-  local state, store the wallet, or restart its connection. Keep that execution context
-  in mind when changing callback work or locks held during close.
+- JNI invokes Kotlin inline on the calling thread. The listener can
+  refresh local state, store the wallet or schedule a reconnect in a
+  coroutine. Consider both contexts when changing locks or close order.
 - The adapter delivers `updated`, `refreshed`, `newBlock`, and
   `unconfirmedMoneyReceived`. `moneySpent`/`moneyReceived` are no-ops in this adapter.
 - The first `setListenerJ` installs an adapter before refresh starts. Later calls replace
@@ -171,39 +259,61 @@ alone cannot keep the underlying native object alive.
   adapter. Failed close preserves both handles. History and coin handles are still
   borrowed and must be kept within the owning wallet's lifetime.
 
+`closeJ` calls `closeWallet(wallet, false)`. Persistence requires
+an explicit successful store. Closing alone cannot establish that
+the latest state reached disk.
+
+The adapter skips an unrepresentable notification amount or block
+height. In [MoneroHandlerThread.kt](../../app/src/main/java/dev/uhden/services/MoneroHandlerThread.kt),
+`newBlock` can advance full-node progress but cannot establish
+completion. A light wallet uses the scan height from `refreshed`,
+since a block callback can describe only the chain tip.
+
+`refreshed` checks the current session, route, wallet status and
+connection before using heights. The daemon height must be positive.
+Full-node wallet height must be positive and no higher than the
+daemon's. An LWS scan may start at zero. Completion requires equal
+integer heights. A rounded progress fraction is insufficient.
+Invalid heights clear progress and can schedule a reconnect.
+
 ## Return failures to Kotlin
 
-Check the return convention of each export before interpreting its result.
+Each export has its own failure contract. A native return of zero
+alongside a pending Java exception does not deliver a usable zero to
+Kotlin. `throwWalletOperationFailure` preserves an existing JVM error
+or raises `IllegalStateException` with a fixed message.
 
-- status enum (`Wallet::Status`, `PendingTransaction::Status`,
-  `UnsignedTransaction::Status`)
-- `null`/`0` for an object or string that could not be produced
-- `false` for a failed boolean operation
-- an operation-specific error string for the caller
-  (`submitTransaction`, `importOutputs`, `importKeyImages`, `signAndExportJ`)
-- `wallet->errorString()` when wallet2 reports failure without throwing.
+| Operation | Failure or unavailable handle |
+| --- | --- |
+| Wallet creation, opening or recovery | A missing handle returns zero. A nonzero handle still needs a status check. |
+| Wallet status and connection | A missing handle or native failure reports critical status or a disconnected result. Creating the status object can itself fail. |
+| Wallet initialization, proxy and trust setters, LWS login, background sync start or stop | Boolean failure. Check the result before continuing. |
+| `setOffline`, `startRefresh`, `pauseRefresh`, `refreshAsync`, `rescanBlockchainAsyncJ` | Missing wallet or native exception raises a fixed error. A normal return does not certify completion of asynchronous work. |
+| Wallet heights | The four chain height getters described [above](#convert-values) can return zero. Restore height reads and writes have a separate exception contract. |
+| History and coin snapshot conversion | Discard partial results. Preserve the JVM exception or raise a fixed error. |
+| Transaction construction and fee estimation | Zero can signal failure. A nonzero transaction handle still needs a status check. |
+| Pending and unsigned status | A missing handle reports error for pending or critical for unsigned. A native exception reports critical for both. |
+| Pending amount, dust and fee | Missing handle or failed conversion raises a review error. |
+| Unsigned address, amount, fee, payment ID and confirmation | Missing handle raises a review error. Empty amount and fee vectors also fail. An empty recipient vector can return an empty string. No payment ID can return null. |
+| Pending and unsigned transaction counts | A missing handle returns zero. The review requires exactly one transaction. |
+| Pending first ID and both transaction error strings | A missing handle returns null. A failed native read raises a review error. |
+| `submitTransaction`, `importOutputs`, `importKeyImages`, `signAndExportJ` | Inspect the operation-specific result string. Never print raw wallet errors. |
 
-Creation, open, recovery, and wallet-init exports return `0`/false when a required Java
-string cannot be converted or when wallet2 returns a null wallet. Session configuration and
-initialization check handles separately. Transaction input conversion rejects the
-batch on an unreadable element. History and coins refresh preserve an existing JVM
-exception or raise a fixed Java failure when snapshot conversion cannot complete.
+`WalletState.revokeNetwork` clears connectivity, loading and sync
+state. It attempts offline mode, refresh pause and trust reset.
+Failure of any step faults the session and requires an authenticated
+reopen. The transition cannot prove that a socket has already closed.
 
-Exports must catch C++ exceptions and use the operation's failure contract. The static
-contract check covers names, source types, callbacks and model constructors. Exception containment requires a
-separate review of each export.
+Unreadable recipient, amount or key image elements reject the batch.
+`createTransactionMultDestJ` and `estimateTransactionFeeJ` reject
+empty inputs and unequal destination and amount counts.
+`importKeyImages` has an atomic re-entry guard for concurrent calls
+of that same method. It does not serialize output import or refresh.
 
-Message signing and verification require a non-empty readable byte array. Kotlin
-and JNI reject an empty message before calling wallet2. If a read fails, leave the
-Java exception pending and stop before calling wallet2. A failed snapshot conversion must discard the partial list. Keep
-container allocation and conversion inside the C++ exception guard and check
-the runtime type of each element in an erased key-image collection.
-
-Two additional transaction checks apply.
-
-- `createTransactionMultDestJ` and `estimateTransactionFeeJ` reject empty inputs
-  and unequal destination and amount counts.
-- `importKeyImages` uses an atomic re-entry guard so concurrent imports cannot interleave.
+Message signing and verification reject empty or unreadable input
+before calling wallet2. Preserve pending JVM read errors. Keep
+conversion allocations within the C++ exception boundary. Review
+each export separately for exceptions thrown outside its guard.
 
 ## Manage borrowed memory
 
@@ -217,34 +327,50 @@ Two additional transaction checks apply.
 - `java2cpp_bytes` treats the Java array as input. `slowHash` rejects variants outside
   `0..2`, releases it with `JNI_ABORT`, and wipes its stack hash.
 - Delete local references for constructed Kotlin objects after adding them to a list.
-- Every export catches `...` at its boundary. Cached listener method IDs are resolved
-  individually with exception checks in `JNI_OnLoad`.
+- The [native source guard](../../scripts/check-native-diagnostics.py)
+  looks for `catch (...)` in exports. It cannot prove containment of
+  every allocation. `JNI_OnLoad` resolves cached listener method IDs
+  individually with exception checks.
 - Validate `jint`/`jlong` before casting to `uint32_t`, `uint64_t`, or wallet2 enums,
   and check narrowing of native metadata/list sizes before publishing models.
 - Keep `app/proguard-rules.pro` aligned with JNI class, constructor, method, field and
   native-symbol lookups. Do not enable minification without a JNI smoke check.
-- Invalidate borrowed history/coins and disposed transaction handles only after native
-  close/disposal succeeds. `Wallet.signAndExportJ` stays private.
 
 ## Review and sign the same transaction
 
-- `Wallet.createTransactionJ`, `createTransactionMultDestJ`, and
-  `createSweepTransaction` return a `jlong` handle. `0` means construction failed. All
-  three validate nulls, ranges, and exceptions before returning.
-- `PendingTransaction.commit("", true)` commits immediately. A nonempty filename asks
-  wallet2 to write an unsigned/signed file instead.
-- `UnsignedTransaction.confirmationMessageJ` returns wallet2's summary built from
-  `splitted_dsts`. This is the review source. The scalar address/amount/fee getters are
-  advisory.
-- `UnsignedTransaction.signJ` signs the **loaded** object. `Wallet.signAndExportJ` reloads
-  the file from disk. Reloading permits the file to change after review.
-  Preserve the loaded object through confirmation and signing.
-- Neither ANON nor NERO can bind an imported signed file to the reviewed
-  destinations, change, payment ID and fee. Both UIs keep signed-file relay disabled.
-- `Wallet.getHistoryJ` and `getCoinsJ` return borrowed pointers. They must not outlive the
-  wallet.
-- `Coins.setFrozenJ`/`thawJ` use the output public key. Transaction construction uses the
-  key image.
+The [review route](../../app/src/main/java/dev/uhden/ui/home/graph/routes/HomeRoutes.kt)
+uses an opaque token to retrieve a process-local `ReviewRequest`.
+It carries the wallet reference, profile, account, draft kind, exact
+pending or unsigned wrapper identity, single-recipient amount and
+request fields. The [review model](../../app/src/main/java/dev/uhden/ui/home/spend/ReviewTransaction.kt)
+checks all of those under the wallet network lock before looking up or
+publishing the wrapper. A replacement before the first lookup, a wrong
+kind or role, or a request cleared by lock fails closed. The model
+clears the request reference together with the draft and result state.
+
+| Review path | Source and checks |
+| --- | --- |
+| Pending payment | `PendingPayment` records the account, ordered JNI inputs and payment ID. The review checks the exact constructed wrapper, native amount, fee, status and count, including the captured single-recipient amount. It checks ordered batch rows against the request. A sweep takes its amount from wallet2. |
+| Imported unsigned payment | The native status and count must permit a single transaction, and the request must capture the loaded unsigned wrapper and `UNSIGNED_IMPORT` kind. `confirmationMessageJ` returns wallet2's summary from `splitted_dsts`. A nonblank sentence can be displayed in full if parsing fails. Scalar address, amount and fee getters are advisory. |
+
+Despite its historical name, unsigned `getFirstTxIdJ` returns the
+first **payment ID**. The pending method with the same name returns
+the first **transaction ID**.
+
+Before each action the model checks the current wallet, profile,
+account, request kind and retained wrapper identity again. Online ANON
+commits a pending transaction with an empty filename. NERO supplies an
+output path to export an unsigned payment. ANON calls
+`UnsignedTransaction.signJ` on the loaded object. The private legacy
+`Wallet.signAndExportJ` reloads a path and must stay outside the review
+flow. The Kotlin `Wallet.get*BlockChainHeightChecked()` wrappers expose
+`-1` for unavailable handles, native failures or overflow; zero remains
+a valid height only after a successful checked read.
+
+Neither app can bind an imported signed file to the reviewed
+destinations, change, payment ID and fee. Both UIs keep signed-file
+relay disabled. An interrupted submission needs reconciliation
+before any retry.
 
 ## Preserve legacy entry points
 
@@ -265,17 +391,8 @@ Two additional transaction checks apply.
   details out of both streams.
 - Keep `wallet->errorString()` out of logs. It can contain a file path or node
   endpoint. Log the operation and use the structured status for the UI.
-- Do not weaken `setTrustedDaemon(false)` for LWS on the native side.
-- LWS and daemon RPC share transport configuration. `Wallet_initJ` passes the explicit
-  TLS flag and light-wallet mode to wallet2, and `Wallet_lightWalletLogin` performs the
-  LWS login. `0008-enforce-tls-for-https-daemon-address.patch` additionally forces SSL
-  support for a case-insensitive `https://` daemon address in the Monero wallet API. Do
-  not reintroduce autodetect for a clearnet endpoint. Upstream
-  `WalletManagerImpl::setDaemonAddress` keeps its own autodetect HTTP client. Do not use
-  manager-level RPC methods over HTTPS/LWS until that native path is patched and verified
-  on both ABIs.
-- Keep the wallet's proxy and trust state consistent with the Kotlin security policy. The
-  native layer must not silently fall back to a direct connection.
+- Native buffer wiping is best effort. Kotlin strings, serializer
+  temporaries and wallet2 allocations can outlive a JNI call.
 
 ## Review a boundary change
 
@@ -287,10 +404,25 @@ Two additional transaction checks apply.
    buffer, reference and transaction has one responsible owner.
 3. Check that the caller can distinguish failure from valid empty data.
    Confirm that diagnostics contain only reviewed literals.
-4. Use the native build and instrumented tests to verify bytecode, linking
-   and behavior. Exercise listener replacement, callbacks delayed across
-   close, failed close and retry, and session replacement. Symbol matching
-   alone cannot establish callback quiescence or exception containment.
+4. Exercise draft replacement both before and after the initial
+   lookup. Cover equal-total substitutions, a changed single amount,
+   an imported replacement, account or profile change, lock, failed
+   disposal and failed close. Require the exact intended object and
+   request before confirmation or submission.
+5. Check native compilation, Android linkage, generated bytecode,
+   listener replacement and delayed callbacks across close. Include
+   malformed addresses, unknown networks, negative and zero restore
+   heights, successful recovery, conversion overflow, missing handles,
+   failed close and retry, stale routes and native allocation
+   failures. Use synthetic wallets.
+
+The [native handle cases](../../app/src/androidTest/java/dev/uhden/model/NativeHandleFailureTest.kt)
+and [sync state cases](../../app/src/test/java/dev/uhden/services/WalletStateSyncTest.kt)
+cover selected failure contracts in source. The optional
+[instrumented job](../../.github/workflows/test.yml) uses an API 35
+x86-64 emulator with ARM64 translation. That job cannot establish
+CheckJNI behavior on both physical ARM targets. See the
+[device matrix](../development/validation.md#device-matrix).
 
 See the [dependency guide](dependencies.md) for the patched wallet API
 and the [security model](../security/threat-model.md) for transaction and

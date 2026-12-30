@@ -1,8 +1,10 @@
 # Native Light Wallet Server client
 
-For setup and consent, see [Use a Light Wallet Server](../user/light-wallet-server.md).
-For the client source revisions and upgrade procedure, see the
-[paired dependency record](dependencies.md#paired-monero-and-lws-update).
+This page describes the client in the **unreleased source**. See
+[Use a Light Wallet Server](../user/light-wallet-server.md) for
+version 2.4.0 setup and consent. The
+[paired dependency record](dependencies.md#paired-monero-and-lws-update)
+identifies the client and server revisions.
 
 ANONERO builds a wallet2 client for a specific REST contract. The
 upstream monero-lws server references Monero v0.18.5.4 internally.
@@ -35,16 +37,20 @@ sequenceDiagram
     end
 ```
 
-A successful login discloses the view key before any scan results can
-be checked. A rejected or interrupted request may also have reached the
-server. A later error cannot recall data already sent.
+The first request can disclose the view key even if login fails or
+the connection drops. Requests for address coverage, import, account
+information, history and outputs also use the view key. A later
+error, route change or wallet lock cannot recall data already sent.
+No request needs a seed, PIN or private spend key.
 
 ## Ownership and Android inventory
 
 - **Android configuration** stays in `LwsConfig`, `LwsValidationError`,
   `LwsConsentApproval`, `Prefs` and `WalletProfileStore`. They validate a saved
-  endpoint, check consent and separate MAIN and DECOY. `LwsSettings`,
-  `NetworkSettings`, proxy settings and navigation own editing and presentation.
+  endpoint, check consent and separate MAIN and DECOY. The editor
+  uses `LwsConfig.load` for repair. Session decisions use
+  `loadForSession`. An incomplete record can no longer select RPC
+  by appearing disabled. See the [backend decision table](network-transport.md#light-wallet-server).
 - **Reusable transport policy** stays in `TransportConfig`, `TransportController`,
   `NodeSelectionPolicy` and `TorService`. `AnonWalletHandler` applies the proxy,
   checks the saved profile and route, revokes authorization and coordinates
@@ -59,23 +65,28 @@ server. A later error cannot recall data already sent.
 - **Monero** owns the client, account, wallet cache, HTTP connector, request
   serialization, output ownership, key images, unlock rules, transaction
   construction, signing and submission. Only an unlocked spending wallet can
-  generate spend key images. NERO retains its unsigned flows. When key images are missing, import them
-  through a trusted full node. LWS cannot authorize a key image import.
+  generate spend key images. NERO can prepare unsigned payments.
+  Importing missing key images requires a connected
+  [full node and a trust decision](network-transport.md#full-rpc-node).
+  LWS cannot authorize key image import.
 - **monero-lws** supplies `wire/read.cpp`, `wire/error.cpp`, `wire/json/read.cpp`,
   `wire/json/error.cpp` and headers. Its [RPC implementation](https://github.com/vtnerd/monero-lws/blob/59bd4984b768eb349953bae7269c8b216f301c11/src/rpc/light_wallet.cpp)
   reads client requests and writes server responses using database objects.
   The monero-lws scanner and its daemon RPC client stay out of the APK.
-  The wallet retains Monero’s own daemon RPC path. The [adapter](../../external-libs/lws/lws_client.h) maps the reverse
-  direction directly into wallet2 response types using the upstream reader,
-  including unsigned decimal strings. The server's RapidJSON and Monero
-  dependencies are satisfied by the wallet build.
+  The wallet retains Monero's daemon RPC path. The
+  [adapter](../../external-libs/lws/lws_client.h) uses the upstream
+  reader to map replies into wallet2 response types, including
+  unsigned decimal strings.
 
 ## Wire contract
 
 The [server dispatch table](https://github.com/vtnerd/monero-lws/blob/59bd4984b768eb349953bae7269c8b216f301c11/src/rest_server.cpp#L1801-L1812)
-registers the ten routes below. The app calls nine of them directly. Requests use POST over the wallet's authorized HTTP
-client. Android receives the existing wallet status and connection state, never
-the raw reply. A failed operation does not authorize an alternate server.
+registers the ten routes below. The app calls nine directly, using
+POST over the wallet's authorized HTTP client. The reader requires
+HTTP 200 and a complete JSON document. It checks required fields,
+rejects duplicate mapped keys and skips unknown fields. Android
+receives wallet status and connection state. A failed operation
+does not authorize an alternate server.
 
 | Route | Client behavior |
 | --- | --- |
@@ -90,30 +101,42 @@ the raw reply. A failed operation does not authorize an alternate server.
 | `/get_random_outs` | Request at most 20 candidates per ring and 150 rings. Check counts, encodings and duplicates. Monero retains the required ring size. |
 | `/submit_raw_tx` | Submit only the signed transaction hex through the existing wallet2 commit path. Require OK. There is no automatic broadcast retry. Signed-file relay remains disabled. |
 
-The full scan and fixed provisioning window avoid disclosing restore dates
-and actual account counters. For provisioning, the operator must allow at least 4,096 subaddresses
-and approve registration and import. The default upstream subaddress limit is
-zero. A larger local wallet, a missing prior output or changed transfer identity
-can block sync. A wallet restored without all previously used address labels may
-require recovery with a full node. Never infer a zero balance from a failed scan.
-Changing server settings requires explicit approval and a wallet restart.
-If submission is interrupted, reconcile the transaction before attempting another.
+The client requests a full scan and a fixed window to avoid sending the
+wallet restore height or actual account counters. Provisioning needs
+an allowance of at least 4,096 subaddresses and registration and
+import approval. The [pinned server](https://github.com/vtnerd/monero-lws/blob/59bd4984b768eb349953bae7269c8b216f301c11/src/server_main.cpp)
+defaults `--max-subaddresses` to zero. A wallet
+outside the window can fail login before sending the request. Missing
+prior outputs and changed transfer identities can block sync. A
+failed scan gives no evidence of a zero balance.
 
 ## Lifetime, limits and verification
 
-The existing managed wallet owns the HTTP client. There is no additional JNI
-handle, service, worker or listener. Wallet API readers and snapshot publication
-share a recursive mutex. Acquire it before transfer or history locks. Release
-the transfer and snapshot locks before balance callbacks. The daemon mutex
-protects each request and its response pointer. Reinitialization clears prior
-heights, authorization and fees. A failed refresh takes the client offline.
-Revocation and cancellation are checked between operations and before publication.
-A blocking socket call can outlive a cancellation request.
+The managed wallet owns the HTTP client. LWS adds no JNI handle,
+service, worker or listener. Wallet API readers and snapshot publication
+share a recursive mutex. It precedes the transfer and history locks.
+Balance callbacks run after release of the transfer and snapshot locks.
+The daemon mutex protects each request and its response pointer.
 
-The native client limits each response to 8 MiB including the HTTP receive
-budget and uses a 20-second request timeout with a separate receive deadline.
-Connection, TLS, send and receive phases can accumulate. The reader limits
-history and output lists to 16,384 each and spends per row to 4,096.
+Setting a proxy or taking the wallet offline revokes native LWS
+authorization. Reinitialization clears prior heights, authorization
+and fees. Startup, reconnect and
+[transport reapplication](network-transport.md#native-lws-route-checks)
+each require a successful untrusted login before refresh. Switching
+between backends requires reopening the wallet. In an existing light
+session, reapplying a route can use a newly approved server before
+restart. Revocation checks between operations and before publication
+cannot interrupt every blocking socket call.
+
+Patch [0011](../../external-libs/patches/0011-lws-client.patch)
+matches the nine requested paths explicitly. Each has an 8 MiB
+cumulative HTTP receive budget, including headers and framing.
+Both the HTTP body accumulator and the adapter check the 8 MiB body
+limit. These path-specific limits do not cover ordinary full-node RPC.
+The adapter passes a 20-second timeout and the HTTP receive loop
+tracks its own deadline. Connection, TLS, send and receive times can
+accumulate. The reader limits history and output lists to 16,384
+each and spends per row to 4,096.
 The output index must be below 4,096 with at most 262,144 aggregate output
 slots. Network buffers, a JSON input copy, unknown-field skipping and parsed
 collections still allocate memory. These limits do not bound total process RSS.
@@ -123,9 +146,10 @@ Temporary serializer, socket and allocator copies may remain.
 Review [transport assumptions](network-transport.md) and the
 [threat model](../security/threat-model.md) before changing any boundary.
 The [codec fixture](../../external-libs/lws/lws_contract.cpp) uses synthetic
-replies without connecting to a server. It exercises parsing and the request
-boundary only. Require live interoperability, cancellation and device evidence
-as described in the [build guide](../build-and-release.md).
+replies without connecting to a server. It exercises parsing and the
+adapter request boundary. It cannot verify the socket receive limit,
+TLS, DNS, operator approval or concurrent shutdown. Those checks need
+the [native and device verification matrix](../build-and-release.md#native-lws-verification).
 
 A locally submitted transaction can remain pending when an operator omits it.
 Its inputs stay reserved until reconciliation. An incomplete local input list

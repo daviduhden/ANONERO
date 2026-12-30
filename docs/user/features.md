@@ -1,24 +1,26 @@
 # Wallet features
 
-Use this page to choose an app or find a task. For installation and
-upgrades, start with [Getting started](getting-started.md). Both release
-apps use Monero mainnet and require Android 10 or later on ARM. They have
-separate storage and signing identities.
+This comparison covers [version 2.4.0](../reference/release-history.md).
+Both release apps use Monero mainnet and require Android 10 or later on
+ARM. They have separate storage and signing identities. For installation
+and upgrades, start with [Getting started](getting-started.md).
 
 ## Choosing a wallet
 
 | Task | ANON (`dev.uhden.anon`) | NERO (`dev.uhden.nero`) |
 | --- | --- | --- |
-| Create a wallet or recover from seed | Yes | Import view credentials only |
+| Create a wallet or recover from seed | Yes | No |
+| Import an address, private view key and restore height | No | Yes |
 | Receive, use accounts and review history | Yes | Yes, update key images for spends |
 | Prepare a payment to one or more recipients | Yes | Unsigned export only |
 | Sign a payment | Yes, including offline | No |
 | Broadcast a payment created in the online wallet | Yes | No |
 | Broadcast an imported signed file | No | No |
 | Sign or verify a message | Both | Verify only |
-| Export or restore an encrypted backup | Main wallet | No |
+| Export an encrypted backup | Main wallet | No |
+| Restore an encrypted backup | Empty installation | No |
 | Create a decoy and duress PIN | Main wallet | No |
-| Use a full node or experimental LWS | Yes | Yes |
+| Use a full node or [experimental light wallet server (LWS)](light-wallet-server.md) | Yes | Yes |
 | Lock the app, use stealth mode or wipe the active wallet | Yes | Yes |
 
 ## First run and wallet provisioning
@@ -28,11 +30,16 @@ before replacing an installation. For a first wallet, learn
 [which secret you need](wallet-setup.md#know-which-secret-you-need)
 before entering anything.
 
-[Set up the wallet](wallet-setup.md) to create a 16-word Polyseed
-wallet, restore from 16 or 25 words or import view credentials into NERO.
+- **ANON** can [create a 16-word wallet](wallet-setup.md#create-a-wallet-in-anon),
+  [restore from 16 or 25 words](wallet-setup.md#restore-anon-from-words)
+  or [open a backup](backups.md#restore-from-a-file).
+- **NERO** can [import view credentials](wallet-setup.md#set-up-a-view-only-wallet-in-nero).
+  Anyone who obtains these credentials can learn about incoming
+  payments. They cannot restore access to your spending keys.
+
 An online wallet needs a route and compatible node. An offline ANON
-signer can leave the node blank. Configure LWS separately in Settings
-after setup.
+signer can leave the node blank. Configure a Light Wallet Server (LWS)
+separately in Settings after setup.
 
 ## Home, accounts, and subaddresses
 
@@ -52,8 +59,9 @@ and in light-wallet mode.
 ### View-only sending
 
 NERO needs current key images to identify spends. Importing them requires
-a trusted full-node connection. An unsigned payment still needs review,
-signing and separate broadcast.
+a full node whose operator you trust. The operator can observe requests
+to check whether outputs have been spent. An unsigned payment still
+needs review, signing and separate broadcast.
 
 ## Airgapped QR/UR exchange
 
@@ -84,12 +92,16 @@ to a full node.
 ## Anonymity, privacy, and coercion features
 
 [Protect the wallet on your device](privacy.md) covers the PIN,
-background locking, notification previews and clipboard. Check the
-[decoy and duress PIN steps](privacy.md#set-up-a-decoy-in-anon)
-and the [wipe precautions](privacy.md#wipe-only-after-confirming-recovery).
-A decoy can be discovered. Tor cannot hide information
-you share with an operator. See the [security model](../security/threat-model.md)
-for other limits.
+background locking, notification previews and clipboard. Stealth mode
+can limit local exposure while the wallet continues to use the network.
+
+For a separate wallet, review the
+[decoy and duress PIN steps](privacy.md#set-up-a-decoy-in-anon).
+A decoy can be discovered. Read the
+[wipe precautions](privacy.md#wipe-only-after-confirming-recovery)
+before removing a wallet. Tor cannot hide information you share with an
+operator. See the [security model](../security/threat-model.md) for
+other limits.
 
 ## Settings and language
 

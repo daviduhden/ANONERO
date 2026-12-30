@@ -1,91 +1,140 @@
 # Protect the wallet on your device
 
-Choose controls for the risk you face. Hiding an amount from someone
-nearby has no effect on what a node or [light wallet server](light-wallet-server.md)
-can learn. See the [security model](../security/threat-model.md) for limits.
+These steps use the English screens in version 2.4.0. Hiding an amount
+from someone nearby has no effect on what a node or
+[light wallet server](light-wallet-server.md) can learn. The
+[threat model](../security/threat-model.md) explains the limits.
 
 ## Lock the wallet and limit previews
 
 1. Set a device screen lock and a separate wallet PIN. To change the
-   wallet PIN, use **Settings → Change PIN**. Enter the current PIN,
-   then choose and confirm a new one. Wait for the success message.
-   Keep the seed passphrase and [backup credentials](backups.md)
-   separately. A new PIN cannot replace either.
+   active wallet's PIN, open **Settings → Change PIN**. Enter the
+   current PIN, then choose and confirm a new PIN of 5 to 12 digits.
+   Wait for **PIN changed successfully**. Keep the
+   [credentials for earlier backups](backups.md#identify-the-credentials).
 2. In **Settings**, enable **Stealth mode** to hide amounts, redact
-   notification text and suppress new persistent logs. Check **Auto-lock
-   in stealth mode** for extra protection when leaving the app.
-   Opening a permission dialog or file picker can leave it unlocked.
-3. Close sensitive screens and tap the **Lock** icon on the transaction
-   screen. Verify the wallet is locked before handing over the device.
-   Android can keep an app visible during multitasking.
-4. Unlock with the appropriate PIN. Check the account and recheck all
-   payment details. A lock can discard a draft. Background sync can
-   continue without spending access. LWS sessions require a fresh wallet
-   open after lock.
+   notification text and suppress new persistent app logs. Stealth is
+   off by default. **Auto-lock in stealth mode** starts enabled and
+   applies when stealth is on.
+3. Before handing over the phone, close sensitive screens and return
+   to the Android home screen. Reopen the wallet privately to check
+   that it asks for a PIN. Leave it locked. If you can still see wallet
+   data, keep the phone with you and lock the device.
+4. After unlocking, check the wallet and account. A lock can discard a
+   draft. Recheck all payment details and the status of any
+   [interrupted payment](troubleshooting.md#submission-was-interrupted).
+
+The length of a hidden amount in 2.4.0 can still reveal how many
+digits it has. [Payment details](payments.md#read-history-and-add-a-note)
+can expose other information even while amounts are hidden.
+
+**During setup and recovery**, keep the device in your control.
+Before a wallet opens, its automatic lock cannot cover seed words,
+view keys or the backup password form. Lock the device itself if you
+need to step away.
+
+An open wallet requests a lock when Android signals that you are leaving.
+With both switches enabled it also requests a lock when the activity
+stops. A permission prompt or a file picker can leave it unlocked.
+Resizing the window or using another app alongside the wallet can
+leave sensitive screens visible.
+
+### What keeps running
+
+- **ANON with a full node** can continue scanning when the connection
+  is ready and the wallet enters background sync without spend access.
+- **ANON offline or using a light wallet server** normally closes the
+  wallet on lock. The same applies if its route is unavailable. Unlock
+  requires opening the wallet again with a PIN.
+- **NERO** locks its interface. Its view-only wallet can stay open and
+  continue to receive data.
+
+If a lock or unlock fails, keep the device secured. A PIN prompt alone
+cannot tell you whether the wallet finished closing or still holds
+sensitive data in memory.
+
+### Notifications, screenshots and clipboard
 
 The app requests screen capture protection even with stealth off. A
 privileged recorder, accessibility service, compromised device or
-external camera may still observe sensitive content. Notification timing
-and the presence of the app can also reveal activity. Check the
-notification after enabling stealth. A previous notice may remain
-visible if Android rejects the update. Automatic retries during sync
-were added [after version 2.4.0](../../CHANGELOG.md).
-Earlier previews may already have been seen or recorded.
+external camera may still observe sensitive content. Notification
+timing, the app icon and earlier previews can reveal activity. Check
+the notification after enabling stealth. Android can delay or reject
+an update. [Retries during synchronization](../../CHANGELOG.md#unreleased)
+were added after 2.4.0.
 
-The wallet marks clipboard entries sensitive and requests removal after
-60 seconds. Clipboard history, another app or a stopped wallet process
-can leave copies. Prefer a private direct QR exchange for sensitive data.
+Wallet copy buttons mark clipboard entries sensitive. After 60 seconds
+the app tries to remove its own copy. **Locking or wiping can clear the
+current clipboard even if another app has replaced the text.** Android
+may deny access, and clipboard history or other apps may retain copies.
+Keep seeds and private keys off the clipboard.
 
 ## Set up a decoy in ANON
 
-A decoy is a separate wallet with real credentials and its own funds.
-The duress PIN opens that wallet at startup. It does not alert anyone
-or erase the main wallet. A decoy cannot provide plausible deniability.
-Someone with access to the device's files may discover both profiles.
+A decoy is a separate wallet with its own funds and credentials. Its
+duress PIN opens that wallet without alerting anyone or erasing the main
+wallet. Someone who can inspect the device's files may discover both
+profiles. A decoy cannot provide plausible deniability or guarantee
+safety under coercion. NERO has no decoy setup.
 
-1. From ANON's main profile open **Settings → Decoy wallet & duress PIN**.
-   Choose **Set up decoy wallet**. Enter and confirm a separate seed
-   passphrase of at least eight characters. Choose **Continue** and
-   set a duress PIN different from your main PIN. NERO cannot create
-   a decoy.
-2. Record the decoy seed and passphrase privately before acknowledging
-   the seed. Main-wallet backups exclude the decoy. If setup is interrupted,
-   inspect the recovery controls before considering removal.
-3. At the initial lock screen after a cold start, enter the duress PIN to
-   open the decoy. The regular PIN opens the main wallet. Entering the
-   alternate PIN during an already open session cannot switch profiles.
-4. Check the active profile before receiving or sending funds. Configure
-   its route and active node separately. It starts with embedded Tor
-   selected and LWS disabled.
+1. From ANON's main wallet open **Settings → Decoy wallet & duress PIN**.
+   Verify the current PIN and choose **Set up decoy wallet**.
+2. Enter and confirm a different seed passphrase of at least eight
+   characters. Choose **Continue** and confirm a duress PIN of 5 to
+   12 digits that differs from your main PIN.
+3. Record the decoy seed and passphrase offline and separately before
+   continuing. Main-wallet backups exclude the decoy. If setup is
+   interrupted, preserve the files and check whether you can open the
+   decoy and [verify its recovery information](wallet-setup.md#check-recovery-information).
+4. When opening ANON from a fresh start, enter the duress PIN for
+   the decoy or the regular PIN for the main wallet. To end an open
+   session, use Android Back on the transaction screen and choose
+   **Exit**. Reopen ANON and check the intended wallet privately.
 
-The node catalog, logs, cache, Tor state and external providers can link
-both profiles. Separate wallet files cannot establish separate circuits.
-From the main wallet, return to **Decoy wallet & duress PIN** to
-**Change duress PIN**. **Remove decoy wallet** deletes the decoy
-wallet file, its local key and duress PIN. Verify its recovery
-material or move its funds before confirming removal.
+A PIN check inside an open wallet verifies that wallet. When a lock
+closes the wallet, the next PIN prompt can open a wallet again.
+Check the full primary address against your private record before
+receiving or sending funds. A different account in one wallet still
+shares that wallet's recovery words.
+
+Configure the decoy's route and active node separately. A fresh decoy
+profile defaults to embedded Tor with LWS off. If the device held an
+earlier decoy, [check for old server approvals](light-wallet-server.md#if-this-installation-held-another-wallet)
+before connecting. The saved node list, logs, cache, Tor state and
+external providers can link both profiles. Separate files cannot
+establish separate circuits.
+
+To change the duress PIN, return to **Decoy wallet & duress PIN** from
+the main wallet and choose **Change duress PIN**. Verify the decoy's
+recovery material before choosing **Remove decoy wallet**. Removal
+deletes the decoy wallet file, its local key and duress PIN.
 
 ## Wipe only after confirming recovery
 
-**Secure Wipe can permanently remove access to funds.** Verify the active
-profile and check its recovery material on a separate trusted device first.
-For NERO, confirm that you still have access to the signing wallet.
+**Secure Wipe can permanently remove access to funds.** Verify the
+active wallet and its recovery material on a separate trusted device
+first. For NERO, confirm that you still have access to the signing
+wallet. Avoid using wipe to troubleshoot an unlock or recovery error.
 
-1. Open **Settings → Secure Wipe**. Read the warning.
-2. In ANON, enter the active profile's seed passphrase. NERO asks for
-   confirmation without a seed passphrase. Proceed only if you intend
-   to remove that profile.
-3. Wait for completion. If the operation fails, preserve remaining files
-   and assess recovery before uninstalling or clearing Android app data.
+**In ANON 2.4.0, pressing Done on the keyboard can start the wipe.**
+Only enter a passphrase when you are ready to remove that wallet.
+
+1. Open **Settings → Secure Wipe**. Read the warning. Choose **Cancel**
+   if you have any doubt.
+2. In ANON, enter the active wallet's seed passphrase. NERO asks for
+   confirmation without a seed passphrase. Choose **Wipe** only once.
+3. Wait for completion. An error can occur after some files have already
+   been removed. Preserve anything left and check your recovery options
+   before uninstalling or clearing Android app data.
 
 Wipe targets the active profile's wallet, keys and connection settings.
-It can also clear shared logs, cache and Tor state and reset PIN throttling.
-The node catalog is cleared when no profile remains. A surviving profile
-may need to reconnect. Wipe cannot erase external backups, clipboard
-history, remote records or all traces on flash storage.
+It can also clear shared logs, cache and Tor state and reset PIN delays.
+The app clears the saved node list when no wallet remains. A surviving
+profile may need to reconnect. Wipe cannot erase external backups,
+clipboard history, remote records or all traces on flash storage.
 
 ## Appearance and language
 
-In **Settings → Theme**, choose the system, light or dark appearance.
-**Settings → Language** offers English, Spanish (Spain), Russian and
-Simplified Chinese. These guides use the English screen labels.
+In **Settings → Theme**, choose **System**, **Light** or **Dark**.
+**Settings → Language** offers the system language, English, Spanish
+(Spain), Russian and Simplified Chinese.

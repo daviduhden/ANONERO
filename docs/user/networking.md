@@ -1,18 +1,40 @@
 # Connect to a Monero node
 
+These steps follow [ANON and NERO 2.4.0](../reference/release-history.md).
+The [development changes](#changes-in-development) below are unpublished.
+
 A **route** determines how the app connects. A **node** supplies blockchain
-data. An optional [Light Wallet Server](light-wallet-server.md) scans for
-incoming payments in exchange for your private view key. Choose the route
-and the operator separately.
+data. An optional [Light Wallet Server (LWS)](light-wallet-server.md)
+scans for incoming payments in exchange for your private view key.
+Choose the route and the operator separately. See
+[how a wallet connects](../reference/terminology.md#how-a-wallet-connects)
+for RPC, SOCKS5 and TLS.
 
 With a full node, your wallet checks blockchain data locally. The node
 can see requests and submission timing. A light wallet server learns
 much more. Read [what each participant can observe](../architecture/network-transport.md#what-each-participant-can-observe)
 before choosing a provider.
 
+**For an offline ANON signer**, keep the device disconnected, leave
+the node blank and keep LWS and automatic node selection off.
+Applying a route with automatic selection on can connect to a saved
+node even if the wallet started offline. See [offline signing](offline-signing.md).
+
+**Choose an operator you trust before setup.** In 2.4.0 the wallet
+treats a connected full node as trusted even without a **Trusted**
+label. It can contact that node before you open Settings. During key
+image import the node can link outputs when the wallet checks which
+ones have been spent. There is no separate approval for that check.
+A node can also record request timing or misreport chain state.
+
+NERO requires a compatible full node during setup, even if you
+intend to switch to LWS. ANON can leave **Node** blank. Configure a
+light server separately in [LWS settings](light-wallet-server.md#enable-or-change-servers).
+
 ## Start with embedded Tor
 
-1. Leave embedded Tor selected. It starts after wallet authentication.
+1. Leave embedded Tor selected. It starts when an authenticated wallet
+   needs this route.
    You do not need to enter a SOCKS port for this mode.
 2. Obtain an onion node's host, RPC port and TLS setting from a source you
    trust. In the setup screen's **Node** field, use the operator's RPC
@@ -23,9 +45,10 @@ before choosing a provider.
 3. After setup, open **Settings → Network & Nodes**. Check that the
    intended wallet is open, select **Embedded Tor** and tap **Apply**.
    If a node is missing, [add or select one](#select-a-node-and-check-trust).
-4. Check **Connection status**. **Ready** means the route is available.
-   Look for **RPC: Connected** and check that the wallet scan progresses.
-   A ready route alone cannot tell you whether the balance is current.
+4. Under **Connection status**, **Ready** means the app obtained a
+   route. Look for **RPC: Connected** and check that the wallet scan
+   progresses. A ready route alone cannot tell you whether the node
+   still responds or the balance is current.
 
 The welcome screen's **Proxy** option lets you set the route before setup.
 After setup, use **Network & Nodes** to inspect the active connection.
@@ -39,8 +62,10 @@ Tor manages its own proxy port.
 ## Change route
 
 Check the [route and destination matrix](../architecture/network-transport.md#choose-a-route)
-before changing settings. Changing providers can expose a new link between
-your device, the service and your activity.
+before changing settings. Changing providers can expose a new link
+between your device, the service and your activity. If you have enabled
+LWS, check the [saved server](light-wallet-server.md#enable-or-change-servers)
+before tapping **Apply**. The app can contact that server again.
 
 - **External Tor.** Start Orbot or InviZible Pro in Tor mode. If you need
   bridges, configure them in that provider. Embedded Tor has no bridge
@@ -49,20 +74,25 @@ your device, the service and your activity.
   Android app. For the Java app, create and start a SOCKS client tunnel in
   I2PTunnel bound to `127.0.0.1`. Copy the tunnel port and use an `.i2p`
   destination. An installed router can have a stopped tunnel.
-  **Open official I2P downloads** uses an external browser outside
-  the wallet route. The site may see your IP address.
+  **Open official I2P downloads** asks before opening an external
+  browser. The browser uses its own network settings and the site may
+  see your IP address.
 - **System VPN.** Start the VPN and check its per-app rules for the exact
   ANON or NERO installation. Choose a clearnet destination. The app checks
   for a VPN network. Android reporting an active VPN cannot prove coverage
   of this app or its DNS queries. The operator may observe connections.
-- **Custom SOCKS5.** Choose the destination network explicitly. Use a
+- **Custom proxy** uses SOCKS5. Verify the selected destination network
+  even if a choice already appears in the form. Use a
   loopback or numeric proxy address and the actual SOCKS5 port. A generic
   proxy provides no assurance of Tor or I2P routing. A remote proxy sees
   your connection and requested destination.
 
-External Tor and I2P need a local, unauthenticated SOCKS5 listener. Use a
-port from 1 through 65535. HTTP, SAM, I2CP and control ports cannot serve
-as SOCKS5 ports. Start external providers yourself before applying settings.
+Start external providers yourself. External Tor and I2P need a local,
+unauthenticated SOCKS5 listener. Use a port from 1 through 65535.
+HTTP, SAM, I2CP and control ports cannot serve as SOCKS5 ports.
+In 2.4.0 the proxy fields appear below **Apply**. Check them and the
+destination network before tapping the button. A responding listener
+cannot identify the operator or prove how it routes requests.
 
 Use TLS for clearnet. Only direct loopback in system VPN mode can omit it
 on clearnet. A remote custom proxy requires TLS even for Tor or I2P.
@@ -71,29 +101,48 @@ validation fails, verify the host and certificate with the operator.
 
 ## Select a node and check trust
 
-**Choose an operator you trust before connecting.** The app treats a
-connected full node as trusted for wallet operations such as checking
-which outputs were spent. The operator can record request timing or
-misreport chain state.
+Check the operator whenever you switch. The [same trust limits](#connect-to-a-monero-node)
+apply to a saved node and one chosen automatically.
 
 1. Open **Settings → Network & Nodes**. **Node Settings** can be hidden
    when offline. Use **Manage nodes** from **Network & Nodes** instead.
 2. Select a compatible saved node or choose **Add Node**. For a new
    node, enter the complete RPC address, add credentials if required
    and tap **Connect**. Check the active node and connection status.
+   A nickname can hide the actual address. In **Manage nodes**, compare
+   the scheme, host and port. The displayed URL omits login details.
 3. To remove an old entry, tap an inactive node in **Manage nodes** and
-   select **Remove**. Connect to another compatible node first if
-   the one you want to remove is still active.
+   select **Remove**. This changes the shared catalog. Connect to
+   another compatible node first if the one you want to remove is
+   still active.
 
 **Select a compatible node automatically** and **Prefer trusted nodes**
-start off. Automatic selection considers saved nodes on the compatible
-network. The trusted label affects ordering only. It cannot verify
-the operator or change the wallet's trust in an active full node.
+start off. The switches save separately from **Apply**. Automatic
+selection can keep a compatible current node or choose another
+compatible entry in the saved catalog. The trusted label affects
+ordering only. It cannot verify the operator. Leave automatic selection
+off if you need to choose each operator yourself.
 
-The main and decoy profiles have separate routes and active nodes. The
-catalog is shared. Using different settings cannot establish separate Tor
-circuits. See the [security model](../security/threat-model.md).
+The main and decoy profiles have separate routes and active nodes.
+They share the catalog, including saved RPC credentials. Reusing the
+same login can link activity across profiles. Different settings
+cannot establish separate Tor circuits. See the
+[security model](../security/threat-model.md).
 
-If a provider stops, expect the wallet to stay offline. Restore the selected
-provider, reapply the settings and verify the active node before using the
-balance. See [connection recovery](troubleshooting.md) for other failures.
+After a connection failure, check the selected provider and the saved
+route. Embedded Tor may recover automatically. If the wallet stays
+offline, restore the provider, reapply the intended settings and check
+the active node and scan progress. See [connection recovery](troubleshooting.md).
+
+## Changes in development
+
+The [current source](../architecture/network-transport.md#full-rpc-node)
+separates the saved transport from unapplied edits. **Apply** follows
+the provider options. Removing an inactive entry asks for confirmation.
+
+Full nodes start without automatic trust in this code. **Trust this
+node for one import?** displays the RPC endpoint before key image
+import. Check the full address and operator before choosing **Trust
+once and import**. Cancel if either is unexpected. The prompt cannot
+guarantee that concurrent wallet operations are isolated from the
+temporary trust change.

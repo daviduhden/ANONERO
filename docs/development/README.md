@@ -9,7 +9,8 @@ underlying wallet operation.
 For your first checkout, [build a debug APK](../build-and-release.md#build-from-source),
 [run the tests](#run-tests-locally), and [debug a disposable wallet](#debug-a-wallet-session).
 To trace an operation, start with the [architecture diagram](../architecture/overview.md),
-then follow the [JNI calls](../architecture/jni-boundary.md),
+then follow the [UI and navigation](../architecture/design-system.md),
+[JNI calls](../architecture/jni-boundary.md),
 [network route](../architecture/network-transport.md) or
 [light wallet client](../architecture/light-wallet-server.md).
 
@@ -17,12 +18,17 @@ then follow the [JNI calls](../architecture/jni-boundary.md),
 
 | Path | Contents |
 | --- | --- |
+| [`app/build.gradle.kts`](../../app/build.gradle.kts) | Single Android module, flavor identities, variants and packaging |
+| [`app/src/dev/uhden/`](../../app/src/dev/uhden/) | Flavor-specific resources and launcher branding |
+| [`app/src/main/AndroidManifest.xml`](../../app/src/main/AndroidManifest.xml) | Common launcher, service, provider and permissions |
 | [`app/src/main/java/dev/uhden/`](../../app/src/main/java/dev/uhden/) | Kotlin application, services, models, UI, and utilities |
 | [`app/src/main/cpp/`](../../app/src/main/cpp/) | C++ JNI adapter |
 | [`app/src/main/res/`](../../app/src/main/res/) | Strings, themes, drawables, and XML rules |
 | [`app/src/test/`](../../app/src/test/) | JVM tests |
 | [`app/src/androidTest/`](../../app/src/androidTest/) | Instrumented tests |
-| [`external-libs/`](../../external-libs/) | Pinned Monero submodule, patches, and native dependency build |
+| [`external-libs/`](../../external-libs/) | Pinned upstream Monero submodule and native dependency build |
+| [`external-libs/patches/`](../../external-libs/patches/README.md) | Local changes to wallet2 and container inputs, with origins and licenses |
+| [`external-libs/lws/`](../../external-libs/lws/) | Local light-wallet adapter, wire integration and fixture |
 | [`scripts/`](../../scripts/) | Static checks, report validation, and workflow maintenance |
 | [`.github/workflows/`](../../.github/workflows/) | Manual workflows for tests, release packaging and repository checks |
 | [`docs/`](../) | Architecture, security, features, and distribution guides |
@@ -47,11 +53,12 @@ JVM tests can run without those archives.
   recursion fallback and Logs-screen severity constants.
 - Do not log seeds, passphrases, PINs, wallet passwords, Keystore material, node
   credentials, or proxy credentials.
-- Evaluate anonymity impact for every change: no tracking, telemetry, analytics, new
-  persistent identifiers, transport bypass, or new correlation metadata. Document residual
-  linkability and limits.
-- Use string resources for user-visible text. Add every new string to all supported locales
-  and preserve format placeholders.
+- Review linkability on every change. Avoid tracking, telemetry, new
+  persistent identifiers, transport bypass and extra correlation data.
+  Document remaining limits.
+- Use string resources for user-visible text. Update all supported
+  locales and preserve format placeholders, including positional
+  arguments and plurals.
 - Comments explain *why*, contracts, invariants, or non-obvious failure behavior. Do not
   restate a line of code.
 - Add KDoc to public/non-obvious APIs, especially state owners, services, native facades,
@@ -59,9 +66,13 @@ JVM tests can run without those archives.
 
 ### Compose
 
-- Hoist state out of composables. Collect it from the ViewModel/`WalletState`.
-- Keep composables free of wallet, Tor, and cryptographic logic.
-- Use the existing routes, theme tokens, and reusable components.
+- Hoist state out of composables. [Observe screen state](../architecture/design-system.md#observing-a-screen)
+  from the ViewModel or `WalletState` with the screen's lifecycle.
+- Keep wallet operations, Tor management and cryptography outside
+  composables.
+- Reuse the [route and component model](../architecture/design-system.md).
+  Keep authorization checks with the operation, including for a callback
+  that outlives its initiating screen.
 - Keep `FLAG_SECURE` and the lock overlay intact.
 - Do not put real wallet data in previews.
 
@@ -87,43 +98,60 @@ JVM tests can run without those archives.
 - `WalletManager` owns one managed wallet. Use unmanaged wallets only for the decoy and
   backup copy. Retain ownership until native close succeeds. Never delete
   files or credentials while a managed or auxiliary wallet may still use them.
-- `AnonWalletHandler` owns open/close, profile resolution, transport application, daemon, LWS, and wipe.
+- `AnonWalletHandler` coordinates wallet open and close, profile
+  resolution, route changes, daemon and LWS setup, and wipe.
 - `MoneroHandlerThread` receives callbacks on the calling wallet2 thread.
   JNI retains this listener without starting a separate JVM thread. Recheck
   the session and transport before reconnecting. Keep offline wallets offline.
 - `AnonNeroService` keeps sync alive. It serializes notification updates
   on the main thread and retries failed stealth redaction on later updates.
-- `TransportController` (in `network/`) owns mode policy, proxy validation, VPN checks, and the node-network matrix. `TorService` owns only the embedded daemon.
+- In `network/`, `TransportModels.kt` validates the proxy and route
+  configuration. `NodeSelectionPolicy.kt` checks destinations, TLS and
+  catalog ordering. `TransportController.kt` manages authorization and
+  VPN observation. `TorService` owns the embedded daemon. See the
+  [route matrix](../architecture/network-transport.md#choose-a-route).
 - Security-sensitive operations must be serialized or guarded. A failed close/switch must
   not leave two profiles referenced at once.
 
 ## Persistence rules
 
-- Use `AnonConfig.PREFS` (`anonPref`) for wallet preferences, hashes, and profile keys.
-  The Koin qualifier is `WALLET_PREFERENCES` (`walletPref`).
-  `KeyStoreHelper` uses a separate `wallet` preferences file
-  (`WALLET_PASS_PREFS_NAME`) for wrapped wallet secrets (`walletSecret-` entries).
+- Identify the owner in the [storage map](../architecture/overview.md#what-survives-a-restart).
+  The Koin qualifier, Android preference file, individual preference
+  key and Keystore alias have separate roles.
 - Use [`commitEdit`](../../app/src/main/java/dev/uhden/util/Prefs.kt) for
   security-sensitive writes. Check its Boolean result before proceeding.
   A failed disk write can still change the in-memory preference value.
-- Put profile-dependent values behind `WalletProfileStore`.
+- Use `WalletProfileStore` in [WalletProfiles.kt](../../app/src/main/java/dev/uhden/util/WalletProfiles.kt)
+  for profile-dependent values. Check removal and in-place upgrades for
+  both profiles. An editor default must never grant a connection.
+  Read [LWS configuration](../architecture/network-transport.md#light-wallet-server)
+  through the session-specific loader before login or reconnect.
 - Add new cache files to the startup/wipe cleanup paths.
 - Never write wallet files, keys, seeds, or decrypted backups outside app-private storage.
-- Write v4 backups with an independent password. Keep the v1–v3 readers and
-  the explicit v4 wallet credential type. A failed seed credential check must
-  never trigger a PIN retry for a seed-keyed v4 copy.
+- Respect the [archive credential matrix](../security/threat-model.md#archive-authentication-and-credentials)
+  and legacy readers. Never retry a PIN after a seed-keyed v4 failure.
 - Do not change Keystore aliases, prefixes, PIN format, or profile file names casually.
 
 ## Common change recipes
 
 ### Add a screen
 
-1. Add a serializable route in `ui/home/graph/routes/` or the onboarding graph.
-2. Register it in `HomeGraph.kt`/`Home.kt` or `OnboardingGraph.kt`.
-3. Add a ViewModel if the screen has state. Register it in `di/AppModule.kt`.
-4. Add strings to base, `es-rES`, `ru-rRU`, and `b+zh+Hans`.
-5. Run `python3 scripts/check-i18n.py`.
-6. Check lock/stealth/back behavior.
+1. Identify the owner and the behavior after lock, profile switch and
+   process recreation. Choose a typed route in the
+   [wallet graph](../../app/src/main/java/dev/uhden/ui/home/graph/)
+   or [onboarding graph](../../app/src/main/java/dev/uhden/ui/onboard/graph/).
+   Only nonsensitive identifiers belong in serialized arguments.
+2. Connect the destination in `HomeGraph.kt`, `Home.kt` or
+   `OnboardingGraph.kt`. Follow an actual action to the new screen.
+   Test Back, repeated taps and a missing process-local payload.
+3. Hoist state to the smallest suitable owner. Use
+   [AppModule.kt](../../app/src/main/java/dev/uhden/di/AppModule.kt)
+   for injected dependencies. Avoid launching a payment or starting
+   a service as a side effect of recomposition.
+4. Add base US English, `es-rES`, `ru-rRU` and `b+zh+Hans` resources,
+   including errors and spoken labels. Run `python3 scripts/check-i18n.py`.
+5. Check lock and stealth behavior and the
+   [window matrix](validation.md#window-and-accessibility-coverage).
 
 ### Add a preference
 
@@ -141,15 +169,22 @@ JVM tests can run without those archives.
 3. Add the `Java_dev_uhden_*` export with the exact signature.
 4. Update constructor signatures if a model is involved.
 5. Run `python3 scripts/check-jni-contract.py`.
-6. Require CI `native` and, for behavior, instrumented tests.
+6. Check the CI jobs `jni-contract`, `native` and `assemble`. The
+   native job exercises a Linux codec and builds Android archives.
+   Assembly links the Android library and checks the ELF files in
+   the APKs. Use instrumented tests and device checks for behavior
+   on each supported ABI.
 
 ### Add a dependency
 
-1. Add it to `gradle/libs.versions.toml`.
-2. Review license, maintenance, transitive dependencies, and Android compatibility.
-3. Do not add a direct dependency in `app/build.gradle.kts` without a catalog entry.
-4. Record the reason and pending validation in `docs/architecture/dependencies.md`.
-5. Do not add another native runtime or FFI layer. Native code stays C++/JNI.
+Review the need, license, maintainers, transitive graph and Android
+compatibility first. Add Android dependencies through the
+[version catalog](../../gradle/libs.versions.toml) and the app
+configuration that consumes them. A catalog entry alone does not put
+a library in the APK. For native sources, use the
+[pin and patch process](../architecture/dependencies.md#native-libraries).
+Keep C++ and JNI as the native boundary. Record the rationale, required
+notices and verification in the [dependency guide](../architecture/dependencies.md).
 
 ### Change a persisted format
 
@@ -217,8 +252,13 @@ checks, also run the Python regression suite.
 python3 -m unittest discover -s scripts/tests
 ```
 
-To match the rest of the [CI matrix](../build-and-release.md#manual-ci),
-include stageNet and release for both apps.
+If a JVM task is missing, [check build-type selection](ci.md#kotlin-resources-and-native-interfaces)
+before interpreting any old reports in the output directory.
+
+For the expanded [CI matrix](../build-and-release.md#manual-ci), check
+that your revision includes the [six-variant setting](ci.md#kotlin-resources-and-native-interfaces).
+The 2.4.0 tag ran the debug checks above. On revisions with the extra
+tasks, include stageNet and release for both apps.
 
 ```sh
 ./gradlew --continue :app:testAnonStageNetUnitTest :app:testNeroStageNetUnitTest \
