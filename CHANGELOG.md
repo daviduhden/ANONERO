@@ -4,6 +4,15 @@ Entries describe changes in source. Check [published releases](https://github.co
 for available APKs. A tag or successful build alone does not establish
 public availability.
 
+## 2.5.2
+
+- Consolidate the ANONERO visual identity with original portal marks for ANONERO, ANON and NERO, vector adaptive/monochrome/splash icons and flavor-specific notification glyphs. Stealth Mode uses a neutral notification icon.
+- Add shared theme colors, semantic wallet roles, complete Material 3 typography roles, shapes, layout and motion tokens, high-contrast schemes and an optional API 31+ dynamic-color parameter.
+- Add the `branding/` asset system, manual, generator, provenance records, README banner, social preview, palette and typography plates, plus the branding skill and AGENTS guidance.
+- Remove duplicate adaptive icon XML, NERO raster foreground, unused notification/ANON mark drawables and dead custom icons; fix NERO notification branding and light-theme transaction progress contrast.
+- Fix banner spacing, stale 2.5.0/2.4.0 documentation references, broken changelog anchor and documentation/agent maintenance guidance.
+- Keep the existing ANON and NERO package IDs and signing identities. Android version code 15 replaces code 14.
+
 ## 2.5.1
 
 - Organize the [wallet guides](docs/README.md#use-the-wallet) around

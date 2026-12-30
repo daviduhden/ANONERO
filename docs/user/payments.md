@@ -1,6 +1,6 @@
 # Receive, send and review payments
 
-These steps use [ANON and NERO 2.4.0](../reference/release-history.md).
+These steps use [ANON and NERO 2.5.1](../reference/release-history.md).
 ANON can spend. NERO can prepare an unsigned payment and may need
 [current key images](offline-signing.md#update-outputs-and-key-images)
 to recognize spends. Check the connection and sync status before relying
@@ -51,11 +51,10 @@ select a subaddress. Its details show related payments. Use the QR
 icon to display that address again. A missing payment in history does
 not mean the address has never been shared.
 
-**In development.** The copy button changes from **Copy address** to
-**Copy payment request** when a valid amount is visible. The QR code
-and copied request include the same amount. A hidden or invalid
-amount can make copying unavailable. Leave the field blank for just
-the address. Version 2.4.0 shares the address alone.
+The copy button changes from **Copy address** to **Copy payment request**
+when a valid amount is visible. The QR code and copied request include the
+same amount. A hidden or invalid amount can make copying unavailable.
+Leave the field blank for just the address.
 
 ## Read history and add a note
 
@@ -144,11 +143,10 @@ selection will not be carried before navigating.
 Sending several payments together can link recipients in the same
 transaction. Use separate payments if that association matters.
 
-**In development.** The revised form separates exact amounts from
-sweeps and uses **Review payment** in place of **Next**. Its hidden
-review requires **Show details for this review**. **Review again**
-returns to the details after a submission error. Keep checking
-history before authorizing any new attempt.
+The form separates exact amounts from sweeps and uses **Review payment**
+in place of **Next**. Its hidden review requires **Show details for this
+review**. **Review again** returns to the details after a submission error.
+Keep checking history before authorizing any new attempt.
 
 ### Payment requests
 

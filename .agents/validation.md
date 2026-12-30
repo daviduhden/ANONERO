@@ -34,7 +34,7 @@ in .agent.md, .instructions.md or .mdc. Root AGENTS.md requires
 `Maintenance & Continuous Learning`.
 
 A directory name alone does not classify an instruction. In this
-checkout, `AGENTS.md`, `SKILLS.md` and the fifteen `SKILL.md` files
+checkout, `AGENTS.md`, `SKILLS.md` and the sixteen `SKILL.md` files
 are recognized by name. Supporting files such as [TASKS.md](TASKS.md),
 this guide and `docs/` pages count as project files. Check their links,
 anchors and consistency separately. A register edit alone cannot

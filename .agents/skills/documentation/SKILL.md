@@ -19,6 +19,7 @@ Preserve upstream text, legal notices, attribution and historical evidence.
 | --- | --- | --- |
 | First use, UI or workflow | Product source sets, navigation, resources, guards | [README.md](../../../README.md), [docs/user/getting-started.md](../../../docs/user/getting-started.md), [docs/user/features.md](../../../docs/user/features.md), task guides under `docs/user/` |
 | Theme, navigation or accessibility | Route graph, state owners, windows, resources, stable UI APIs | [docs/architecture/design-system.md](../../../docs/architecture/design-system.md), [window matrix](../../../docs/development/validation.md#window-and-accessibility-coverage), Compose and localization skills |
+| Visual identity, icons, themes or imagery | Branding masters/generator, app resources, design system | [branding/guidelines.md](../../../branding/guidelines.md), [branding/README.md](../../../branding/README.md), [provenance](../../../branding/licenses/provenance.md), design system and branding skill |
 | Architecture or JNI | Kotlin declarations, C++ exports, CMake, adapters | [docs/architecture/overview.md](../../../docs/architecture/overview.md), interface reference, scoped instructions |
 | Network, LWS or secrets | Transport policy, handler, wallet2 patches, persistence | [docs/architecture/network-transport.md](../../../docs/architecture/network-transport.md), [docs/architecture/light-wallet-server.md](../../../docs/architecture/light-wallet-server.md), [docs/security/threat-model.md](../../../docs/security/threat-model.md), user warnings |
 | Versions, formats or dependencies | Gradle catalog and wrapper, gitlink, native build and patch scripts | [docs/architecture/dependencies.md](../../../docs/architecture/dependencies.md), compatibility guidance, notices, migration skill |
@@ -32,9 +33,10 @@ Preserve upstream text, legal notices, attribution and historical evidence.
    notices and instructions. Classify them by audience. Preserve product
    and development facts in [human documentation](../../../docs/README.md).
    Keep authorization rules, prompt handling and work restrictions in the agent guides.
-   The main agent updates the [persistent register](../../TASKS.md) with
-   scope, ownership and unresolved evidence. Workers report changes
-   without writing to that file. Preserve outcomes without transcripts.
+   The main agent (the supervisor) updates the [persistent register](../../TASKS.md)
+   with scope, ownership and unresolved evidence. Workers report changes
+   without writing to that file. If the task forbids file writes, keep the
+   register in session and report the restriction. Preserve outcomes without transcripts.
 2. Trace user steps to actual labels, permissions, build variants, error
    paths and recovery behavior. Explain irreversible steps before action.
    Match published instructions to the release tag with read-only

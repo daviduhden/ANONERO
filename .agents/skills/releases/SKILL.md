@@ -29,6 +29,9 @@ Only the main agent may perform explicitly authorized writes. Keep review
 read-only unless the user authorized that specific operation in this task.
 A version change does not authorize committing it, pushing it, tagging,
 dispatching, signing, approving a deployment, staging or publishing.
+Dispatch approval must explicitly cover signing whenever signing jobs run,
+including `publish=false`; draft staging and public distribution require
+separate approvals.
 Never distribute through Google Play.
 
 Start with the [release record](../../../docs/reference/release-history.md).

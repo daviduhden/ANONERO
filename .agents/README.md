@@ -15,6 +15,9 @@ below extend that contract. Select by responsibility.
 - [Documentation](skills/documentation/SKILL.md) maps changes to readers,
   source files and maintenance duties. The [validator](validation.md)
   checks a subset of those duties.
+- [Branding](skills/branding/SKILL.md) maps visual identity changes to the
+  [brand manual](../branding/guidelines.md), masters, Android resources and
+  provenance records.
 
 ## Trace a change
 

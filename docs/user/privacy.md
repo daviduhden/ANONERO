@@ -1,6 +1,6 @@
 # Protect the wallet on your device
 
-These steps use the English screens in version 2.4.0. Hiding an amount
+These steps use the English screens in version 2.5.1. Hiding an amount
 from someone nearby has no effect on what a node or
 [light wallet server](light-wallet-server.md) can learn. The
 [threat model](../security/threat-model.md) explains the limits.
@@ -60,8 +60,8 @@ privileged recorder, accessibility service, compromised device or
 external camera may still observe sensitive content. Notification
 timing, the app icon and earlier previews can reveal activity. Check
 the notification after enabling stealth. Android can delay or reject
-an update. [Retries during synchronization](../../CHANGELOG.md#unreleased)
-were added after 2.4.0.
+an update. [Retries during synchronization](../../CHANGELOG.md#251)
+are included in version 2.5.1.
 
 Wallet copy buttons mark clipboard entries sensitive. After 60 seconds
 the app tries to remove its own copy. **Locking or wiping can clear the
@@ -116,7 +116,8 @@ active wallet and its recovery material on a separate trusted device
 first. For NERO, confirm that you still have access to the signing
 wallet. Avoid using wipe to troubleshoot an unlock or recovery error.
 
-**In ANON 2.4.0, pressing Done on the keyboard can start the wipe.**
+The wipe confirmation requires an explicit acknowledgment; a keyboard
+Done action cannot substitute for it.
 Only enter a passphrase when you are ready to remove that wallet.
 
 1. Open **Settings → Secure Wipe**. Read the warning. Choose **Cancel**
@@ -135,6 +136,6 @@ clipboard history, remote records or all traces on flash storage.
 
 ## Appearance and language
 
-In **Settings → Theme**, choose **System**, **Light** or **Dark**.
+In **Settings → Theme**, choose **System**, **Light**, **Dark** or **OLED**.
 **Settings → Language** offers the system language, English, Spanish
 (Spain), Russian and Simplified Chinese.

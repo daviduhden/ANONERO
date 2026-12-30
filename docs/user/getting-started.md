@@ -5,9 +5,8 @@ or recover a wallet and send payments. **NERO** watches an existing
 wallet with a private view key. It can prepare a payment, but someone
 with the spending keys must sign it.
 
-The steps here use the English labels in [version 2.4.0](../reference/release-history.md).
-Check your installed version in **Settings**. Screens in development
-can differ from the published apps.
+The steps here use the English labels in [version 2.5.1](../reference/release-history.md).
+Check your installed version in **Settings**.
 
 ## Choose a setup
 
@@ -30,7 +29,7 @@ phone leaves both exposed if someone compromises that phone.
    Use `arm64-v8a` for 64-bit ARM, `armeabi-v7a` for 32-bit ARM or the
    universal APK if you are unsure which ARM version you need. Universal
    covers both ARM versions. It does not add support for Intel devices.
-   For example, names such as `ANON-2.4.0.apk` and `NERO-2.4.0.apk`
+   For example, names such as `ANON-2.5.1.apk` and `NERO-2.5.1.apk`
    identify universal copies. Use the version in the published release.
 2. Download `SHA256SUMS` from the same release. [Check the checksum,
    package and signing certificate](../android-release-signing.md#check-the-signer-before-installing).

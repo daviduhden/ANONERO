@@ -40,7 +40,7 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
    Inspect the conditions, bypass list and enforcement of each
    applicable ruleset. Protect `main` and release tags against deletion
    and forced updates. Check the exact next tag and existing tags such
-   as `refs/tags/v2.4.0`. A ruleset name cannot establish coverage.
+   as `refs/tags/v2.5.1`. A ruleset name cannot establish coverage.
 4. Review allowed actions and full-length commit pins. If the policy
    selects individual actions, inspect
    `gh api "$repo/actions/permissions/selected-actions"`. Compare the
@@ -69,7 +69,6 @@ one is protected from cancellation.
 | Workflow | Runs that share a group | Can a new run cancel one in progress? |
 | --- | --- | --- |
 | [Tests](../../.github/workflows/test.yml) | Same workflow and ref | Yes |
-| [Agent Knowledge Validation](../../.github/workflows/agent-knowledge-validation.yml) | Same ref | Yes |
 | [Dependency Review](../../.github/workflows/dependency-review.yml) | Same ref and same base and head inputs | Yes |
 | [Build, sign, and stage APKs](../../.github/workflows/release.yml) | Same ref | No |
 

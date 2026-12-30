@@ -19,6 +19,7 @@ can add restrictions. See §9 for the completion gate.
 | Area | Instructions | Technical reference |
 | --- | --- | --- |
 | Kotlin, Compose, services, profiles | [app/AGENTS.md](app/AGENTS.md) | [Android lifecycle](docs/architecture/overview.md) and [UI](docs/architecture/design-system.md) |
+| Visual identity, icons, themes, docs imagery | [Branding skill](.agents/skills/branding/SKILL.md) | [Brand manual](branding/guidelines.md), [design system](docs/architecture/design-system.md) and [asset provenance](branding/licenses/provenance.md) |
 | JNI and native handles | [app/src/main/cpp/AGENTS.md](app/src/main/cpp/AGENTS.md) | [Ownership and callbacks](docs/architecture/jni-boundary.md) |
 | Monero, monero-lws and native build | [external-libs/AGENTS.md](external-libs/AGENTS.md) | [Pins](docs/architecture/dependencies.md) and [patches](external-libs/patches/README.md) |
 | CI, signing and draft staging | [.github/workflows/AGENTS.md](.github/workflows/AGENTS.md) | [Job and artifact contracts](docs/build-and-release.md) |
@@ -32,7 +33,9 @@ Google Play. Keep one managed wallet and one native library. Use wallet2
 for construction, signing and light sessions. Prefer upstream operations,
 record local native changes as patches and verify pins against the
 gitlink, manifests and build scripts. Preserve authorship, notices,
-licenses and distribution obligations.
+licenses and distribution obligations. All future visual changes must
+follow the [branding skill](.agents/skills/branding/SKILL.md), the shared
+brand manual and the design system.
 
 ## 4. Wallet safety
 
@@ -53,9 +56,14 @@ risks, compatibility, regression evidence and rollback **before** editing.
 
 ## 5. Build, test and evidence policy
 
-Local work is static only. Never compile, run tests or invoke Gradle,
-CMake, Ninja, make, containers, adb or emulators. You may write tests
-for authorized CI. Human build instructions grant no execution rights.
+Local work is static analysis only. Never compile, run tests, invoke Gradle,
+CMake, Ninja, make, Docker/Podman, `build.sh`, adb, local workflow runners,
+containers or emulators, and do not fetch or install dependencies. Read-only
+static scripts and installed linters are allowed. You may write tests for
+authorized CI. A deterministic source/asset generator may write only when
+the task authorizes writes and it does not compile or execute project code or
+tests. Human build instructions grant no execution rights. Follow
+[verification](.agents/verification.md) for evidence and authorization.
 
 Use [verification and change control](.agents/verification.md) to trace
 warnings, failures, cancellations and skipped stages. Check related
@@ -96,35 +104,54 @@ When authorized, use the configured identity, small thematic commits
 and US English messages. Never credit an agent as author or coauthor.
 Use immutable annotated `v<SemVer>` tags on verified commits of `main`.
 Verify the exact signed artifacts, device evidence and required checks
-before public distribution.
+before public distribution. Approval applies only to the named operation and
+active task; it does not survive handoff, compaction, a new prompt or a new worker.
 
 ## 9. Execution and completion gate
 
-1. Treat each independent prompt as a unit in arrival order. Never start,
-   plan or delegate a later queued prompt before the current one and all
-   its workers finish. This governs agent behavior within host controls.
-2. Compatible instructions accumulate. Recover earlier unfinished tasks
-   into active work. Apply corrections immediately, honor cancellations,
-   preserve partial work and notify affected workers. Never recover an
-   expired permission.
-3. Launch multiple independent read-only subagents for initial
-   reconnaissance when supported. Collect all findings before planning
-   writes. Agree on shared interfaces, distribute substantial work and
-   run independent tasks in parallel. Give each component one writer.
-   Reassign free workers in successive batches.
-4. Maintain [TASKS.md](.agents/TASKS.md) across assignments, compaction
-   and handoff. Retain every outcome. Workers inherit all restrictions.
-   Require explicit delegation for descendants. Each parent must report
-   them, wait for them and integrate their results before finishing.
-   Only the main agent may perform authorized Git or remote writes.
+1. Treat each independent prompt as a unit in arrival order (FIFO). Process
+   only one independent prompt at a time. A new independent request is queued
+   even when it arrives during active work; only a correction, clarification
+   or extension of the active prompt applies immediately. Never start, plan
+   or delegate a later prompt before the current prompt and all its associated
+   workers reach the final gate in
+   [agent coordination](.agents/skills/agent-coordination/SKILL.md#mandatory-synchronization-barrier).
+   This governs agent behavior within host limits; Markdown cannot control a
+   host queue itself.
+2. Compatible instructions accumulate only within the active prompt or a
+   resumed/compacted prompt. Recovery may resume only the earliest unfinished
+   prompt and must not bypass an earlier deferred prompt. Apply corrections
+   immediately, honor cancellations, preserve partial work and notify
+   affected workers. Never recover an expired permission.
+3. When the host supports subagents, launch at least two independent read-only
+   investigators in parallel at the start of every nontrivial prompt, divided
+   by concrete source/safety boundaries. Collect all initial reports before
+   planning writes. Agree on shared interfaces, distribute substantial work
+   and run independent tasks in parallel. Give each component one writer.
+   Reassign free workers in successive batches. If subagents are unavailable,
+   record the host limit and perform separate read-only review passes.
+4. Only the main agent (the supervisor) updates [TASKS.md](.agents/TASKS.md)
+   across assignments, compaction and handoff; workers report findings. If a
+   task forbids file changes, keep the register in session and report the
+   restriction. Retain every outcome. Workers inherit all restrictions.
+   Require explicit authorization from the main agent before creating any
+   descendant; each parent must report descendants, wait for them and
+   integrate their results before finishing. Only the main agent may perform
+   authorized Git or remote writes. Approval is scoped to the named operation
+   and active task only; it expires on handoff, compaction, a new prompt or a
+   new worker.
 5. The main agent owns integration and final review. Query and wait for
-   every worker and descendant. Inspect each report, change and artifact,
-   resolve conflicts, finish missing work and obtain independent review.
-   Recheck corrections and the complete diff against a quiet tree.
-6. Confirm no active workers, descendants or unexplained jobs remain.
-   Close finished workers where supported. Reconcile the register and
-   report evidence, gaps and host limits. A timeout never proves closure.
-   Follow the [blocked-worker procedure](.agents/skills/agent-coordination/SKILL.md#failure-blocked-and-timeout-handling)
+   every worker and descendant and account for every background job. Inspect
+   each report, change and artifact, resolve conflicts, finish missing work
+   and obtain independent review. Recheck corrections and the complete diff
+   against a quiet tree.
+6. A blocked, canceled or awaiting-validation result ends the prompt only
+   when reported at the final gate; it never silently releases the next
+   queued prompt. Confirm no active workers, descendants or unexplained jobs
+   remain at every nesting level. Close finished workers where supported or
+   record unclosable IDs and observed state as a host limit. Reconcile the
+   register and report evidence, gaps and host limits. A timeout never proves
+   closure. Follow the [blocked-worker procedure](.agents/skills/agent-coordination/SKILL.md#failure-blocked-and-timeout-handling)
    if needed. Never present incomplete work as finished.
 
 ## Continuous Agent & Skills Maintenance
@@ -133,8 +160,10 @@ Apply the [documentation skill](.agents/skills/documentation/SKILL.md)
 to every relevant change. Review the affected human guides, root and
 scoped AGENTS files, [SKILLS.md](.agents/SKILLS.md), matching SKILL.md
 files, architecture, build instructions, dependencies, compatibility,
-threat model, open tasks, validation plan and changelog. Update affected
-facts only. Stale documentation blocks completion.
+threat model, open tasks, validation plan and changelog. Review the brand
+manual, branding index, asset provenance and design-system/branding skill
+whenever visual resources or theme tokens change. Update affected facts only.
+Stale documentation blocks completion.
 
 Run `python3 scripts/validate-agent-knowledge.py --scope worktree` before
 review. Inspect AK004 manually. See the [validation contract](.agents/validation.md)

@@ -257,7 +257,7 @@ before interpreting any old reports in the output directory.
 
 For the expanded [CI matrix](../build-and-release.md#manual-ci), check
 that your revision includes the [six-variant setting](ci.md#kotlin-resources-and-native-interfaces).
-The 2.4.0 tag ran the debug checks above. On revisions with the extra
+The 2.4.0 tag ran the debug checks above; 2.5.1 and later run the extra
 tasks, include stageNet and release for both apps.
 
 ```sh

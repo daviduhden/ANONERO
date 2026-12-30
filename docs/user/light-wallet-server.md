@@ -3,8 +3,7 @@
 Light Wallet Server (LWS) mode is **optional and experimental** in ANON
 and NERO. A server scans the blockchain for your wallet. To keep your
 private view key on your devices, use a [full node](networking.md).
-These steps follow [version 2.4.0](../reference/release-history.md).
-The [development changes](#changes-in-development) are unpublished.
+These steps follow [version 2.5.1](../reference/release-history.md).
 
 ## Decide before sharing a view key
 
@@ -126,9 +125,9 @@ both settings so it cannot contact an old node in between.
 If payment submission was interrupted, [check its status](troubleshooting.md)
 before attempting another payment.
 
-## Changes in development
+## Review and repair settings
 
-The [current source](../architecture/network-transport.md#light-wallet-server)
+The [LWS flow](../architecture/network-transport.md#light-wallet-server)
 uses **Review server and access** before confirmation. If the app
 reports incomplete or invalid LWS settings, it blocks both connection
 modes. Check the current profile and choose one of these actions in

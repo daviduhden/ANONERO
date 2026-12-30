@@ -1,7 +1,6 @@
 # Connect to a Monero node
 
-These steps follow [ANON and NERO 2.4.0](../reference/release-history.md).
-The [development changes](#changes-in-development) below are unpublished.
+These steps follow [ANON and NERO 2.5.1](../reference/release-history.md).
 
 A **route** determines how the app connects. A **node** supplies blockchain
 data. An optional [Light Wallet Server (LWS)](light-wallet-server.md)
@@ -20,12 +19,12 @@ the node blank and keep LWS and automatic node selection off.
 Applying a route with automatic selection on can connect to a saved
 node even if the wallet started offline. See [offline signing](offline-signing.md).
 
-**Choose an operator you trust before setup.** In 2.4.0 the wallet
-treats a connected full node as trusted even without a **Trusted**
-label. It can contact that node before you open Settings. During key
-image import the node can link outputs when the wallet checks which
-ones have been spent. There is no separate approval for that check.
-A node can also record request timing or misreport chain state.
+**Choose an operator you trust before setup.** A full node starts
+untrusted even after you connect it. It can still receive requests before
+you open Settings. During key-image import the app names the endpoint and
+asks for explicit one-time trust because the node can link outputs when the
+wallet checks which ones have been spent. A node can also record request
+timing or misreport chain state.
 
 NERO requires a compatible full node during setup, even if you
 intend to switch to LWS. ANON can leave **Node** blank. Configure a
@@ -134,15 +133,14 @@ route. Embedded Tor may recover automatically. If the wallet stays
 offline, restore the provider, reapply the intended settings and check
 the active node and scan progress. See [connection recovery](troubleshooting.md).
 
-## Changes in development
+## Apply transport edits
 
-The [current source](../architecture/network-transport.md#full-rpc-node)
+The [transport layer](../architecture/network-transport.md#full-rpc-node)
 separates the saved transport from unapplied edits. **Apply** follows
 the provider options. Removing an inactive entry asks for confirmation.
 
-Full nodes start without automatic trust in this code. **Trust this
-node for one import?** displays the RPC endpoint before key image
-import. Check the full address and operator before choosing **Trust
-once and import**. Cancel if either is unexpected. The prompt cannot
-guarantee that concurrent wallet operations are isolated from the
-temporary trust change.
+Full nodes start without automatic trust. **Trust this node for one
+import?** displays the RPC endpoint before key-image import. Check the full
+address and operator before choosing **Trust once and import**. Cancel if
+either is unexpected. The prompt cannot guarantee that concurrent wallet
+operations are isolated from the temporary trust change.

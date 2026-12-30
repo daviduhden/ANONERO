@@ -1,6 +1,6 @@
 # Wallet features
 
-This comparison covers [version 2.4.0](../reference/release-history.md).
+This comparison covers [version 2.5.1](../reference/release-history.md).
 Both release apps use Monero mainnet and require Android 10 or later on
 ARM. They have separate storage and signing identities. For installation
 and upgrades, start with [Getting started](getting-started.md).

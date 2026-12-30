@@ -5,7 +5,7 @@ The encrypted file contains sensitive wallet data, including recovery
 words. Anyone who can open the archive can read those words. Store the
 password separately and keep the original file under your control.
 
-These steps use [ANON 2.4.0](../reference/release-history.md). Only
+These steps use [ANON 2.5.1](../reference/release-history.md). Only
 ANON's main wallet offers file backup. Keep the
 [decoy wallet's](privacy.md#set-up-a-decoy-in-anon) own seed and
 passphrase separately. To recover NERO,
@@ -103,11 +103,9 @@ If setup reports a partial restore or cannot close a wallet, keep the files
 and stop before deleting app data. See
 [recovery problems](troubleshooting.md#unlock-restore-or-upgrade-failed).
 
-**In development.** Restore clears the active server settings. It can
-add untrusted node addresses from an older backup to the saved list
-without their credentials, and skips records whose serialized network
-does not match. Automatic selection can still choose a compatible node
-later. Check the list before going online. Corrupt wrapped-secret
-references block export classification and legacy recovery fallback.
-Export limits, bounded installation and recovery after interruption
-still need device verification.
+Restore clears the active server settings. It can add untrusted node
+addresses from an older backup to the saved list without credentials and
+skips records whose serialized network does not match. Automatic selection
+can still choose a compatible node later; check the list before going
+online. Corrupt wrapped-secret references block export classification and
+legacy recovery fallback.

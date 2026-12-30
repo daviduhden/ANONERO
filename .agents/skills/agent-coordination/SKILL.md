@@ -22,8 +22,8 @@ host's queue, concurrency limits, cancellation support or permissions.
 
 | Incoming instruction | How to handle it |
 | --- | --- |
-| New independent prompt | Leave it queued in arrival order. If no host queue exists, record it as deferred. Do not start, plan or delegate it until the current prompt and all associated workers have passed the final gate. |
-| Compatible recovered task | Check the actual implementation and carry forward the unfinished parts as active work. Process independent parts in parallel. Previous approvals expire with their task. |
+| New independent prompt | Leave it queued in arrival order, even when it arrives during active work. If no host queue exists, record it as deferred. Do not start, plan or delegate it until the current prompt and all associated workers have passed the final gate. |
+| Compatible recovered task | Recover only the earliest unfinished prompt or a compacted/resumed active prompt; never bypass an earlier deferred prompt. Check the implementation and carry forward unfinished parts as active work. Previous approvals expire with their task. |
 | Clarification, correction or extension | Apply immediately to active work. Replace only conflicting assumptions. Update the record, notify affected workers and recheck results that depend on the change. |
 | Changed priority or narrower scope | Reorder work or halt newly excluded writes. Preserve valid partial changes and record the precise restriction. Continue independent work within scope. |
 | Explicit cancellation | Stop affected workers, descendants and commands where supported. Account for partial results and cleanup. Report cancellation without claiming completion. Do not start queued work as part of cancellation. |
@@ -71,10 +71,12 @@ wallet data, host credentials and raw conversations outside the record.
 
 1. Reconcile available instructions, the worktree and existing workers.
    Identify scope, restrictions, expected deliverables and evidence.
-2. Launch multiple independent read-only investigators at the outset
-   where supported. Divide by the actual boundaries, including risks,
-   callers, compatibility and tests. Collect **all** initial reports
-   before planning writes.
+2. When the host supports subagents, launch at least two independent
+   read-only investigators in parallel at the outset of every nontrivial
+   prompt. Divide by actual boundaries, including risks, callers,
+   compatibility and tests. Collect **all** initial reports before planning
+   writes. If workers are unavailable, record the host limit and perform
+   separate read-only review passes; never simulate them.
 3. Resolve contradictions against the checkout. Define shared interfaces
    and dependency order. Assign each file or component to one writer.
    Give coupled changes a single owner or integrate them in sequence.
@@ -121,8 +123,12 @@ descendant's results. Apply the same rule at every level.
   directly. If resumption fails, use a fresh brief or do the work as
   supervisor and obtain independent review.
 - Change strategy after a failed attempt. Resolve every feasible item,
-  repeat dependent reviews and document any remaining blocker. Avoid
-  unbounded retries and unowned work.
+  repeat dependent reviews and document any remaining blocker. Record the
+  failure, partial artifacts, current and new owner and blocker in the
+  register or session record; notify the parent and main agent. Reassignment
+  requires the old worker to be terminal or a user decision when the host
+  cannot stop it, and descendant reassignment retains main-agent approval.
+  Avoid unbounded retries and unowned work.
 - If the host cannot stop an unresponsive worker, preserve partial
   results, record its ID and observable state and ask the user for an
   explicit decision. Continue observing it where possible. If control remains
@@ -134,8 +140,12 @@ descendant's results. Apply the same rule at every level.
 A compaction does not end work. Read §9 and the register again. Compare
 the branch, history, diff and untracked files with the recorded baseline.
 Query existing workers and outstanding commands before replacing them.
-Recover their reports and decisions. Continue at the last evidenced
-step. Recheck deferred input and use the same final gate.
+Recover their reports and decisions across every nesting level. Restore the
+deferred queue in arrival order and resume only the earliest unfinished
+prompt. Continue at the last evidenced step. Reconstruct the register from
+repository state and session records when file writes are forbidden. Never
+recover an expired permission or infer completion from the compacted summary.
+Recheck deferred input and use the same final gate.
 
 If the host lacks a feature, use its remaining controls. Missing close
 or task-list support does not prevent delegation. If no subagents are
@@ -159,9 +169,14 @@ Before the supervisor delivers the result, satisfy every applicable gate.
   instructions to keep a service running or stop after dispatch without
   monitoring. Cleanup or cancellation must remain authorized.
 - Confirm the active set is empty and close finished workers where
-  supported. Reconcile tasks, partial work, blockers and evidence.
-  Report host limits honestly. Never transfer feasible unfinished work
-  to a later prompt or return a final answer while waiting for a worker.
+  supported. For this gate the active set includes every nonterminal or
+  unverified worker, descendant, background command/process and authorized
+  remote operation at every nesting level. Finished workers that the host
+  cannot close remain recorded by ID and observed state as a reported host
+  limit; they are not counted as closed or active-empty without qualification.
+  Reconcile tasks, partial work, blockers and evidence. Report host limits
+  honestly. Never transfer feasible unfinished work to a later prompt or
+  return a final answer while waiting for a worker.
 
 ## Maintenance & Continuous Learning
 

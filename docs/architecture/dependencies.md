@@ -314,7 +314,7 @@ before approving the pair.
 The [reader notice](../../app/src/main/assets/licenses/monero-lws.txt)
 carries the Monero Project BSD-3-Clause terms. The
 [packaged notice](../../app/src/main/assets/licenses/NOTICE.txt) points
-to the 2.5.1 tag and lists Monero, monero-lws, RapidJSON, Bytewords
+to the 2.5.2 tag and lists Monero, monero-lws, RapidJSON, Bytewords
 and monero_c. The [root attribution record](../../NOTICE) separately
 credits Monerujo and Roboto Mono. Neither list inventories every
 transitive input.

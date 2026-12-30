@@ -3,7 +3,7 @@
 If you suspect a payment already went through,
 [check its status](#submission-was-interrupted) before creating another
 one. If recovery is uncertain, keep the current app, wallet files and
-backups intact. The menu names here refer to version 2.4.0.
+backups intact. The menu names here refer to version 2.5.1.
 
 ## The wallet stays offline
 
@@ -58,7 +58,7 @@ image. For incomplete LWS history, compare against a synchronized full node.
 
 ## Submission was interrupted
 
-**In 2.4.0, Retry attempts another submission immediately.** A timeout,
+**Retry** is shown only after checking the prior outcome. A timeout,
 crash or failed refresh can occur after a transaction has been accepted.
 Keep any transaction identifier private. Restore the original
 connection, synchronize and check outgoing history for the same payment.

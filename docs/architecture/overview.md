@@ -1,6 +1,6 @@
 # How ANONERO manages a wallet
 
-This guide follows the development source. For the controls in a
+This guide follows the 2.5.1 source. For the controls in a
 published APK, start with the [wallet guides](../README.md#use-the-wallet).
 The [release record](../reference/release-history.md) identifies the
 corresponding source revision.
@@ -96,7 +96,7 @@ separately check for existing files, credentials and recovery artifacts.
 has distinct checks for an empty destination and for a usable decoy.
 Incomplete artifacts can block creation without yielding a usable wallet.
 
-In the development source, `resetEndpointConsent` removes the target
+In the 2.5.1 source, `resetEndpointConsent` removes the target
 profile's LWS settings before provisioning. MAIN onboarding keeps the
 current node fields. The reset itself cannot establish when those
 fields were chosen. Decoy creation and backup restore clear active
@@ -136,7 +136,7 @@ passphrase until seed display. Fresh unlock waits for route, initialization and 
 readiness before clearing the lock gate. It attempts to
 dispose of a pending draft under the operation locks.
 
-| Session when locking | Native transition in the development source | Requirement to return |
+| Session when locking | Native transition in the 2.5.1 source | Requirement to return |
 | --- | --- | --- |
 | NERO | Skip the spend-key transition. The view-only session can remain open. | Authenticate against the current owner. |
 | ANON using an applied full-node route | Try to start wallet2 background sync. | Check the PIN and stop native background sync with the wallet credential. |

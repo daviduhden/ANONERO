@@ -2,7 +2,7 @@
 
 **Plan the broadcast before starting.** Signing authorizes a payment.
 Broadcasting sends it to the network. In
-[ANON and NERO 2.4.0](../reference/release-history.md), neither app
+[ANON and NERO 2.5.1](../reference/release-history.md), neither app
 accepts a signed transaction file for relay. Confirm that a separate
 tool you trust can read the signed result, show you the transaction
 and submit it. If you cannot verify and submit the result, stop before
@@ -47,9 +47,9 @@ which let NERO recognize spends without receiving the private spend key.
 | ANON | Separate broadcaster | Signed payment (`xmr-txsigned`) |
 
 **Before scanning key images**, check the
-[active node](networking.md#select-a-node-and-check-trust). In 2.4.0,
-NERO treats the connected full node as trusted for this operation.
-There is no separate approval prompt. If LWS is enabled,
+[active node](networking.md#select-a-node-and-check-trust). NERO starts with the
+full node untrusted for this operation. The app names the endpoint before
+import and asks for explicit one-time trust. If LWS is enabled,
 [switch back to a full node](light-wallet-server.md#recover-or-return-to-a-full-node)
 and restart first.
 
@@ -67,10 +67,8 @@ and restart first.
 A failed save can leave the open wallet changed.
 Reopen and check the wallet before retrying an import.
 
-**In development.** A new prompt names the node before importing key
-images. Choose **Trust once and import** only after you verify that
-endpoint and trust its operator. Cancel if the node is unexpected.
-Version 2.4.0 does not show this prompt.
+Choose **Trust once and import** only after verifying the named RPC
+endpoint and trusting its operator. Cancel if the node is unexpected.
 
 ## Review and sign a payment
 
@@ -103,9 +101,8 @@ Version 2.4.0 does not show this prompt.
    seed or private spend key. [Check the result](troubleshooting.md#submission-was-interrupted)
    and update NERO's key images to reconcile spending.
 
-**In development.** The revised review screen labels the NERO action
-**Export unsigned transaction** and the ANON action **Sign transaction**.
-The signed result still requires a separate broadcaster.
+The NERO action is **Export unsigned transaction** and the ANON action is
+**Sign transaction**. The signed result still requires a separate broadcaster.
 
 ## If scanning stops
 

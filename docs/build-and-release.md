@@ -221,8 +221,8 @@ The expanded suite below expects six JVM and lint variants.
 The [2.4.0 workflow](https://github.com/daviduhden/ANONERO/blob/v2.4.0/.github/workflows/test.yml)
 ran JVM tests and lint for debug only. Check the
 [AGP build-type setting](development/ci.md#kotlin-resources-and-native-interfaces)
-before assuming that the extra JVM tasks exist. The six-task change
-still needs a run that produces all six reports.
+before assuming that the extra JVM tasks exist. The 2.5.1 release run
+`52785891658` produced all six JVM and lint reports.
 
 [Tests](../.github/workflows/test.yml) checks out the dispatched
 `github.sha`. It accepts no checkout override. Jobs that run Gradle check
@@ -283,10 +283,6 @@ gh workflow run dependency-review.yml --ref main \
   -f head=refs/pull/123/head
 ```
 
-For [repository guidance validation](../.github/workflows/agent-knowledge-validation.yml),
-supply a base revision to assess committed changes since the merge base.
-The regression suite and worktree check run with or without a base.
-Without one, a clean checkout cannot assess a committed change.
 Record the run ID, attempt and actual SHA for each check. See [CI troubleshooting](development/ci.md)
 when a report is missing or a job fails.
 
@@ -317,7 +313,7 @@ the run. Verify publisher identity through the APK signing certificate.
 ## Prepare a release
 
 Check the [release record](reference/release-history.md) first. The
-workflow expects `v2.5.1` and code 14 for this release. Keep older
+workflow currently expects `v2.5.2` and code 15 for the next release. Keep older
 published tags immutable. Use [Tests](#manual-ci) for later commits
 until a new version is prepared. Keep development, release candidates
 and stable releases on `main`. Do not create a release branch or publish
@@ -448,7 +444,7 @@ See [partial reruns](development/ci.md#missing-apks-after-a-partial-rerun).
 
    ```sh
    gh workflow run verify-release.yml --ref main \
-     -f tag=v2.5.1 -f version_code=14
+     -f tag=v2.5.2 -f version_code=15
    ```
 
    It downloads the public assets and rechecks checksums, signatures,
