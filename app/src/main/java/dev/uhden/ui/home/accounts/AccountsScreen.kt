@@ -19,15 +19,14 @@
 package dev.uhden.ui.home.accounts
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -67,10 +66,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.uhden.R
 import dev.uhden.model.AccountInfo
+import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
+import dev.uhden.ui.components.walletContentWidth
+import dev.uhden.ui.home.HistoryAmount
 import dev.uhden.ui.theme.AnonNeroTheme
-import dev.uhden.util.Formats
+import dev.uhden.ui.theme.WalletLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,25 +86,27 @@ fun AccountsScreen(
     onBackPress: () -> Unit = {},
 ) {
     val walletState = koinInject<WalletState>()
-    val accounts by walletState.accounts.collectAsState(emptyList())
-    val active by walletState.activeAccount.collectAsState(0)
-    val hideAmounts by walletState.hideAmountsFlow.collectAsState(false)
+    val owner by walletState.accountOwner.collectAsState()
+    val accounts by walletState.accounts.collectAsState()
+    val active by walletState.activeAccount.collectAsState()
+    val hideAmounts by walletState.hideAmountsFlow.collectAsState()
     val offline by walletState.offlineFlow.collectAsState(walletState.offline)
     val scope = rememberCoroutineScope()
-    var showAdd by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<AccountInfo?>(null) }
+    var showAdd by remember(owner) { mutableStateOf(false) }
+    var renameTarget by remember(owner) { mutableStateOf<AccountInfo?>(null) }
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
     val snackbar = remember { SnackbarHostState() }
     var busy by remember { mutableStateOf(false) }
     val failureMessage = stringResource(R.string.wallet_operation_failed)
 
     // Serialize actions from this screen while WalletState performs the actual mutation.
-    fun mutate(operation: suspend () -> Boolean) {
-        if (busy || locked) return
+    fun mutate(operation: suspend (WalletAccount) -> Boolean) {
+        val current = owner ?: return
+        if (busy || locked || !walletState.isCurrentAccount(current)) return
         busy = true
         scope.launch {
             try {
-                if (!withContext(Dispatchers.IO) { operation() }) snackbar.showSnackbar(failureMessage)
+                if (!withContext(Dispatchers.IO) { operation(current) }) snackbar.showSnackbar(failureMessage)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -129,7 +133,7 @@ fun AccountsScreen(
             onDismiss = { showAdd = false },
             onConfirm = { label ->
                 showAdd = false
-                mutate { walletState.addAccount(label) }
+                mutate { walletState.addAccount(it, label) }
             },
         )
     }
@@ -140,7 +144,7 @@ fun AccountsScreen(
             onDismiss = { renameTarget = null },
             onConfirm = { label ->
                 renameTarget = null
-                mutate { walletState.updateAccountLabel(target.index, label) }
+                mutate { walletState.updateAccountLabel(it, target, label) }
             },
         )
     }
@@ -159,13 +163,13 @@ fun AccountsScreen(
             )
         },
         floatingActionButton = {
-            val fabDisabled = busy || locked
+            val fabDisabled = busy || locked || owner == null
             FloatingActionButton(
                 modifier =
                     Modifier
                         .alpha(if (fabDisabled) 0.5f else 1f)
                         .semantics { if (fabDisabled) disabled() },
-                onClick = { if (!busy && !locked) showAdd = true },
+                onClick = { if (!fabDisabled) showAdd = true },
             ) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_account))
             }
@@ -176,7 +180,7 @@ fun AccountsScreen(
                 modifier =
                     Modifier
                         .padding(padding)
-                        .padding(24.dp)
+                        .padding(WalletLayout.section)
                         .fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -190,18 +194,19 @@ fun AccountsScreen(
             return@Scaffold
         }
         LazyColumn(
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).walletContentWidth(),
             contentPadding = PaddingValues(bottom = 96.dp),
         ) {
-            items(accounts.size) { index ->
+            items(accounts.size, key = { accounts[it].index }) { index ->
                 val account = accounts[index]
                 ListItem(
                     modifier =
                         Modifier
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .clickable(enabled = !busy && !locked) {
-                                mutate { walletState.selectAccount(account.index) }
-                            },
+                            .selectable(
+                                selected = account.index == active,
+                                enabled = !busy && !locked && owner != null && account.index != active,
+                                onClick = { mutate { walletState.selectAccount(it, account) } },
+                            ),
                     leadingContent = {
                         if (account.index == active) {
                             Icon(
@@ -213,10 +218,8 @@ fun AccountsScreen(
                     },
                     content = {
                         Text(
-                            account.label,
+                            account.label.ifBlank { stringResource(R.string.account_default_label, account.index) },
                             fontWeight = if (account.index == active) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     supportingContent = {
@@ -227,25 +230,12 @@ fun AccountsScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            HistoryAmount(account.balance, hidden = hideAmounts || offline || locked || owner == null)
                         }
                     },
                     trailingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (hideAmounts ||
-                                    offline
-                                ) {
-                                    Formats.maskAmount(account.balance)
-                                } else {
-                                    Formats.getDisplayAmount(account.balance)
-                                },
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                            IconButton(enabled = !busy && !locked, onClick = { renameTarget = account }) {
-                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.rename_account))
-                            }
+                        IconButton(enabled = !busy && !locked && owner != null, onClick = { renameTarget = account }) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.rename_account))
                         }
                     },
                 )

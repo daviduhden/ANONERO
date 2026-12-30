@@ -18,49 +18,37 @@
 
 package dev.uhden.ui.home
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
-import dev.uhden.AnonConfig
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import dev.uhden.R
 import dev.uhden.icons.AnonIcons
-import dev.uhden.ui.home.graph.routes.ReceiveRoute
-import dev.uhden.ui.home.graph.routes.SendRoute
+import dev.uhden.ui.home.graph.routes.AccountsRoute
 import dev.uhden.ui.home.graph.routes.SettingsRoute
 import dev.uhden.ui.home.graph.routes.TransactionsRoute
+import dev.uhden.ui.home.graph.routes.WalletHistoryRoute
 
-data class BottomNavigationItem(
-    val title: String,
+internal enum class BottomNavigationItem(
+    @StringRes val title: Int,
     val icon: ImageVector,
     val route: Any,
 ) {
-    val getRouteAsString
-        get(): String {
-            return route::class.qualifiedName ?: ""
-        }
+    WALLET(R.string.wallet_title, AnonIcons.Home, TransactionsRoute),
+    HISTORY(R.string.transactions, AnonIcons.History, WalletHistoryRoute),
+    ACCOUNTS(R.string.accounts, Icons.Default.AccountCircle, AccountsRoute),
+    SETTINGS(R.string.settings, Icons.Default.Settings, SettingsRoute),
 }
 
-fun getRoutes(): ArrayList<BottomNavigationItem> =
-    arrayListOf(
-        BottomNavigationItem(
-            title = AnonConfig.context?.getString(R.string.transactions) ?: "",
-            icon = AnonIcons.Home,
-            route = TransactionsRoute,
-        ),
-        BottomNavigationItem(
-            title = AnonConfig.context?.getString(R.string.receive) ?: "",
-            icon = AnonIcons.QrCode,
-            route = ReceiveRoute,
-        ),
-        BottomNavigationItem(
-            title = AnonConfig.context?.getString(R.string.send) ?: "",
-            icon = Icons.AutoMirrored.Outlined.Send,
-            route = SendRoute(),
-        ),
-        BottomNavigationItem(
-            title = AnonConfig.context?.getString(R.string.settings) ?: "",
-            icon = Icons.Default.Settings,
-            route = SettingsRoute,
-        ),
-    )
+/** A payment, review or receipt must be exited explicitly before changing tabs. */
+internal fun NavDestination.walletTab(): BottomNavigationItem? =
+    when {
+        hasRoute<TransactionsRoute>() -> BottomNavigationItem.WALLET
+        hasRoute<WalletHistoryRoute>() -> BottomNavigationItem.HISTORY
+        hasRoute<AccountsRoute>() -> BottomNavigationItem.ACCOUNTS
+        hasRoute<SettingsRoute>() -> BottomNavigationItem.SETTINGS
+        else -> null
+    }

@@ -21,15 +21,17 @@ package dev.uhden.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,14 +72,14 @@ private val LightColorScheme =
         onErrorContainer = OnErrorContainerLight,
     )
 
-private val DarkColorScheme =
+private val OledColorScheme =
     darkColorScheme(
         primary = Orange,
         onPrimary = Black,
         primaryContainer = DarkOrange,
         onPrimaryContainer = White,
-        secondary = Color(0xFF3A3A3D),
-        onSecondary = White,
+        secondary = Color(0xFFD4D4D8),
+        onSecondary = Black,
         secondaryContainer = Color(0xFF2E2E30),
         onSecondaryContainer = White,
         tertiary = Orange,
@@ -103,6 +105,34 @@ private val DarkColorScheme =
         onErrorContainer = OnErrorContainerDark,
     )
 
+private val DarkColorScheme =
+    OledColorScheme.copy(
+        background = Color(0xFF101012),
+        surface = Color(0xFF101012),
+        surfaceContainerLowest = DarkGray,
+        surfaceContainerLow = Color(0xFF17171A),
+        surfaceContainer = Color(0xFF1E1E21),
+        surfaceContainerHigh = Color(0xFF252529),
+        surfaceContainerHighest = Color(0xFF303035),
+    )
+
+object WalletLayout {
+    val gap = 8.dp
+    val gutter = 16.dp
+    val section = 24.dp
+    val touch = 48.dp
+    val maxWidth = 680.dp
+}
+
+private val WalletShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(4.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(12.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(20.dp),
+    )
+
 val robotoMonoFamily =
     FontFamily(
         Font(R.font.robotomono_light, FontWeight.Light),
@@ -117,33 +147,18 @@ fun AnonNeroTheme(
     mode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit,
 ) {
-    val useDark =
+    val colors =
         when (mode) {
-            ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
-            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            ThemeMode.OLED -> OledColorScheme
+            ThemeMode.DARK -> DarkColorScheme
+            ThemeMode.LIGHT -> LightColorScheme
+            ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColorScheme else LightColorScheme
         }
     MaterialTheme(
-        colorScheme = if (useDark) DarkColorScheme else LightColorScheme,
+        colorScheme = colors,
+        shapes = WalletShapes,
+        typography = Typography,
         content = content,
-        typography =
-            Typography.copy(
-                titleLarge = Typography.titleLarge.copy(fontFamily = robotoMonoFamily),
-                titleSmall = Typography.titleSmall.copy(fontFamily = robotoMonoFamily),
-                titleMedium = Typography.titleMedium.copy(fontFamily = robotoMonoFamily),
-                headlineMedium = Typography.headlineMedium.copy(fontFamily = robotoMonoFamily),
-                headlineLarge = Typography.headlineLarge.copy(fontFamily = robotoMonoFamily),
-                headlineSmall = Typography.headlineSmall.copy(fontFamily = robotoMonoFamily),
-                bodyLarge = Typography.bodyLarge.copy(fontFamily = robotoMonoFamily),
-                bodySmall = Typography.bodySmall.copy(fontFamily = robotoMonoFamily),
-                bodyMedium = Typography.bodyMedium.copy(fontFamily = robotoMonoFamily),
-                displayLarge = Typography.displayLarge.copy(fontFamily = robotoMonoFamily),
-                displaySmall = Typography.displaySmall.copy(fontFamily = robotoMonoFamily),
-                displayMedium = Typography.displayMedium.copy(fontFamily = robotoMonoFamily),
-                labelLarge = Typography.labelLarge.copy(fontFamily = robotoMonoFamily),
-                labelSmall = Typography.labelSmall.copy(fontFamily = robotoMonoFamily),
-                labelMedium = Typography.labelMedium.copy(fontFamily = robotoMonoFamily),
-            ),
     )
 }
 
@@ -159,10 +174,11 @@ fun AnonOutlineButton(
         onClick = onClick,
         modifier =
             modifier
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .heightIn(min = WalletLayout.touch),
         shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(WalletLayout.gutter),
     ) {
-        ProvideTextStyle(TextStyle(textAlign = TextAlign.Center), content = child)
+        ProvideTextStyle(MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.Center), content = child)
     }
 }

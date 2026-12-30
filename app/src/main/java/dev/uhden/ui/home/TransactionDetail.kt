@@ -18,89 +18,102 @@
 
 package dev.uhden.ui.home
 
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.uhden.AnonConfig
 import dev.uhden.R
 import dev.uhden.model.TransactionInfo
-import dev.uhden.model.Wallet
-import dev.uhden.model.WalletManager
+import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
-import dev.uhden.ui.theme.AnonNeroTheme
-import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.components.walletContentWidth
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.util.Formats
 import dev.uhden.util.SecureClipboard
-import dev.uhden.util.WalletProfile
-import dev.uhden.util.WalletSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
-import org.koin.dsl.koinConfiguration
+import java.time.ZoneId
+
+private const val NOTE_LIMIT = 24
+
+private class ReceiptSnapshot(val transaction: TransactionInfo?)
+
+internal fun receiptCopyAllowed(
+    ownerCurrent: Boolean,
+    ownerMatches: Boolean,
+    locked: Boolean,
+    backgroundSyncRunning: Boolean,
+    showMetadata: Boolean,
+    hidden: Boolean,
+    hideAmounts: Boolean,
+    offline: Boolean,
+    valueBlank: Boolean,
+): Boolean {
+    if (!ownerCurrent || !ownerMatches || locked || backgroundSyncRunning || !showMetadata || valueBlank) {
+        return false
+    }
+    return hidden || (!hideAmounts && !offline)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -111,434 +124,464 @@ fun TransactionDetailScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedContentScope: AnimatedContentScope,
 ) {
-    var transactionInfo: TransactionInfo? by remember { mutableStateOf(null) }
-    var loadingDetails by remember { mutableStateOf(true) }
-    var detailsFailed by remember { mutableStateOf(false) }
     val walletState = koinInject<WalletState>()
-    val transactions by walletState.transactions.collectAsState(listOf())
-    val scope = rememberCoroutineScope()
-    var notesDialog by remember { mutableStateOf(false) }
-    var notes by remember { mutableStateOf(TextFieldValue(text = "")) }
-    var notesDraft by remember { mutableStateOf(TextFieldValue(text = "")) }
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val hideAmounts by walletState.hideAmountsFlow.collectAsState(false)
-    val offline by walletState.offlineFlow.collectAsState(false)
-    val amountsHidden = hideAmounts || offline
-    val focusRequester = remember { FocusRequester() }
-    var destinations by remember { mutableStateOf("") }
-    var transactionKey by remember { mutableStateOf("") }
-    val view = LocalView.current
+    val owner by walletState.accountOwner.collectAsState()
+    if (locked) return
+    BackHandler(onBack = onBackPress)
 
-    var transactionOwner by remember { mutableStateOf<Pair<Wallet, WalletProfile>?>(null) }
-    val snackbar = remember { SnackbarHostState() }
-    val noteFailure = stringResource(R.string.wallet_operation_failed)
-
-    fun closeNotesDialog() {
-        notesDialog = false
-        notesDraft = TextFieldValue("")
-    }
-
-    fun saveNote() {
-        if (locked) {
-            closeNotesDialog()
-            return
-        }
-        val transaction = transactionInfo ?: return
-        val (wallet, profile) = transactionOwner ?: return
-        val note = notesDraft.text
-        closeNotesDialog()
-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        scope.launch {
-            val saved =
-                withContext(Dispatchers.IO) {
-                    walletState.setTransactionNote(wallet, profile, transaction, note)
-                }
-            if (!saved) snackbar.showSnackbar(noteFailure)
-        }
-    }
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            closeNotesDialog()
-        }
-    }
-
-    // Routes carry a history ID. Re-resolve it when WalletState updates and read
-    // the details absent from that snapshot through wallet2 on the IO dispatcher.
-    LaunchedEffect(transactionId, transactions) {
-        loadingDetails = true
-        detailsFailed = false
-        val wallet = WalletManager.instance?.wallet
-        val profile = WalletSession.profile
-        val found = transactions.find { it.hash == transactionId }
-
-        // A recomposition can still carry the old history when WalletManager replaces a wallet.
-        suspend fun isCurrent(): Boolean =
-            walletState.transactions.first().any { it === found } &&
-                WalletManager.instance?.wallet === wallet &&
-                WalletSession.profile == profile
-
-        val details =
-            if (wallet != null && found != null) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        walletState.walletNetworkMutex.withLock {
-                            if (!isCurrent()) return@withLock null
-                            val destination =
-                                if (found.direction == TransactionInfo.Direction.Direction_In) {
-                                    wallet.getSubaddress(found.accountIndex, found.addressIndex)
-                                } else {
-                                    found.transfers
-                                        .orEmpty()
-                                        .asReversed()
-                                        .joinToString("\n") { it.address.toString() }
-                                }
-                            destination.trim() to (wallet.getTxKey(found.hash) ?: "____")
-                        }
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBackPress) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-        if (details == null || !isCurrent()) {
-            transactionOwner = null
-            notesDialog = false
-            transactionInfo = null
-            destinations = ""
-            transactionKey = ""
-            notes = TextFieldValue("")
-            notesDraft = TextFieldValue("")
-            detailsFailed = true
-            loadingDetails = false
-            return@LaunchedEffect
-        }
-        transactionOwner = checkNotNull(wallet) to profile
-        transactionInfo = found
-        destinations = details.first
-        transactionKey = details.second
-        val note = found?.notes.orEmpty()
-        notes = TextFieldValue(note, selection = TextRange(note.length))
-        detailsFailed = false
-        loadingDetails = false
-    }
-
-    LaunchedEffect(notesDialog) {
-        if (notesDialog) {
-            focusRequester.requestFocus()
-        }
-    }
-
-    if (notesDialog && !locked) {
-        CenteredAlertDialog(
-            modifier =
-                Modifier
-                    .border(
-                        1.dp,
-                        color =
-                            MaterialTheme.colorScheme.onBackground.copy(
-                                alpha = .2f,
-                            ),
-                        shape = MaterialTheme.shapes.medium,
-                    ),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            properties =
-                DialogProperties(
-                    securePolicy = SecureFlagPolicy.SecureOn,
-                    dismissOnBackPress = true,
-                ),
-            title = {
-                Text(
-                    text = stringResource(R.string.set_transaction_description),
-                    style =
-                        MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 16.sp,
-                        ),
-                )
-            },
-            text = {
-                OutlinedTextField(
-                    value = notesDraft,
-                    label = { Text(stringResource(R.string.description)) },
-                    shape = MaterialTheme.shapes.small,
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester)
-                            .padding(
-                                top = 8.dp,
-                            ),
-                    keyboardOptions =
-                        KeyboardOptions(
-                            imeAction = ImeAction.Done,
-                        ),
-                    keyboardActions =
-                        KeyboardActions(
-                            onDone = {
-                                saveNote()
-                            },
-                        ),
-                    onValueChange = {
-                        if (it.text.length <= 24) {
-                            notesDraft = it
-                        }
-                    },
-                )
-            },
-            onDismissRequest = {
-                closeNotesDialog()
-            },
-            confirmButton = {
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.onBackground,
-                        ),
-                    onClick = {
-                        saveNote()
-                    },
-                ) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = {
-                Button(
-                    onClick = {
-                        closeNotesDialog()
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                        ),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                        ),
-                ) {
-                    Text(
-                        stringResource(R.string.dismiss),
-                        style =
-                            MaterialTheme.typography.bodyMedium.copy(
-                                color =
-                                    MaterialTheme.colorScheme.onBackground.copy(
-                                        alpha = 0.8f,
-                                    ),
-                            ),
-                    )
-                }
-            },
-        )
-    }
-
-    val currentTransaction = transactionInfo
-    Scaffold(modifier = modifier, snackbarHost = { SnackbarHost(snackbar) }, topBar = {
-        TopAppBar(navigationIcon = {
-            IconButton(
-                onClick = onBackPress,
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
-            }
-        }, title = {
-            Text(stringResource(R.string.transaction_details))
-        })
-    }) { paddingValues ->
-        if (currentTransaction != null) {
-            LazyColumn(
-                contentPadding = paddingValues,
-            ) {
-                item {
-                    with(sharedTransitionScope) {
-                        TransactionItem(
-                            tx = currentTransaction,
-                            hideAmounts = amountsHidden,
-                            modifier =
-                                Modifier
-                                    .sharedElement(
-                                        sharedTransitionScope.rememberSharedContentState(
-                                            key = "${currentTransaction.hash}",
-                                        ),
-                                        animatedVisibilityScope = animatedContentScope,
-                                    ),
-                        )
-                    }
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.destination),
-                        subtitle = destinations,
-                        copyable = true,
-                    )
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.description),
-                        subtitle = notes.text,
-                        trailing = {
-                            IconButton(onClick = {
-                                if (!locked) {
-                                    notesDraft =
-                                        TextFieldValue(
-                                            text = notes.text,
-                                            selection = TextRange(notes.text.length),
-                                        )
-                                    notesDialog = true
-                                    view.performHapticFeedback(
-                                        HapticFeedbackConstants.CONTEXT_CLICK,
-                                    )
-                                }
-                            }) {
-                                Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
+                },
+                title = {
+                    Text(stringResource(R.string.transaction_details), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val current = owner
+            key(current, transactionId) {
+                val receipt =
+                    remember(walletState, current, transactionId) {
+                        walletState.transactions.map { rows ->
+                            withContext(Dispatchers.Default) {
+                                ReceiptSnapshot(rows.firstOrNull { it.accountIndex == current?.index && it.hash == transactionId })
                             }
-                        },
+                        }
+                    }
+                val snapshot by receipt.collectAsStateWithLifecycle(initialValue = null)
+                val tx = snapshot?.transaction
+                when {
+                    snapshot == null -> CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    tx == null || current == null || !walletState.isCurrentAccount(current) -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(WalletLayout.section),
+                            verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                        ) {
+                            Text(stringResource(R.string.history_receipt_missing), style = MaterialTheme.typography.bodyLarge)
+                            TextButton(onClick = onBackPress) { Text(stringResource(R.string.back)) }
+                        }
+                    }
+                    else -> Receipt(
+                        walletState = walletState,
+                        owner = current,
+                        tx = tx,
+                        transactionId = transactionId,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedContentScope = animatedContentScope,
                     )
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.transaction_id),
-                        subtitle = currentTransaction.hash ?: "____",
-                        copyable = true,
-                    )
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.transaction_fee),
-                        subtitle =
-                            if (amountsHidden) {
-                                Formats.maskAmount(currentTransaction.fee)
-                            } else {
-                                Formats.getExactDisplayAmount(currentTransaction.fee)
-                            },
-                    )
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.transaction_key),
-                        subtitle = transactionKey,
-                        copyable = true,
-                    )
-                }
-                item {
-                    DetailItem(
-                        title = stringResource(R.string.confirmation_block),
-                        subtitle = "${currentTransaction.blockheight}",
-                    )
-                }
-                item {
-                    DetailItem(
-                        modifier = Modifier.padding(bottom = 24.dp),
-                        title = stringResource(R.string.time),
-                        subtitle = Formats.formatTransactionDateTime(currentTransaction.timestamp),
-                    )
-                }
-                item { Spacer(Modifier.height(44.dp)) }
-            }
-        } else if (loadingDetails) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        } else {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                        .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(if (detailsFailed) R.string.wallet_operation_failed else R.string.wallet_not_open),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Spacer(Modifier.height(16.dp))
-                AnonOutlineButton(onClick = onBackPress) {
-                    Text(stringResource(R.string.back))
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun DetailItem(
-    modifier: Modifier = Modifier,
-    title: String,
-    subtitle: String,
-    copyable: Boolean = false,
-    trailing: @Composable (() -> Unit)? = null,
+private fun Receipt(
+    walletState: WalletState,
+    owner: WalletAccount,
+    tx: TransactionInfo,
+    transactionId: String,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedContentScope: AnimatedContentScope,
 ) {
+    val hideAmounts by walletState.hideAmountsFlow.collectAsState()
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val hidden = hideAmounts || offline
+    var showMetadata by remember(hidden) { mutableStateOf(!hidden) }
     val context = LocalContext.current
-    val view = LocalView.current
-    val copyLabel = stringResource(R.string.copy)
-    ListItem(
-        modifier =
-            modifier
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .then(
-                    if (copyable && subtitle.isNotEmpty() && subtitle != "____") {
-                        Modifier.clickable(onClickLabel = copyLabel) {
-                            if (SecureClipboard.copy(context, subtitle)) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, R.string.clipboard_copy_failed, Toast.LENGTH_SHORT).show()
-                            }
+    val scope = rememberCoroutineScope()
+    val incoming = tx.direction == TransactionInfo.Direction.Direction_In
+
+    fun copy(value: String) {
+        if (!receiptCopyAllowed(
+                ownerCurrent = walletState.isCurrentAccount(owner),
+                ownerMatches = walletState.accountOwner.value == owner,
+                locked = walletState.backgroundSync,
+                backgroundSyncRunning = walletState.backgroundSyncRunning,
+                showMetadata = showMetadata,
+                hidden = hidden,
+                hideAmounts = walletState.hideAmountsFlow.value,
+                offline = walletState.offline,
+                valueBlank = value.isBlank(),
+            )
+        ) {
+            return
+        }
+        scope.launch {
+            val copied =
+                withContext(Dispatchers.IO) {
+                    synchronized(SecureClipboard) {
+                        if (!receiptCopyAllowed(
+                                ownerCurrent = walletState.isCurrentAccount(owner),
+                                ownerMatches = walletState.accountOwner.value == owner,
+                                locked = walletState.backgroundSync,
+                                backgroundSyncRunning = walletState.backgroundSyncRunning,
+                                showMetadata = showMetadata,
+                                hidden = hidden,
+                                hideAmounts = walletState.hideAmountsFlow.value,
+                                offline = walletState.offline,
+                                valueBlank = value.isBlank(),
+                            )
+                        ) {
+                            false
+                        } else {
+                            SecureClipboard.copy(context, value)
                         }
+                    }
+                }
+            if (walletState.isCurrentAccount(owner)) {
+                val feedback =
+                    if (copied) R.string.copied_to_clipboard else R.string.clipboard_copy_failed
+                Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.walletContentWidth().fillMaxSize(),
+        contentPadding = PaddingValues(WalletLayout.gutter),
+        verticalArrangement = Arrangement.spacedBy(WalletLayout.gutter),
+    ) {
+        item {
+            with(sharedTransitionScope) {
+                TransactionItem(
+                    tx = tx,
+                    hideAmounts = hidden,
+                    showTime = false,
+                    modifier =
+                        Modifier.sharedElement(
+                            rememberSharedContentState(key = transactionId),
+                            animatedVisibilityScope = animatedContentScope,
+                        ),
+                )
+            }
+        }
+        item {
+            ReceiptField(
+                title = stringResource(R.string.time),
+                value =
+                    if (historyDateTime(tx.timestamp, ZoneId.systemDefault()) != null) {
+                        Formats.formatTransactionDateTime(tx.timestamp)
                     } else {
-                        Modifier
+                        null
                     },
-                ),
-        trailingContent = trailing,
-        content = {
-            Text(
-                title,
-                style =
-                    MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.W500,
-                    ),
             )
+        }
+        if (tx.blockheight > 0L &&
+            (tx.receiptStatus == ReceiptStatus.CONFIRMING || tx.receiptStatus == ReceiptStatus.CONFIRMED)
+        ) {
+            item {
+                ReceiptField(
+                    title = stringResource(R.string.confirmation_block),
+                    value = tx.blockheight.toString(),
+                    identifier = true,
+                )
+            }
+        }
+        if (!incoming) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                    Text(stringResource(R.string.transaction_fee), style = MaterialTheme.typography.titleMedium)
+                    HistoryAmount(tx.fee, hidden)
+                }
+            }
+        }
+        if (hidden) {
+            item {
+                OutlinedButton(
+                    onClick = { showMetadata = !showMetadata },
+                    modifier = Modifier.heightIn(min = WalletLayout.touch),
+                ) {
+                    Text(stringResource(if (showMetadata) R.string.review_hide else R.string.history_show_metadata))
+                }
+            }
+        }
+        if (showMetadata) {
+            item {
+                ReceiptField(
+                    title = stringResource(R.string.transaction_id),
+                    value = transactionId,
+                    identifier = true,
+                    onCopy = ::copy,
+                )
+            }
+            val transfers = tx.transfers.orEmpty()
+            if (incoming) {
+                item {
+                    IncomingAddress(walletState, owner, tx, ::copy)
+                }
+            } else if (transfers.isEmpty()) {
+                item { ReceiptField(title = stringResource(R.string.destination), value = null) }
+            } else {
+                itemsIndexed(transfers) { index, transfer ->
+                    Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+                        ReceiptField(
+                            title = stringResource(R.string.history_recipient, index + 1),
+                            value = transfer.address,
+                            identifier = true,
+                            onCopy = ::copy,
+                        )
+                        HistoryAmount(transfer.amount, hidden)
+                    }
+                }
+            }
+            item { ReceiptNote(walletState, owner, tx) }
+            if (tx.canRevealKey(AnonConfig.viewOnly, hidden)) {
+                item { ReceiptKey(walletState, owner, tx, ::copy) }
+            }
+        }
+    }
+}
+
+/** Resolve data missing from the snapshot only while it belongs to this wallet and account. */
+private suspend fun WalletState.readReceiptValue(
+    owner: WalletAccount,
+    tx: TransactionInfo,
+    readKey: Boolean,
+): String? =
+    withContext(Dispatchers.IO) {
+        suspend fun current(): Boolean =
+            isCurrentAccount(owner) && tx.accountIndex == owner.index &&
+                (!readKey || tx.canRevealKey(AnonConfig.viewOnly, hideAmountsFlow.value || offline)) &&
+                transactions.first().any { it === tx }
+
+        try {
+            walletNetworkMutex.withLock {
+                if (!current()) return@withLock null
+                val value =
+                    if (readKey) {
+                        owner.wallet.getTxKey(tx.hash)
+                    } else {
+                        owner.wallet.getSubaddress(tx.accountIndex, tx.addressIndex)
+                    }
+                if (!current()) null else value?.takeIf { it.isNotBlank() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+@Composable
+private fun IncomingAddress(
+    walletState: WalletState,
+    owner: WalletAccount,
+    tx: TransactionInfo,
+    onCopy: (String) -> Unit,
+) {
+    var address by remember(tx) { mutableStateOf<String?>(null) }
+    var loading by remember(tx) { mutableStateOf(true) }
+    LaunchedEffect(tx, loading) {
+        if (loading) {
+            address = walletState.readReceiptValue(owner, tx, readKey = false)
+            loading = false
+        }
+    }
+    Column {
+        ReceiptField(
+            title = stringResource(R.string.history_receiving_address),
+            value = address,
+            loading = loading,
+            identifier = true,
+            onCopy = onCopy,
+        )
+        if (!loading && address == null) {
+            TextButton(onClick = { loading = true }) { Text(stringResource(R.string.retry)) }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptKey(
+    walletState: WalletState,
+    owner: WalletAccount,
+    tx: TransactionInfo,
+    onCopy: (String) -> Unit,
+) {
+    // The secret is requested explicitly. Replacing the receipt invalidates the request and its result.
+    var requested by remember(tx) { mutableStateOf(false) }
+    var value by remember(tx) { mutableStateOf<String?>(null) }
+    var loading by remember(tx) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        requested = false
+        value = null
+        loading = false
+    }
+    LaunchedEffect(tx, requested, loading) {
+        if (requested && loading) {
+            val result = walletState.readReceiptValue(owner, tx, readKey = true)
+            if (requested && walletState.isCurrentAccount(owner)) value = result
+            loading = false
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+        Text(stringResource(R.string.history_key_warning), style = MaterialTheme.typography.bodyMedium)
+        if (requested) {
+            ReceiptField(
+                title = stringResource(R.string.transaction_key),
+                value = value,
+                identifier = true,
+                secret = true,
+                loading = loading,
+                onCopy = { if (requested && value == it) onCopy(it) },
+            )
+        }
+        val failed = requested && !loading && value == null
+        OutlinedButton(
+            onClick = {
+                value = null
+                requested = failed || !requested
+                loading = requested
+            },
+            modifier = Modifier.heightIn(min = WalletLayout.touch),
+        ) {
+            val label =
+                when {
+                    failed -> R.string.retry
+                    requested -> R.string.history_hide_key
+                    else -> R.string.history_reveal_key
+                }
+            Text(stringResource(label))
+        }
+    }
+}
+
+@Composable
+private fun ReceiptNote(
+    walletState: WalletState,
+    owner: WalletAccount,
+    tx: TransactionInfo,
+) {
+    var draft by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    ReceiptField(
+        title = stringResource(R.string.description),
+        value = tx.notes?.takeIf { it.isNotBlank() } ?: stringResource(R.string.history_no_note),
+        onEdit = {
+            failed = false
+            draft = tx.notes.orEmpty()
         },
-        supportingContent = {
-            Text(
-                subtitle,
-                modifier = Modifier.padding(top = 8.dp),
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.W400,
-                    ),
+    )
+
+    val text = draft ?: return
+    CenteredAlertDialog(
+        properties =
+            DialogProperties(
+                securePolicy = SecureFlagPolicy.SecureOn,
+                dismissOnBackPress = !saving,
+                dismissOnClickOutside = !saving,
+            ),
+        onDismissRequest = { if (!saving) draft = null },
+        title = { Text(stringResource(R.string.set_transaction_description)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                enabled = !saving,
+                label = { Text(stringResource(R.string.description)) },
+                supportingText = { Text(stringResource(R.string.history_note_limit, NOTE_LIMIT)) },
+                minLines = 2,
+                maxLines = 5,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                onValueChange = { updated ->
+                    if (updated.length <= NOTE_LIMIT || updated.length < text.length) {
+                        failed = false
+                        draft = updated
+                    }
+                },
             )
+            if (failed) Text(stringResource(R.string.wallet_operation_failed), color = MaterialTheme.colorScheme.error)
+        },
+        confirmButton = {
+            Button(
+                enabled = !saving && text.length <= NOTE_LIMIT,
+                onClick = {
+                    if (saving || !walletState.isCurrentAccount(owner)) return@Button
+                    saving = true
+                    scope.launch {
+                        val saved =
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    walletState.isCurrentAccount(owner) &&
+                                        walletState.setTransactionNote(owner.wallet, owner.profile, tx, text)
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            } finally {
+                                saving = false
+                            }
+                        if (saved) draft = null else failed = true
+                    }
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = { draft = null }) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
 
-@Preview(device = "id:pixel_7_pro")
 @Composable
-private fun TransactionDetailsScreenPreview() =
-    KoinApplication(configuration = koinConfiguration { }) {
-        AnonNeroTheme {
+private fun ReceiptField(
+    title: String,
+    value: String?,
+    identifier: Boolean = false,
+    secret: Boolean = false,
+    loading: Boolean = false,
+    onCopy: ((String) -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+) {
+    val shown = value?.takeIf { it.isNotBlank() }
+    Column(verticalArrangement = Arrangement.spacedBy(WalletLayout.gap)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (shown != null && onCopy != null && !loading) {
+                IconButton(onClick = { onCopy(shown) }) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.history_copy_field, title))
+                }
+            }
+            if (onEdit != null) {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.set_transaction_description))
+                }
+            }
         }
+        val revealed = stringResource(R.string.history_key_visible)
+        Text(
+            text =
+                when {
+                    loading -> stringResource(R.string.history_loading)
+                    shown == null -> stringResource(R.string.network_status_unavailable)
+                    else -> shown
+                },
+            modifier =
+                if (secret && shown != null) {
+                    Modifier.clearAndSetSemantics { contentDescription = revealed }
+                } else {
+                    Modifier
+                },
+            style = MaterialTheme.typography.bodyLarge,
+            fontFamily = if (identifier) robotoMonoFamily else null,
+        )
     }
+}

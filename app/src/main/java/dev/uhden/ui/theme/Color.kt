@@ -18,7 +18,10 @@
 
 package dev.uhden.ui.theme
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 val Orange = Color(0xFFFF6601)
 val DarkOrange = Color(0xFFB34700)
@@ -27,7 +30,8 @@ val DarkGray = Color(0xFF09090b)
 val Gray = Color(0xFF333333)
 val White = Color(0xFFFFFFFF)
 
-val SuccessColor = Color(0xFF388E3C) // Darker variant for pressed states/emphasis
+val SuccessColor: Color
+    @Composable get() = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF81DDA1) else Color(0xFF146C38)
 
 // Danger colors (Red)
 val DangerColor = Color(0xFFC62828) // Light-theme error; dark theme uses errorDark

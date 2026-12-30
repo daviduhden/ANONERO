@@ -178,15 +178,6 @@ fun SubAddressLabelDialog(
         confirmButton = {
             Button(
                 shape = MaterialTheme.shapes.small,
-                border =
-                    BorderStroke(
-                        1.dp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    ),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.onBackground,
-                    ),
                 onClick = { saveLabel() },
             ) { Text(stringResource(R.string.update)) }
         },

@@ -18,187 +18,68 @@
 
 package dev.uhden.ui.components
 
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
-import android.os.Handler
-import android.os.Looper
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.uhden.R
 import dev.uhden.model.Wallet
 import dev.uhden.services.WalletState
-import dev.uhden.util.Formats
-import org.koin.java.KoinJavaComponent.inject
-import java.util.Locale
+import dev.uhden.ui.theme.WalletLayout
+import org.koin.compose.koinInject
+import java.text.NumberFormat
 
-/**
- * Observes Android connectivity for the progress display. A validated Android
- * network supplies a UI hint. Wallet connectivity comes from its own status flow.
- */
+/** Android network validation cannot establish wallet connectivity or sync progress. */
 @Composable
-fun networkConnected(): State<Boolean> {
-    val context = LocalContext.current
-    val initialNetwork =
-        remember(context) {
-            val cm = ContextCompat.getSystemService(context, ConnectivityManager::class.java)
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+fun WalletProgressIndicator(modifier: Modifier = Modifier) {
+    val walletState = koinInject<WalletState>()
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    if (offline || locked) return
+
+    val loading by walletState.isLoading.collectAsStateWithLifecycle(false)
+    val sync by walletState.syncProgress.collectAsStateWithLifecycle(null)
+    val connection by walletState.connectionStatus.collectAsStateWithLifecycle(walletState.connectionStatusValue)
+    val active =
+        sync?.takeIf {
+            it.left > 0L && connection == Wallet.ConnectionStatus.ConnectionStatus_Connected
         }
-    return produceState(
-        initialValue = initialNetwork,
+    if (!loading && active == null) return
+
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = WalletLayout.gap),
+        verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
     ) {
-        val cm =
-            ContextCompat.getSystemService(context, ConnectivityManager::class.java)
-                ?: return@produceState
-        val request =
-            NetworkRequest
-                .Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                .build()
-        val mainHandler = Handler(Looper.getMainLooper())
-        val callback =
-            object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    mainHandler.post { value = true }
-                }
-
-                override fun onCapabilitiesChanged(
-                    network: Network,
-                    capabilities: NetworkCapabilities,
-                ) {
-                    val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    mainHandler.post { value = validated }
-                }
-
-                override fun onLost(network: Network) {
-                    mainHandler.post { value = false }
-                }
-            }
-        try {
-            cm.registerNetworkCallback(request, callback)
-        } catch (_: RuntimeException) {
-            return@produceState
-        }
-        awaitDispose {
-            try {
-                cm.unregisterNetworkCallback(callback)
-            } catch (_: RuntimeException) {
-                // The platform may already have removed the callback during teardown.
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun WalletProgressIndicator(
-    modifier: Modifier = Modifier,
-    refreshIndicatorProgress: Float = 0.0f,
-) {
-    val walletState: WalletState by inject(WalletState::class.java)
-
-    val showIndefiniteLoading by walletState.isLoading.collectAsState(initial = false)
-    val syncProgress by walletState.syncProgress.collectAsState(initial = null)
-    val connectionStatus by walletState.connectionStatus.collectAsState(initial = null)
-    val isConnected = connectionStatus == Wallet.ConnectionStatus.ConnectionStatus_Connected
-    val isNetworkConnected by networkConnected()
-    val activeSync = syncProgress?.takeIf { it.left > 0L }
-    val offline by walletState.offlineFlow.collectAsState(initial = walletState.offline)
-    AnimatedVisibility(
-        !offline &&
-            (
-                showIndefiniteLoading ||
-                    activeSync != null ||
-                    (refreshIndicatorProgress != 0.0f && isConnected && isNetworkConnected)
-            ),
-        modifier =
-            modifier
-                .animateContentSize(),
-    ) {
-        if (activeSync != null) {
-            val progress = activeSync
-            Column(
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier =
-                    Modifier.padding(
-                        vertical = 12.dp,
-                    ),
-            ) {
-                LinearProgressIndicator(
-                    progress = {
-                        progress.progress
-                    },
-                    trackColor =
-                        MaterialTheme.colorScheme.primary.copy(
-                            alpha = 0.2f,
-                        ),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                )
-                if (progress.left > 50) {
-                    Text(
-                        pluralStringResource(
-                            R.plurals.blocks_left_count,
-                            progress.left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                            Formats.convertNumber(progress.left, Locale.getDefault())
-                                ?: progress.left.toString(),
-                        ),
-                        modifier = Modifier.padding(top = 8.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        } else if (refreshIndicatorProgress != 0.0f && !showIndefiniteLoading && isConnected && isNetworkConnected) {
-            LinearProgressIndicator(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                progress = {
-                    refreshIndicatorProgress
-                },
-                trackColor =
-                    MaterialTheme.colorScheme.primary.copy(
-                        alpha = 0.2f,
-                    ),
-            )
+        val fraction = active?.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        if (fraction == null) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         } else {
-            LinearProgressIndicator(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                trackColor =
-                    MaterialTheme.colorScheme.primary.copy(
-                        alpha = 0.2f,
-                    ),
-            )
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
         }
+        val label =
+            if (active == null) {
+                stringResource(R.string.history_loading)
+            } else {
+                val locale = LocalResources.current.configuration.locales[0]
+                val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+                pluralStringResource(
+                    R.plurals.blocks_left_count,
+                    active.left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    numbers.format(active.left),
+                )
+            }
+        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

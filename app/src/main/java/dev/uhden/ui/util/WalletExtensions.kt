@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import dev.uhden.AnonConfig
 import dev.uhden.R
 import dev.uhden.model.Subaddress
+import dev.uhden.model.TransactionInfo
 import dev.uhden.model.Wallet
 
 internal fun latestSubaddressIndex(count: Int): Int? = count.takeIf { it > 0 }?.minus(1)
@@ -79,15 +80,30 @@ fun Subaddress.localizedDisplayLabel(): String =
         label
     }
 
+/** One history pass per account snapshot. Preserve the single-address incoming total. */
+internal fun incomingBySubaddress(
+    account: Int,
+    history: List<TransactionInfo>,
+): Map<Int, Long> {
+    val amounts = mutableMapOf<Int, Long>()
+    for (tx in history) {
+        if (tx.accountIndex == account && tx.direction == TransactionInfo.Direction.Direction_In) {
+            amounts[tx.addressIndex] = Math.addExact(amounts[tx.addressIndex] ?: 0L, tx.amount)
+        }
+    }
+    return amounts
+}
+
 fun Wallet.getAllUsedSubAddresses(): List<Subaddress> {
     val account = getAccountIndex()
-    val subAddresses = arrayListOf<Subaddress>()
-    for (i in 0 until getNumSubaddressesFor(account)) {
-        subAddresses.add(getSubaddressObject(account, i))
+    val amounts = incomingBySubaddress(account, history?.all.orEmpty())
+    val count = getNumSubaddressesFor(account)
+    val addresses = ArrayList<Subaddress>()
+    for (index in 0 until count) {
+        val total = amounts[index] ?: 0L
+        if (index == 0 && total != 0L) continue
+        addresses.add(buildSubaddressObject(account, index).apply { amount = total })
     }
-    return subAddresses
-        .apply {
-            this.removeIf { it.addressIndex == 0 && it.totalAmount != 0L }
-        }.distinctBy { it.address }
-        .sortedBy { it.addressIndex }
+    check(getAccountIndex() == account)
+    return addresses.distinctBy { it.address }
 }

@@ -20,20 +20,19 @@ package dev.uhden.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Material 3 typography with the project's 16sp body baseline; other styles use Material
-// defaults until the design system overrides them.
+// Use Android fallback fonts for prose across all four locales. Keep the
+// bundled mono face for numeric displays and explicit identifiers.
 val Typography =
     Typography(
-        bodyLarge =
-            TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 16.sp,
-                lineHeight = 24.sp,
-                letterSpacing = 0.5.sp,
-            ),
+        headlineLarge = TextStyle(fontFamily = robotoMonoFamily, fontSize = 30.sp, lineHeight = 38.sp),
+        headlineMedium = TextStyle(fontFamily = robotoMonoFamily, fontSize = 24.sp, lineHeight = 32.sp),
+        titleLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
+        titleMedium = TextStyle(fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 24.sp),
+        bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+        bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+        bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+        labelLarge = TextStyle(fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp),
     )

@@ -25,69 +25,79 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.asLiveData
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.semantics.Role
 import dev.uhden.R
 import dev.uhden.model.Subaddress
-import dev.uhden.services.WalletAccount
 import dev.uhden.services.WalletState
-import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.theme.AnonOutlineButton
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.ui.util.localizedDisplayLabel
 import dev.uhden.util.Formats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.java.KoinJavaComponent.inject
+import org.koin.compose.koinInject
 
-class SubAddressListViewModel : ViewModel() {
-    private val walletState: WalletState by inject(WalletState::class.java)
-
-    val subAddresses = walletState.subAddresses.asLiveData()
-    val hideAmounts = walletState.hideAmountsFlow.asLiveData()
-    val offline = walletState.offlineFlow.asLiveData()
-    val locked = walletState.backgroundSyncFlow.asLiveData()
-
-    internal val accountOwner = walletState.accountOwner.asLiveData()
-
-    internal suspend fun getNextAddress(owner: WalletAccount): Boolean =
-        withContext(Dispatchers.IO) {
-            walletState.issueReceiveAddress(owner) !=
-                null
-        }
+@Composable
+internal fun SubaddressSummary(
+    address: Subaddress,
+    amount: String,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().heightIn(min = WalletLayout.touch).padding(vertical = WalletLayout.gap),
+        verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+    ) {
+        Text(address.localizedDisplayLabel(), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = if (expanded) address.address else address.squashedAddress,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = robotoMonoFamily,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.review_amount_xmr, amount),
+            style = MaterialTheme.typography.bodyLarge,
+            fontFamily = robotoMonoFamily,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -99,128 +109,133 @@ fun SubAddressesScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedContentScope: AnimatedContentScope,
 ) {
-    BackHandler {
-        onBackPress()
-    }
-    val vm = viewModel<SubAddressListViewModel>()
-    val scope = rememberCoroutineScope()
+    val walletState = koinInject<WalletState>()
+    val account by walletState.accountOwner.collectAsState()
+    val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
+    val hideAmounts by walletState.hideAmountsFlow.collectAsState()
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val owner = account.takeUnless { locked }
     val context = LocalContext.current
-    val owner by vm.accountOwner.observeAsState()
-    val addresses by vm.subAddresses.observeAsState(listOf())
-    val hideAmounts by vm.hideAmounts.observeAsState(false)
-    val offline by vm.offline.observeAsState(false)
-    val locked by vm.locked.observeAsState(false)
-    var issuing by remember { mutableStateOf(false) }
+    BackHandler { onBackPress() }
+    key(owner) {
+        val scope = rememberCoroutineScope()
+        val rows by walletState.subAddresses.collectAsState(null)
+        val addresses =
+            remember(rows, owner) {
+                rows?.filter { it.accountIndex == owner?.index && it.address.isNotBlank() }
+            }
+        var issuing by remember { mutableStateOf(false) }
+        val list = rememberLazyListState()
 
-    LaunchedEffect(locked) {
-        if (locked) issuing = false
-    }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBackPress,
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+        fun issueAddress() {
+            if (owner == null || issuing || !walletState.isCurrentAccount(owner)) return
+            issuing = true
+            scope.launch {
+                try {
+                    val issued =
+                        try {
+                            withContext(Dispatchers.IO) { walletState.issueReceiveAddress(owner) }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                    if (!walletState.isCurrentAccount(owner)) return@launch
+                    if (issued == null) {
+                        Toast.makeText(context, R.string.wallet_operation_failed, Toast.LENGTH_SHORT).show()
+                    } else {
+                        list.scrollToItem(0)
                     }
-                },
-                title = { Text(stringResource(R.string.subaddresses)) },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            val requested = owner
-                            if (!locked && !issuing && requested != null) {
-                                issuing = true
-                                scope.launch {
-                                    try {
-                                        if (!vm.getNextAddress(requested)) {
-                                            Toast
-                                                .makeText(
-                                                    context,
-                                                    R.string.wallet_operation_failed,
-                                                    Toast.LENGTH_SHORT,
-                                                ).show()
-                                        }
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                R.string.wallet_operation_failed,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                    } finally {
-                                        issuing = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = owner != null && !issuing && !locked,
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.a11y_add_subaddress))
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
-        LazyColumn(modifier = Modifier.padding(paddingValues)) {
-            items(addresses.size) {
-                val address = addresses[it]
-                with(sharedTransitionScope) {
-                    ListItem(
-                        modifier =
-                            Modifier
-                                .sharedElement(
-                                    sharedTransitionScope.rememberSharedContentState(key = "${address.address}:${address.addressIndex}"),
-                                    animatedVisibilityScope = animatedContentScope,
-                                ).padding(
-                                    horizontal = 4.dp,
-                                    vertical = 6.dp,
-                                ).clickable {
-                                    navigateToDetails(address)
-                                },
-                        content = {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    address.localizedDisplayLabel(),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    if (hideAmounts || offline) {
-                                        Formats.maskAmount(address.totalAmount)
-                                    } else {
-                                        Formats.getDisplayAmount(address.totalAmount)
-                                    },
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        },
-                        supportingContent = {
-                            SelectionContainer {
-                                Text(
-                                    address.squashedAddress,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Justify,
-                                )
-                            }
-                        },
-                    )
+                } finally {
+                    issuing = false
                 }
             }
         }
-    }
-}
 
-@Preview(device = "id:pixel_7_pro")
-@Composable
-private fun SubAddressScreenPrev() {
-    AnonNeroTheme {
+        Scaffold(
+            modifier = modifier,
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBackPress) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                        }
+                    },
+                    title = { Text(stringResource(R.string.subaddresses)) },
+                    actions = {
+                        IconButton(onClick = ::issueAddress, enabled = owner != null && !issuing) {
+                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.a11y_add_subaddress))
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            if (locked) return@Scaffold
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(WalletLayout.gutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+            ) {
+                if (issuing) item { CircularProgressIndicator() }
+                when {
+                    owner == null -> {
+                        item { Text(stringResource(R.string.wallet_not_open)) }
+                    }
+
+                    addresses == null -> {
+                        item { Text(stringResource(R.string.loading)) }
+                    }
+
+                    addresses.isEmpty() -> {
+                        item {
+                            Column(
+                                modifier = Modifier.widthIn(max = WalletLayout.maxWidth).fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                            ) {
+                                Text(stringResource(R.string.receive_no_subaddresses))
+                                AnonOutlineButton(onClick = ::issueAddress, enabled = !issuing) {
+                                    Text(stringResource(R.string.a11y_add_subaddress))
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(addresses.size) { index ->
+                            val address = addresses[index]
+                            Column(modifier = Modifier.widthIn(max = WalletLayout.maxWidth).fillMaxWidth()) {
+                                with(sharedTransitionScope) {
+                                    SubaddressSummary(
+                                        address = address,
+                                        amount =
+                                            if (hideAmounts ||
+                                                offline
+                                            ) {
+                                                Formats.HIDDEN_AMOUNT
+                                            } else {
+                                                Formats.getExactDisplayAmount(address.totalAmount)
+                                            },
+                                        modifier =
+                                            Modifier
+                                                .sharedElement(
+                                                    rememberSharedContentState(key = address.accountIndex to address.addressIndex),
+                                                    animatedVisibilityScope = animatedContentScope,
+                                                ).clickable(
+                                                    role = Role.Button,
+                                                    onClickLabel = stringResource(R.string.subaddress_details),
+                                                ) {
+                                                    if (walletState.isCurrentAccount(owner)) navigateToDetails(address)
+                                                },
+                                    )
+                                }
+                                if (index < addresses.lastIndex) HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -26,30 +26,36 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,15 +64,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.SecureFlagPolicy
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.asLiveData
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.uhden.R
 import dev.uhden.icons.AnonIcons
 import dev.uhden.model.Subaddress
@@ -74,33 +77,20 @@ import dev.uhden.model.TransactionInfo
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.SubAddressLabelDialog
 import dev.uhden.ui.components.qr.QrCodeView
+import dev.uhden.ui.home.CopyReceiveAddress
 import dev.uhden.ui.home.TransactionItem
-import dev.uhden.ui.theme.AnonNeroTheme
+import dev.uhden.ui.home.receiveAddress
+import dev.uhden.ui.theme.WalletLayout
+import dev.uhden.ui.theme.robotoMonoFamily
 import dev.uhden.ui.util.localizedDisplayLabel
 import dev.uhden.util.Formats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.java.KoinJavaComponent.inject
-
-class SubAddressDetail(
-    subAddress: Subaddress,
-) : ViewModel() {
-    private val walletState: WalletState by inject(WalletState::class.java)
-
-    val transactions =
-        walletState.transactions
-            .map {
-                it.filter { txInfo ->
-                    return@filter txInfo.accountIndex == subAddress.accountIndex && txInfo.addressIndex == subAddress.addressIndex &&
-                        txInfo.direction == TransactionInfo.Direction.Direction_In
-                }
-            }.asLiveData()
-    val hideAmounts = walletState.hideAmountsFlow.asLiveData()
-    val offline = walletState.offlineFlow.asLiveData()
-}
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -112,208 +102,220 @@ fun SubAddressDetailScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedContentScope: AnimatedContentScope,
 ) {
-    val walletState: WalletState by inject(WalletState::class.java)
+    val walletState = koinInject<WalletState>()
+    val account by walletState.accountOwner.collectAsState()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    var showQR by remember { mutableStateOf(false) }
-    val subAddressDetailVm =
-        viewModel {
-            SubAddressDetail(subAddress)
-        }
-    val transactions by subAddressDetailVm.transactions.observeAsState(listOf())
-    val hideAmounts by subAddressDetailVm.hideAmounts.observeAsState(false)
-    val offline by subAddressDetailVm.offline.observeAsState(false)
-    val scope = rememberCoroutineScope()
+    val hideAmounts by walletState.hideAmountsFlow.collectAsState()
+    val offline by walletState.offlineFlow.collectAsState(walletState.offline)
+    val owner = account?.takeIf { !locked && it.index == subAddress.accountIndex }
     val context = LocalContext.current
-    val initialLabel = subAddress.localizedDisplayLabel()
-    var addressLabel by remember(subAddress) { mutableStateOf(initialLabel) }
-    BackHandler {
-        onBackPress()
-    }
+    BackHandler { onBackPress() }
 
-    var labelDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(locked) {
-        if (locked) {
-            labelDialog = false
-            showQR = false
-        }
-    }
-
-    if (labelDialog && !locked) {
-        SubAddressLabelDialog(
-            label = addressLabel,
-            onSave = { label ->
-                labelDialog = false
-                scope.launch {
-                    try {
-                        val saved = withContext(Dispatchers.IO) { walletState.updateAddressLabel(label, subAddress) }
-                        if (saved) {
-                            addressLabel = label
-                        } else {
-                            Toast.makeText(context, R.string.wallet_operation_failed, Toast.LENGTH_SHORT).show()
+    key(owner, subAddress) {
+        val scope = rememberCoroutineScope()
+        val rows by walletState.subAddresses.collectAsState(null)
+        val address =
+            remember(rows, owner, subAddress) {
+                if (owner == null) null else rows?.receiveAddress(owner.index, subAddress.addressIndex, subAddress.address)
+            }
+        var showQR by remember { mutableStateOf(false) }
+        var labelDialog by remember { mutableStateOf(false) }
+        var saving by remember { mutableStateOf(false) }
+        val history =
+            remember(owner, subAddress) {
+                walletState.transactions
+                    .map { transactions ->
+                        transactions.filter {
+                            it.accountIndex == owner?.index && it.addressIndex == subAddress.addressIndex &&
+                                it.direction == TransactionInfo.Direction.Direction_In
                         }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        Toast.makeText(context, R.string.wallet_operation_failed, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            onCancel = {
-                labelDialog = false
-            },
-        )
-    }
+                    }.flowOn(Dispatchers.Default)
+            }
+        val transactionState by history.collectAsState(null)
+        val transactions = transactionState
 
-    if (showQR && !locked) {
-        ModalBottomSheet(
-            scrimColor =
-                MaterialTheme.colorScheme.background.copy(
-                    alpha = 0.5f,
-                ),
-            containerColor = MaterialTheme.colorScheme.background,
-            properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
-            onDismissRequest = {
-                showQR = false
-            },
-        ) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                QrCodeView(
-                    data = subAddress.address,
-                    contentDescription = stringResource(R.string.a11y_qr_code),
-                    modifier =
-                        Modifier
-                            .size(300.dp)
-                            .padding(20.dp),
-                )
-                Text(
-                    subAddress.address,
-                    textAlign = TextAlign.Center,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .navigationBarsPadding(),
-                )
-            }
-        }
-    }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBackPress,
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+        if (owner != null && address != null && labelDialog) {
+            SubAddressLabelDialog(
+                label = address.localizedDisplayLabel(),
+                onSave = save@{ label ->
+                    labelDialog = false
+                    if (saving || !walletState.isCurrentAccount(owner)) return@save
+                    saving = true
+                    scope.launch {
+                        try {
+                            val saved =
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        walletState.isCurrentAccount(owner) && walletState.updateAddressLabel(owner, label, address)
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            if (!saved && walletState.isCurrentAccount(owner)) {
+                                Toast.makeText(context, R.string.wallet_operation_failed, Toast.LENGTH_SHORT).show()
+                            }
+                        } finally {
+                            saving = false
+                        }
                     }
                 },
-                title = { Text(stringResource(R.string.subaddress_details)) },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            showQR = true
-                        },
-                    ) {
-                        Icon(AnonIcons.QrCode, contentDescription = stringResource(R.string.a11y_address_qr))
-                    }
-                },
+                onCancel = { labelDialog = false },
             )
-        },
-    ) { paddingValues ->
-        LazyColumn(modifier = Modifier.padding(paddingValues)) {
-            item {
-                with(sharedTransitionScope) {
-                    ListItem(
-                        modifier =
-                            Modifier
-                                .sharedElement(
-                                    sharedTransitionScope.rememberSharedContentState(
-                                        key = "${subAddress.address}:${subAddress.addressIndex}",
-                                    ),
-                                    animatedVisibilityScope = animatedContentScope,
-                                ).padding(
-                                    horizontal = 4.dp,
-                                    vertical = 6.dp,
-                                ),
-                        content = {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    addressLabel,
-                                    modifier =
-                                        Modifier.clickable(onClickLabel = stringResource(R.string.edit)) {
-                                            labelDialog = true
-                                        },
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    if (hideAmounts || offline) {
-                                        Formats.maskAmount(subAddress.totalAmount)
-                                    } else {
-                                        Formats.getDisplayAmount(subAddress.totalAmount)
-                                    },
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        },
-                        supportingContent = {
-                            SelectionContainer {
-                                Text(
-                                    subAddress.address,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Justify,
-                                )
-                            }
-                        },
+        }
+
+        if (owner != null && address != null && showQR) {
+            ModalBottomSheet(
+                sheetState =
+                    rememberBottomSheetState(
+                        initialValue = SheetValue.Hidden,
+                        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+                    ),
+                properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
+                onDismissRequest = { showQR = false },
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(WalletLayout.gutter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+                ) {
+                    Text(address.localizedDisplayLabel(), style = MaterialTheme.typography.titleMedium)
+                    QrCodeView(
+                        data = address.address,
+                        contentDescription = stringResource(R.string.a11y_qr_code),
+                        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().aspectRatio(1f),
                     )
-                }
-            }
-            if (transactions.isEmpty()) {
-                item {
                     Text(
-                        stringResource(R.string.no_transactions),
+                        address.address,
+                        fontFamily = robotoMonoFamily,
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 32.dp),
                     )
-                }
-            }
-            items(transactions.size) {
-                with(sharedTransitionScope) {
-                    TransactionItem(
-                        transactions[it],
-                        hideAmounts = hideAmounts || offline,
-                        modifier =
-                            Modifier
-                                .clickable {
-                                    onTransactionClick(transactions[it])
-                                }.sharedElement(
-                                    sharedTransitionScope.rememberSharedContentState(key = "${transactions[it].hash}"),
-                                    animatedVisibilityScope = animatedContentScope,
-                                ),
-                    )
+                    TextButton(onClick = { showQR = false }, modifier = Modifier.heightIn(min = WalletLayout.touch)) {
+                        Text(stringResource(R.string.close))
+                    }
                 }
             }
         }
-    }
-}
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Preview(device = "id:pixel_7_pro")
-@Composable
-private fun SubAddressScreenPrev() {
-    AnonNeroTheme {
+        Scaffold(
+            modifier = modifier,
+            topBar = {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBackPress) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.a11y_back))
+                        }
+                    },
+                    title = { Text(stringResource(R.string.subaddress_details)) },
+                    actions = {
+                        IconButton(
+                            enabled = address != null,
+                            onClick = { if (owner != null && walletState.isCurrentAccount(owner)) showQR = true },
+                        ) {
+                            Icon(AnonIcons.QrCode, contentDescription = stringResource(R.string.a11y_address_qr))
+                        }
+                    },
+                )
+            },
+        ) { padding ->
+            if (locked) return@Scaffold
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(WalletLayout.gutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(WalletLayout.gap),
+            ) {
+                if (owner == null || address == null) {
+                    item {
+                        Text(stringResource(if (rows == null) R.string.loading else R.string.wallet_operation_failed))
+                    }
+                    return@LazyColumn
+                }
+                item {
+                    Column(modifier = Modifier.widthIn(max = WalletLayout.maxWidth).fillMaxWidth()) {
+                        with(sharedTransitionScope) {
+                            SubaddressSummary(
+                                address = address,
+                                expanded = true,
+                                amount =
+                                    if (hideAmounts ||
+                                        offline
+                                    ) {
+                                        Formats.HIDDEN_AMOUNT
+                                    } else {
+                                        Formats.getExactDisplayAmount(address.totalAmount)
+                                    },
+                                modifier =
+                                    Modifier.sharedElement(
+                                        rememberSharedContentState(key = address.accountIndex to address.addressIndex),
+                                        animatedVisibilityScope = animatedContentScope,
+                                    ),
+                            )
+                        }
+                        TextButton(
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = WalletLayout.touch),
+                            onClick = { labelDialog = true },
+                        ) {
+                            Text(stringResource(R.string.set_subaddress_label))
+                        }
+                        CopyReceiveAddress(owner, address, address.address)
+                        Text(
+                            stringResource(R.string.transactions),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = WalletLayout.section).semantics { heading() },
+                        )
+                    }
+                }
+                when {
+                    transactions == null -> {
+                        item { CircularProgressIndicator() }
+                    }
+
+                    transactions.isEmpty() -> {
+                        item {
+                            Text(
+                                stringResource(R.string.no_transactions),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(WalletLayout.gutter),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        items(transactions.size) { index ->
+                            val transaction = transactions[index]
+                            with(sharedTransitionScope) {
+                                TransactionItem(
+                                    transaction,
+                                    hideAmounts = hideAmounts || offline,
+                                    modifier =
+                                        Modifier
+                                            .widthIn(max = WalletLayout.maxWidth)
+                                            .clickable(
+                                                enabled = !transaction.hash.isNullOrBlank(),
+                                                role = Role.Button,
+                                                onClickLabel = stringResource(R.string.transaction_details),
+                                            ) {
+                                                if (walletState.isCurrentAccount(owner)) onTransactionClick(transaction)
+                                            }.sharedElement(
+                                                rememberSharedContentState(key = "${transaction.hash}"),
+                                                animatedVisibilityScope = animatedContentScope,
+                                            ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

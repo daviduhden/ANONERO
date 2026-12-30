@@ -22,20 +22,14 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,10 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -61,10 +52,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.uhden.R
+import dev.uhden.model.TransactionInfo
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
 import dev.uhden.ui.components.MainBottomNavigation
-import dev.uhden.ui.home.PayToManyScreen
 import dev.uhden.ui.home.accounts.AccountsScreen
 import dev.uhden.ui.home.addresses.SubAddressDetailScreen
 import dev.uhden.ui.home.addresses.SubAddressesScreen
@@ -90,6 +81,7 @@ import dev.uhden.ui.home.graph.routes.SubAddressDetailRoute
 import dev.uhden.ui.home.graph.routes.SubAddressesRoute
 import dev.uhden.ui.home.graph.routes.TransactionDetailRoute
 import dev.uhden.ui.home.graph.routes.TransactionsRoute
+import dev.uhden.ui.home.graph.routes.WalletHistoryRoute
 import dev.uhden.ui.home.settings.DecoySettingsScreen
 import dev.uhden.ui.home.settings.ExportBackUp
 import dev.uhden.ui.home.settings.LogViewer
@@ -102,8 +94,9 @@ import dev.uhden.ui.home.settings.SeedSettingsPage
 import dev.uhden.ui.home.settings.SettingsPage
 import dev.uhden.ui.home.sign.SignVerifyScreen
 import dev.uhden.ui.home.spend.ReviewTransactionScreen
-import dev.uhden.ui.theme.AnonNeroTheme
 import dev.uhden.util.isIgnoringBatteryOptimizations
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
@@ -123,17 +116,29 @@ fun HomeScreenComposable(
     val bottomNavController = rememberNavController()
     val context = LocalContext.current
     val navBackStackEntry by bottomNavController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: TransactionsRoute
-    val isTopLevelRoute = getRoutes().any { it.getRouteAsString == currentRoute }
-    var showBottomNavigation by remember { mutableStateOf(isTopLevelRoute) }
+    val selectedTab = navBackStackEntry?.destination?.walletTab()
+    var wipeBusy by remember { mutableStateOf(false) }
     var showBatteryManagerDialog by remember { mutableStateOf(false) }
     var batteryDialogDismissed by rememberSaveable { mutableStateOf(false) }
     val walletState = koinInject<WalletState>()
     val locked by walletState.backgroundSyncFlow.collectAsState(walletState.backgroundSync)
-    val currentAccount by walletState.accountOwner.collectAsState(null)
+    val currentAccount by walletState.accountOwner.collectAsState()
     val payloadAllowed = !locked && currentAccount != null
 
-    val startDestination: Any = TransactionsRoute
+    fun openTransaction(tx: TransactionInfo) {
+        val owner = walletState.accountOwner.value ?: return
+        val id = tx.hash?.takeIf { it.isNotBlank() } ?: return
+        if (!walletState.isCurrentAccount(owner) || tx.accountIndex != owner.index) return
+        bottomNavController.navigate(
+            TransactionDetailRoute(ProcessRoutePayloads.rememberTransactionDetail(id)),
+        )
+    }
+
+    fun navigateFromWallet(route: Any) {
+        if (!walletState.backgroundSync) {
+            bottomNavController.navigate(route) { launchSingleTop = true }
+        }
+    }
 
     LaunchedEffect(Unit) {
         walletState.unlockShortcut.collect { shortcut ->
@@ -162,13 +167,17 @@ fun HomeScreenComposable(
         }
     }
 
-    LaunchedEffect(isTopLevelRoute) {
-        showBottomNavigation = isTopLevelRoute
-    }
-
-    LaunchedEffect(batteryDialogDismissed) {
-        if (!batteryDialogDismissed && !context.isIgnoringBatteryOptimizations()) {
-            showBatteryManagerDialog = true
+    LaunchedEffect(batteryDialogDismissed, locked) {
+        if (!batteryDialogDismissed && !locked) {
+            val app = context.applicationContext
+            showBatteryManagerDialog =
+                withContext(Dispatchers.IO) {
+                    try {
+                        !app.isIgnoringBatteryOptimizations()
+                    } catch (_: SecurityException) {
+                        false
+                    }
+                }
         }
     }
 
@@ -179,9 +188,8 @@ fun HomeScreenComposable(
         }
     }
 
-    if (showBatteryManagerDialog && !locked) {
+    if (showBatteryManagerDialog && !locked && !wipeBusy) {
         CenteredAlertDialog(
-            properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             onDismissRequest = {
                 batteryDialogDismissed = true
                 showBatteryManagerDialog = false
@@ -200,6 +208,8 @@ fun HomeScreenComposable(
                             context.startActivity(intent)
                         } catch (_: ActivityNotFoundException) {
                             // Some vendor builds omit the battery optimization settings screen.
+                        } catch (_: SecurityException) {
+                            // Device policy may block this optional system setting.
                         }
                         batteryDialogDismissed = true
                         showBatteryManagerDialog = false
@@ -215,22 +225,9 @@ fun HomeScreenComposable(
                         showBatteryManagerDialog = false
                     },
                 ) {
-                    Text(
-                        stringResource(R.string.cancel),
-                        style = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.primary),
-                    )
+                    Text(stringResource(R.string.cancel))
                 }
             },
-            modifier =
-                Modifier.border(
-                    1.dp,
-                    color =
-                        MaterialTheme.colorScheme.onBackground.copy(
-                            alpha = .2f,
-                        ),
-                    shape = MaterialTheme.shapes.medium,
-                ),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
     }
 
@@ -242,33 +239,20 @@ fun HomeScreenComposable(
                     bottom = 0.dp,
                 ),
             bottomBar = {
-                AnimatedVisibility(
-                    visible = showBottomNavigation,
-                    enter =
-                        slideInVertically(
-                            initialOffsetY = { it }, // Slide in from the bottom
-                            animationSpec = tween(durationMillis = 500),
-                        ),
-                    exit =
-                        slideOutVertically(
-                            targetOffsetY = { it }, // Slide out to the bottom
-                            animationSpec = tween(durationMillis = 500),
-                        ),
-                ) {
-                    MainBottomNavigation(
-                        currentRoute = currentRoute,
-                        onTabSelected = {
-                            bottomNavController.navigate(it.route) {
-                                popUpTo(bottomNavController.graph.startDestinationId)
+                if (selectedTab != null && !locked && !wipeBusy) {
+                    MainBottomNavigation(selected = selectedTab) { tab ->
+                        if (!walletState.backgroundSync) {
+                            bottomNavController.navigate(tab.route) {
+                                popUpTo(TransactionsRoute) { inclusive = false }
                                 launchSingleTop = true
                             }
-                        },
-                    )
+                        }
+                    }
                 }
             },
         ) { paddingValues ->
-            Box(modifier = modifier.padding(0.dp)) {
-                NavHost(bottomNavController, startDestination = startDestination, exitTransition = {
+            Box(modifier = modifier) {
+                NavHost(bottomNavController, startDestination = TransactionsRoute, exitTransition = {
                     fadeOut(animationSpec = tween(340))
                 }, enterTransition = {
                     fadeIn(animationSpec = tween(340))
@@ -276,25 +260,18 @@ fun HomeScreenComposable(
                     composable<TransactionsRoute> {
                         TransactionScreen(
                             modifier = Modifier.padding(paddingValues),
-                            onItemClick = {
-                                it.hash?.takeIf { paymentId -> paymentId.isNotBlank() }?.let { paymentId ->
-                                    showBottomNavigation = false
-                                    bottomNavController.navigate(
-                                        TransactionDetailRoute(
-                                            token = ProcessRoutePayloads.rememberTransactionDetail(paymentId),
-                                        ),
-                                    )
-                                }
-                            },
-                            navigateTo = {
-                                if (it is CoinsScreenRoute || it is AccountsRoute ||
-                                    it is SignVerifyRoute || it is PayToManyRoute ||
-                                    it is DecoySettingsRoute || it is LwsSettingsRoute
-                                ) {
-                                    showBottomNavigation = false
-                                }
-                                bottomNavController.navigate(it)
-                            },
+                            onItemClick = ::openTransaction,
+                            navigateTo = ::navigateFromWallet,
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                            animatedContentScope = this@composable,
+                        )
+                    }
+                    composable<WalletHistoryRoute> {
+                        TransactionScreen(
+                            modifier = Modifier.padding(paddingValues),
+                            historyOnly = true,
+                            onItemClick = ::openTransaction,
+                            navigateTo = ::navigateFromWallet,
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedContentScope = this@composable,
                         )
@@ -306,7 +283,6 @@ fun HomeScreenComposable(
                                 bottomNavController.popBackStack()
                             },
                             navigateToSubAddresses = {
-                                showBottomNavigation = false
                                 bottomNavController.navigate(SubAddressesRoute)
                             },
                         )
@@ -322,14 +298,18 @@ fun HomeScreenComposable(
                                 animatedContentScope = this@composable,
                                 onBackPress = {
                                     ProcessRoutePayloads.removeTransactionDetail(token)
-                                    bottomNavController.popBackStack()
+                                    if (bottomNavController.currentBackStackEntry === navBackStackEntry) {
+                                        bottomNavController.popBackStack()
+                                    }
                                 },
                                 modifier = Modifier.padding(paddingValues),
                             )
                         } else if (!locked) {
                             LaunchedEffect(Unit) {
                                 ProcessRoutePayloads.removeTransactionDetail(token)
-                                bottomNavController.popBackStack()
+                                if (bottomNavController.currentBackStackEntry === navBackStackEntry) {
+                                    bottomNavController.popBackStack()
+                                }
                             }
                         }
                     }
@@ -359,7 +339,9 @@ fun HomeScreenComposable(
                             },
                             paymentUri = paymentUri,
                             onPayToMany = {
-                                showBottomNavigation = false
+                                // The Send route is covered by another flow. Drop its
+                                // address/amount/selection payload immediately.
+                                ProcessRoutePayloads.removeSend(token)
                                 bottomNavController.navigate(PayToManyRoute)
                             },
                         )
@@ -395,11 +377,9 @@ fun HomeScreenComposable(
                         SettingsPage(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                             navigateTo = {
-                                showBottomNavigation = false
                                 bottomNavController.navigate(it)
                             },
                         )
@@ -408,7 +388,6 @@ fun HomeScreenComposable(
                         AccountsScreen(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                         )
@@ -417,11 +396,9 @@ fun HomeScreenComposable(
                         PayToManyScreen(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                             navigateToReview = {
-                                showBottomNavigation = false
                                 bottomNavController.navigate(it)
                             },
                         )
@@ -430,7 +407,6 @@ fun HomeScreenComposable(
                         SignVerifyScreen(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                         )
@@ -439,7 +415,6 @@ fun HomeScreenComposable(
                         DecoySettingsScreen(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                         )
@@ -448,7 +423,6 @@ fun HomeScreenComposable(
                         LwsSettingsScreen(
                             modifier = Modifier.padding(paddingValues),
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                         )
@@ -477,11 +451,9 @@ fun HomeScreenComposable(
                     composable<CoinsScreenRoute> {
                         CoinsScreen(
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                             navigateToSpend = { request ->
-                                showBottomNavigation = true
                                 bottomNavController.navigate(
                                     SendRoute(ProcessRoutePayloads.rememberSend(request)),
                                 )
@@ -511,11 +483,10 @@ fun HomeScreenComposable(
                     composable<SecureWipeRoute> {
                         SecureWipe(
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                             requestClearScreen = {
-                                showBottomNavigation = it
+                                wipeBusy = !it
                             },
                             goToHome = {
                                 // The wallet that was open is gone. Reopening the process
@@ -536,7 +507,6 @@ fun HomeScreenComposable(
                     composable<SubAddressesRoute> {
                         SubAddressesScreen(
                             onBackPress = {
-                                showBottomNavigation = true
                                 bottomNavController.popBackStack()
                             },
                             navigateToDetails = { address ->
@@ -558,37 +528,25 @@ fun HomeScreenComposable(
                                 subAddress = subAddress,
                                 onBackPress = {
                                     ProcessRoutePayloads.removeSubaddress(token)
-                                    bottomNavController.popBackStack()
-                                },
-                                onTransactionClick = {
-                                    it.hash?.let { paymentId ->
-                                        bottomNavController.navigate(
-                                            TransactionDetailRoute(
-                                                token = ProcessRoutePayloads.rememberTransactionDetail(paymentId),
-                                            ),
-                                        )
+                                    if (bottomNavController.currentBackStackEntry === backStackEntry) {
+                                        bottomNavController.popBackStack()
                                     }
                                 },
+                                onTransactionClick = ::openTransaction,
                                 sharedTransitionScope = this@SharedTransitionLayout,
                                 animatedContentScope = this@composable,
                             )
                         } else if (!locked) {
                             LaunchedEffect(Unit) {
                                 ProcessRoutePayloads.removeSubaddress(token)
-                                bottomNavController.popBackStack()
+                                if (bottomNavController.currentBackStackEntry === backStackEntry) {
+                                    bottomNavController.popBackStack()
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Preview(device = "id:pixel_8")
-@Composable
-private fun HomeScreenComposablePrev() {
-    AnonNeroTheme {
-        HomeScreenComposable(mainNavController = null)
     }
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode {
     DARK,
+    OLED,
     LIGHT,
     SYSTEM,
     ;
@@ -44,20 +45,24 @@ object ThemeStore {
     private val _mode = MutableStateFlow(ThemeMode.DARK)
     val mode: StateFlow<ThemeMode> = _mode
 
+    @Synchronized
     fun load(prefs: SharedPreferences) {
         _mode.value = ThemeMode.fromStored(prefs.safeString(PREFS_THEME_MODE, null))
     }
 
-    // Synchronous persistence lets a failed write roll the visible theme back immediately.
+    // commit() can mutate the in-process preferences even when disk persistence fails.
+    @Synchronized
     @SuppressLint("ApplySharedPref", "UseKtx")
     fun set(
         prefs: SharedPreferences,
         mode: ThemeMode,
-    ) {
-        val previous = _mode.value
-        _mode.value = mode
+    ): Boolean {
+        val previous = prefs.safeString(PREFS_THEME_MODE, null)
         if (!prefs.edit().putString(PREFS_THEME_MODE, mode.name).commit()) {
-            _mode.value = previous
+            prefs.edit().putString(PREFS_THEME_MODE, previous).commit()
+            return false
         }
+        _mode.value = mode
+        return true
     }
 }
