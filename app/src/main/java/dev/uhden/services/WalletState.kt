@@ -79,6 +79,18 @@ private enum class NativeBackgroundSync {
     FAULT,
 }
 
+/** Each native control must be attempted even if an earlier control failed. */
+internal fun revokeNetworkAccess(
+    offline: () -> Unit,
+    pause: () -> Unit,
+    untrust: () -> Boolean,
+): Boolean {
+    val disconnected = runCatching(offline).isSuccess
+    val paused = runCatching(pause).isSuccess
+    val cleared = runCatching(untrust).getOrDefault(false)
+    return disconnected && paused && cleared
+}
+
 /**
  * Process-wide, UI-facing state derived from the managed wallet.
  *
@@ -97,7 +109,10 @@ class WalletState {
     internal var isTransportApplied: (Wallet) -> Boolean = { false }
 
     @Volatile
-    internal var hasManagedWallet: () -> Boolean = { WalletManager.instance?.wallet != null }
+    internal var hasManagedWallet: () -> Boolean = { managedWallet() != null }
+
+    @Volatile
+    internal var managedWallet: () -> Wallet? = { WalletManager.instance?.wallet }
 
     @Volatile
     internal var disposePendingDraft: () -> Unit = {}
@@ -135,8 +150,53 @@ class WalletState {
 
     @Volatile
     private var freshWalletUnlockRequired = false
+    private val lockEpoch = AtomicLong(0L)
+
+    @Volatile
+    private var pendingLockRequest = false
     internal val walletNetworkMutex = Mutex()
     internal val transportApplyMutex = Mutex()
+    internal val lockRequestGeneration: Long get() = lockEpoch.get()
+
+    private data class LockLatch(
+        val alreadyActive: Boolean,
+        val alreadyPending: Boolean,
+    )
+
+    @Synchronized
+    private fun latchLockRequest(): LockLatch {
+        val wasBackground = _backgroundSync.value
+        val wasPending = pendingLockRequest
+        lockEpoch.incrementAndGet()
+        pendingLockRequest = true
+        // Publish the overlay before wallet visibility checks or lifecycle locks.
+        _backgroundSync.value = true
+        return LockLatch(
+            alreadyActive = wasBackground && !wasPending,
+            alreadyPending = wasBackground && wasPending,
+        )
+    }
+
+    /** True only while an authenticated fresh unlock is applying its startup route. */
+    @Synchronized
+    internal fun isFreshUnlockStarting(): Boolean =
+        _backgroundSync.value && freshWalletUnlockRequired &&
+            nativeBackgroundSync == NativeBackgroundSync.NOT_ATTEMPTED &&
+            !backgroundSyncFaulted
+
+    /**
+     * Clears a lock latch raised while no wallet was configured. The caller must have
+     * cleared onboarding sensitive state and confirmed no managed wallet exists.
+     */
+    @Synchronized
+    internal fun dismissLockWithoutWallet(): Boolean {
+        if (getWallet != null || !pendingLockRequest || backgroundSyncFaulted) return false
+        pendingLockRequest = false
+        _backgroundSync.value = false
+        freshWalletUnlockRequired = false
+        nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+        return true
+    }
 
     private suspend fun <T> withOperationLocks(block: suspend () -> T): T {
         walletNetworkMutex.lock()
@@ -167,17 +227,17 @@ class WalletState {
     /** Whether network work is currently disallowed; false does not imply a ready route. */
     val offline get(): Boolean = _offline.value
     val offlineFlow: Flow<Boolean> = _offline
-    val lightWallet: Flow<Boolean> = _lightWallet
+    val lightWallet = _lightWallet.asStateFlow()
 
     val walletStatus: Flow<Wallet.Status?> = _walletStatus
     val walletStatusValue: Wallet.Status? get() = _walletStatus.value
     val syncProgress: Flow<SyncProgress?> = _syncProgress
 
     internal val accountOwner = _accountOwner.asStateFlow()
-    val coins: Flow<List<CoinsInfo>> = _coins
+    val coins = _coins.asStateFlow()
     val subAddresses: Flow<List<Subaddress>> = _subAddresses
-    val accounts: Flow<List<AccountInfo>> = _accounts
-    val activeAccount: Flow<Int> = _activeAccount
+    val accounts = _accounts.asStateFlow()
+    val activeAccount = _activeAccount.asStateFlow()
     val profile: Flow<WalletProfile> = _profile
     val isDecoySession: Boolean get() = _profile.value.isDecoy
 
@@ -208,7 +268,7 @@ class WalletState {
                     }
                 _unLockedBalance.value =
                     try {
-                        if (AnonConfig.viewOnly) wallet.viewOnlyBalanceFor(wallet.getAccountIndex()) else wallet.unlockedBalance
+                        if (AnonConfig.viewOnly) _balanceInfo.value else wallet.unlockedBalance
                     } catch (_: IllegalStateException) {
                         null
                     }
@@ -270,27 +330,44 @@ class WalletState {
         }
     }
 
+    /**
+     * A failed store after an in-memory wallet mutation cannot be trusted to persist the
+     * old state. Close without storing and require a fresh authenticated open from disk.
+     */
+    private fun failClosedUnsavedWalletMutation(wallet: Wallet) {
+        val manager = WalletManager.instance
+        val context = AnonConfig.context
+        val profile = WalletSession.profile
+        val closed =
+            try {
+                wallet.pauseRefresh()
+                wallet.setOffline(true)
+                manager != null && context != null &&
+                    manager.managedWalletAt(WalletProfileStore.walletFile(context, profile)) === wallet &&
+                    manager.close(wallet) { WalletSession.reset() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        if (!closed) {
+            Timber.tag(TAG).e("Could not close wallet after unsaved mutation; faulting session")
+        }
+        recordBackgroundSyncFault()
+    }
+
     private fun readAccounts(wallet: Wallet): List<AccountInfo> {
         val count = runCatching { wallet.getNumAccounts() }.getOrDefault(0)
         if (count <= 0) return emptyList()
         return (0 until count).mapNotNull { index ->
             runCatching {
+                val balance = if (AnonConfig.viewOnly) wallet.viewOnlyBalanceFor(index) else wallet.getBalanceFor(index)
                 AccountInfo(
                     index = index,
                     label = wallet.getAccountLabelFor(index),
                     address = wallet.getAddress(index),
-                    balance =
-                        if (AnonConfig.viewOnly) {
-                            wallet.viewOnlyBalanceFor(index)
-                        } else {
-                            wallet.getBalanceFor(index)
-                        },
-                    unlockedBalance =
-                        if (AnonConfig.viewOnly) {
-                            wallet.viewOnlyBalanceFor(index)
-                        } else {
-                            wallet.getUnlockedBalanceFor(index)
-                        },
+                    balance = balance,
+                    unlockedBalance = if (AnonConfig.viewOnly) balance else wallet.getUnlockedBalanceFor(index),
                 )
             }.getOrNull()
         }
@@ -304,7 +381,10 @@ class WalletState {
         profile: WalletProfile,
         preserveLock: Boolean = false,
     ) {
-        val keepLock = preserveLock && freshWalletUnlockRequired && _backgroundSync.value
+        val requestedWhileOpening = pendingLockRequest
+        val keepLock =
+            requestedWhileOpening ||
+                (preserveLock && freshWalletUnlockRequired && _backgroundSync.value)
         AnonConfig.context?.let { AnonConfig.clearSpendCacheFiles(it) }
         ProcessRoutePayloads.clearWalletPayloads()
         _profile.value = profile
@@ -324,7 +404,12 @@ class WalletState {
         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
         _isLoading.value = false
         _lightWallet.value = false
-        if (!keepLock) {
+        pendingLockRequest = false
+        if (keepLock) {
+            _backgroundSync.value = true
+            freshWalletUnlockRequired = true
+            _offline.value = true
+        } else {
             _backgroundSync.value = false
             freshWalletUnlockRequired = false
             _offline.value = false
@@ -335,14 +420,27 @@ class WalletState {
         }
     }
 
+    /**
+     * Completes an authenticated open only if no later lock request, transport loss or
+     * fault changed the session while startup was finishing. Offline signers keep their
+     * offline state because startup owns the final transport decision.
+     */
     @Synchronized
-    internal fun completeFreshUnlock(profile: WalletProfile) {
-        if (!freshWalletUnlockRequired) return
+    internal fun completeFreshUnlock(
+        profile: WalletProfile,
+        expectedLockEpoch: Long = lockEpoch.get(),
+        expectOffline: Boolean? = null,
+    ): Boolean {
+        if (lockEpoch.get() != expectedLockEpoch) return false
+        if (backgroundSyncFaulted) return false
+        if (expectOffline != null && _offline.value != expectOffline) return false
+        if (!freshWalletUnlockRequired) return true
         _profile.value = profile
         _backgroundSync.value = false
         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
         freshWalletUnlockRequired = false
-        _offline.value = false
+        pendingLockRequest = false
+        return true
     }
 
     @Synchronized
@@ -356,14 +454,31 @@ class WalletState {
      * same keys and wallet file. History and coins are re-read for the new major index
      * so balances from one account never appear under another.
      */
-    suspend fun selectAccount(index: Int): Boolean =
+    internal suspend fun selectAccount(
+        owner: WalletAccount,
+        target: AccountInfo,
+    ): Boolean =
         walletNetworkMutex.withLock {
             synchronized(this) {
-                if (backgroundSync || backgroundSyncRunning) return@withLock false
-                val wallet = getWallet ?: return@withLock false
+                if (!isCurrentAccount(owner)) return@withLock false
+                val wallet = owner.wallet
+                val previousIndex = wallet.getAccountIndex()
+                fun restorePreviousAccount(): Boolean =
+                    try {
+                        wallet.setAccountIndex(previousIndex)
+                        wallet.coins?.refresh()
+                        update()
+                        wallet.getAccountIndex() == previousIndex && getWallet === wallet && !backgroundSync
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        false
+                    }
                 try {
+                    val index = target.index
                     if (index < 0 || index >= wallet.getNumAccounts()) return@withLock false
-                    if (index != wallet.getAccountIndex()) {
+                    if (wallet.getAddress(index) != target.address) return@withLock false
+                    if (index != previousIndex) {
                         // Invalidate the visible owner before native disposal so concurrent
                         // construction checks fail closed during the account switch.
                         _accountOwner.value = null
@@ -386,9 +501,15 @@ class WalletState {
                     update()
                     true
                 } catch (cancelled: CancellationException) {
+                    if (!restorePreviousAccount()) {
+                        failClosedUnsavedWalletMutation(wallet)
+                    }
                     throw cancelled
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Timber.tag(TAG).e("Account selection failed")
+                    if (!restorePreviousAccount()) {
+                        failClosedUnsavedWalletMutation(wallet)
+                    }
                     false
                 } finally {
                     _activeAccount.value = wallet.getAccountIndex()
@@ -396,13 +517,18 @@ class WalletState {
             }
         }
 
-    suspend fun addAccount(label: String): Boolean =
+    internal suspend fun addAccount(
+        owner: WalletAccount,
+        label: String,
+    ): Boolean =
         walletNetworkMutex.withLock {
             synchronized(this) {
-                if (backgroundSync || backgroundSyncRunning) return@withLock false
-                val wallet = getWallet ?: return@withLock false
+                if (!isCurrentAccount(owner)) return@withLock false
+                val wallet = owner.wallet
+                var added = false
                 try {
                     val trimmed = label.trim()
+                    if (trimmed.length > 32) return@withLock false
                     val accountLabel =
                         if (trimmed.isNotEmpty()) {
                             trimmed
@@ -410,45 +536,67 @@ class WalletState {
                             AnonConfig.context?.getString(R.string.account_default_label, wallet.getNumAccounts())
                                 ?: return@withLock false
                         }
+                    val before = wallet.getNumAccounts()
                     wallet.addAccount(accountLabel)
-                    if (!wallet.store()) return@withLock false
+                    added = true
+                    if (wallet.getNumAccounts() != before + 1 || !wallet.store()) {
+                        failClosedUnsavedWalletMutation(wallet)
+                        return@withLock false
+                    }
                     update()
                     true
                 } catch (cancelled: CancellationException) {
+                    if (added) failClosedUnsavedWalletMutation(wallet)
                     throw cancelled
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Timber.tag(TAG).e("addAccount failed")
+                    if (added) failClosedUnsavedWalletMutation(wallet)
                     false
                 }
             }
         }
 
-    suspend fun updateAccountLabel(
-        accountIndex: Int,
+    internal suspend fun updateAccountLabel(
+        owner: WalletAccount,
+        target: AccountInfo,
         label: String,
     ): Boolean =
         walletNetworkMutex.withLock {
             synchronized(this) {
-                if (backgroundSync || backgroundSyncRunning) return@withLock false
-                val wallet = getWallet ?: return@withLock false
+                if (!isCurrentAccount(owner)) return@withLock false
+                val wallet = owner.wallet
                 val normalized = label.trim()
                 if (normalized.isEmpty() || normalized.length > 32) return@withLock false
                 try {
+                    val accountIndex = target.index
                     if (accountIndex !in 0 until wallet.getNumAccounts()) return@withLock false
-                    val previous = wallet.getAccountLabelFor(accountIndex)
+                    if (wallet.getAddress(accountIndex) != target.address || wallet.getAccountLabelFor(accountIndex) != target.label) {
+                        return@withLock false
+                    }
+                    val previous = wallet.storedAccountLabel(accountIndex)
+                    if (previous == normalized) return@withLock true
                     wallet.setAccountLabelFor(accountIndex, normalized)
-                    if (!wallet.store()) {
-                        attemptStateChange("Account label rollback") {
-                            wallet.setAccountLabelFor(accountIndex, previous)
-                        }
+                    if (wallet.getAccountLabelFor(accountIndex) != normalized || !wallet.store()) {
+                        val rolledBack =
+                            try {
+                                wallet.setAccountLabelFor(accountIndex, previous)
+                                wallet.getAccountLabelFor(accountIndex) == previous && wallet.store()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
                         update()
+                        if (!rolledBack) {
+                            failClosedUnsavedWalletMutation(wallet)
+                        }
                         return@withLock false
                     }
                     update()
                     true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Timber.tag(TAG).e("updateAccountLabel failed")
                     false
                 }
@@ -519,20 +667,74 @@ class WalletState {
     }
 
     suspend fun enterBackgroundSync(): Boolean {
+        // Latch the lock request, publish the overlay and clear sensitive UI state before
+        // checking wallet visibility or waiting for network/lifecycle locks. This covers
+        // onboarding/restore flows and a slow PIN open that has not published a wallet.
+        val latch = latchLockRequest()
+        clearSensitiveLockState()
+        emitUnlockShortcut(LockScreenShortCut.HOME)
+        if (latch.alreadyActive) {
+            // The lock/fault state was already active. Keep its state and only advance the
+            // epoch so an in-flight startup cannot complete over it.
+            pendingLockRequest = false
+            if (backgroundSyncFaulted) setOffline(true)
+            return false
+        }
+        if (latch.alreadyPending) return false
         bgSyncMutex.lock()
         try {
-            if (getWallet == null || backgroundSync) return false
-            // Publish the lock and discard sensitive UI state before waiting for network or
-            // lifecycle locks, so a long Tor/refresh operation cannot expose the unlocked UI.
-            _backgroundSync.value = true
-            nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
-            clearSensitiveLockState()
-            emitUnlockShortcut(LockScreenShortCut.HOME)
+            val initialWallet = getWallet
+            if (initialWallet == null) {
+                // No managed wallet yet. Keep the lock and fresh-open gate latched with no
+                // network authorization; the next authenticated open applies the latch.
+                synchronized(this) {
+                    _backgroundSync.value = true
+                    freshWalletUnlockRequired = true
+                    _offline.value = true
+                    if (nativeBackgroundSync != NativeBackgroundSync.FAULT) {
+                        nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                    }
+                }
+                setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                setLoading(false)
+                clearSyncState()
+                return false
+            }
+            synchronized(this) {
+                nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+            }
             return withOperationLocks {
                 val wallet = getWallet
                 if (wallet == null) {
-                    _backgroundSync.value = false
-                    nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                    synchronized(this) {
+                        _backgroundSync.value = true
+                        freshWalletUnlockRequired = true
+                        _offline.value = true
+                        if (nativeBackgroundSync != NativeBackgroundSync.FAULT) {
+                            nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                        }
+                    }
+                    setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+                    setLoading(false)
+                    clearSyncState()
+                    return@withOperationLocks false
+                }
+                val lockAlreadySettled =
+                    synchronized(this) {
+                        if (!pendingLockRequest) {
+                            true
+                        } else if (backgroundSyncFaulted || backgroundSyncRunning) {
+                            pendingLockRequest = false
+                            if (backgroundSyncFaulted) _offline.value = true
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                if (lockAlreadySettled) return@withOperationLocks false
+                if (WalletManager.instance?.clearManagerRpcAuthorization() == false) {
+                    markBackgroundSyncFault(wallet)
+                    Timber.tag(TAG).e("Could not revoke manager RPC authorization for lock")
                     return@withOperationLocks false
                 }
                 try {
@@ -542,7 +744,10 @@ class WalletState {
                 } catch (_: Exception) {
                     Timber.tag(TAG).w("Could not clear pending draft on lock")
                 }
-                if (AnonConfig.viewOnly) return@withOperationLocks true
+                if (AnonConfig.viewOnly) {
+                    synchronized(this) { pendingLockRequest = false }
+                    return@withOperationLocks true
+                }
                 _blockUpdates.set(true)
                 try {
                     if (wallet.isLightWallet || offline || !isTransportApplied(wallet)) {
@@ -574,6 +779,10 @@ class WalletState {
                         setOffline(true)
                         nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
                         freshWalletUnlockRequired = true
+                        synchronized(this) {
+                            pendingLockRequest = false
+                            _backgroundSync.value = true
+                        }
                         Timber.tag(TAG).i("Closed wallet session for lock")
                         return@withOperationLocks true
                     }
@@ -586,6 +795,7 @@ class WalletState {
                     }
                     if (wallet.isInitialized && wallet.startBackgroundSync()) {
                         nativeBackgroundSync = NativeBackgroundSync.RUNNING
+                        synchronized(this) { pendingLockRequest = false }
                         Timber.tag(TAG).i("Entered background sync")
                         return@withOperationLocks true
                     }
@@ -610,20 +820,30 @@ class WalletState {
         }
     }
 
+    /** Caller holds the route lock. A partial stop requires a fresh authenticated open. */
+    internal fun revokeNetwork(wallet: Wallet): Boolean {
+        if (getWallet !== wallet) return false
+        setOffline(true)
+        setConnectionStatus(Wallet.ConnectionStatus.ConnectionStatus_Disconnected)
+        setLoading(false)
+        clearSyncState()
+        wallet.isSynchronized = false
+        val stopped =
+            revokeNetworkAccess({ wallet.setOffline(true) }, wallet::pauseRefresh) {
+                wallet.setTrustedDaemon(false)
+            }
+        val managerCleared = WalletManager.instance?.clearManagerRpcAuthorization() ?: true
+        if (!stopped || !managerCleared) {
+            recordBackgroundSyncFault()
+            Timber.tag(TAG).e("Could not revoke wallet network access")
+        }
+        return stopped && managerCleared
+    }
+
     private fun markBackgroundSyncFault(wallet: Wallet) {
         if (getWallet !== wallet) return
         recordBackgroundSyncFault()
-        try {
-            try {
-                wallet.pauseRefresh()
-            } finally {
-                wallet.setOffline(true)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            Timber.tag(TAG).e("Could not pause background sync after lock fault")
-        }
+        revokeNetwork(wallet)
     }
 
     private fun clearSensitiveLockState() {
@@ -638,6 +858,7 @@ class WalletState {
         nativeBackgroundSync = NativeBackgroundSync.FAULT
         _backgroundSync.value = true
         freshWalletUnlockRequired = true
+        pendingLockRequest = false
         clearSensitiveLockState()
         try {
             disposePendingDraft()
@@ -661,10 +882,17 @@ class WalletState {
         pin: String,
         owner: WalletPinSession?,
     ): Boolean {
+        val startingEpoch = lockEpoch.get()
+        fun newerLockRequest() =
+            synchronized(this@WalletState) {
+                lockEpoch.get() != startingEpoch || pendingLockRequest
+            }
         bgSyncMutex.lock()
         try {
             return withOperationLocks {
-                if (nativeBackgroundSync == NativeBackgroundSync.FAULT || freshWalletUnlockRequired) {
+                if (nativeBackgroundSync == NativeBackgroundSync.FAULT || freshWalletUnlockRequired ||
+                    newerLockRequest()
+                ) {
                     return@withOperationLocks false
                 }
                 val context = AnonConfig.context ?: return@withOperationLocks false
@@ -674,15 +902,27 @@ class WalletState {
                     // An overlay can be active without native background sync, such as while a
                     // session is still starting. A recorded native fault is rejected above.
                     if (!backgroundSyncRunning) {
-                        _backgroundSync.value = false
-                        update()
-                        return@tryProfileMutation true
+                        return@tryProfileMutation synchronized(this@WalletState) {
+                            if (lockEpoch.get() != startingEpoch || pendingLockRequest) {
+                                false
+                            } else {
+                                _backgroundSync.value = false
+                                update()
+                                true
+                            }
+                        }
                     }
                     if (AnonConfig.viewOnly) {
-                        _backgroundSync.value = false
-                        nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
-                        update()
-                        return@tryProfileMutation true
+                        return@tryProfileMutation synchronized(this@WalletState) {
+                            if (lockEpoch.get() != startingEpoch || pendingLockRequest) {
+                                false
+                            } else {
+                                _backgroundSync.value = false
+                                nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                                update()
+                                true
+                            }
+                        }
                     }
                     var stopped = false
                     _blockUpdates.set(true)
@@ -690,11 +930,8 @@ class WalletState {
                         val walletName = owner.profile.walletName
                         val password =
                             if (WalletKey.exists(context, walletName)) WalletKey.load(context, walletName) else pin
-                        if (wallet.stopBackgroundSync(password)) {
-                            _backgroundSync.value = false
-                            nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
-                            stopped = true
-                        } else {
+                        stopped = wallet.stopBackgroundSync(password)
+                        if (!stopped) {
                             Timber.tag(TAG).e("stopBackgroundSync returned false")
                         }
                     } catch (cancelled: CancellationException) {
@@ -707,21 +944,69 @@ class WalletState {
                         _blockUpdates.set(false)
                     }
                     if (!stopped) return@tryProfileMutation false
-                    // Publish the refreshed wallet state only after _blockUpdates is cleared.
-                    update()
-                    try {
-                        if (!offline && isTransportApplied(wallet)) wallet.startRefresh()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        // Spend-key restoration succeeded, but keep the wallet visibly offline if
-                        // the resume request fails rather than reporting a ready connection.
-                        attemptStateChange("Wallet offline fallback") {
-                            wallet.setOffline(true)
+                    var lockRace = false
+                    var restartFailed = false
+                    val exited =
+                        synchronized(this@WalletState) {
+                            if (lockEpoch.get() != startingEpoch || pendingLockRequest) {
+                                lockRace = true
+                                false
+                            } else {
+                                _backgroundSync.value = false
+                                nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                                // Publish the refreshed wallet state only after _blockUpdates is cleared.
+                                update()
+                                try {
+                                    if (!offline && isTransportApplied(wallet)) wallet.startRefresh()
+                                    true
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    restartFailed = true
+                                    false
+                                }
+                            }
+                        }
+                    if (lockRace) {
+                        // stopBackgroundSync restored spend access while a new lock request
+                        // arrived. Close fail-closed and keep the overlay latched instead of
+                        // publishing an unlocked wallet or restarting refresh.
+                        val closed =
+                            try {
+                                val manager = WalletManager.instance
+                                manager != null &&
+                                    manager.managedWalletAt(
+                                        WalletProfileStore.walletFile(context, owner.profile),
+                                    ) === wallet &&
+                                    manager.close(wallet) { WalletSession.reset() }
+                            } catch (cancelled: CancellationException) {
+                                markBackgroundSyncFault(wallet)
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
+                        if (!closed) {
+                            markBackgroundSyncFault(wallet)
+                            Timber.tag(TAG).e("Could not re-lock wallet after concurrent lock request")
+                            return@tryProfileMutation false
                         }
                         setOffline(true)
-                        Timber.tag(TAG).e("Could not restart refresh after unlock")
+                        nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
+                        synchronized(this@WalletState) {
+                            freshWalletUnlockRequired = true
+                            pendingLockRequest = false
+                            _backgroundSync.value = true
+                        }
+                        update()
+                        Timber.tag(TAG).i("Concurrent lock request closed unlocked session")
+                        return@tryProfileMutation false
                     }
+                    if (restartFailed) {
+                        markBackgroundSyncFault(wallet)
+                        Timber.tag(TAG).e("Could not restart refresh after unlock")
+                        return@tryProfileMutation false
+                    }
+                    if (!exited) return@tryProfileMutation false
                     Timber.tag(TAG).i("Exited background sync")
                     true
                 }
@@ -767,13 +1052,15 @@ class WalletState {
     }
 
     fun syncUpdate(syncProgress: SyncProgress) {
-        val done = syncProgress.progress == 1f || syncProgress.left == 0L
+        val done = syncProgress.left == 0L
         val now = System.nanoTime()
         if (!done && _syncProgress.value != null && now - lastSyncPublishNanos < SYNC_PUBLISH_INTERVAL_NANOS) {
             return
         }
         lastSyncPublishNanos = now
-        _syncProgress.update { if (done) null else syncProgress }
+        _syncProgress.update {
+            if (done) null else syncProgress.copy(progress = syncProgress.progress.coerceAtMost(Math.nextDown(1f)))
+        }
         if (done && !_offline.value && !backgroundSync && !backgroundSyncFaulted && hasManagedWallet()) {
             _connectionStatus.update { Wallet.ConnectionStatus.ConnectionStatus_Connected }
         }
@@ -890,13 +1177,15 @@ class WalletState {
         }
 
     suspend fun updateAddressLabel(
+        owner: WalletAccount,
         label: String,
         address: Subaddress,
     ): Boolean =
         walletNetworkMutex.withLock {
             synchronized(this) {
                 WalletProfileStore.tryProfileMutation(onBusy = { false }) {
-                    val wallet = getWallet ?: return@tryProfileMutation false
+                    if (!isCurrentAccount(owner)) return@tryProfileMutation false
+                    val wallet = owner.wallet
                     if (backgroundSync || backgroundSyncRunning || address.accountIndex != wallet.getAccountIndex()) {
                         return@tryProfileMutation false
                     }
@@ -908,11 +1197,23 @@ class WalletState {
                         val previous = wallet.getSubaddressLabel(address.addressIndex)
                         if (previous == normalized) return@tryProfileMutation true
                         wallet.setSubaddressLabel(address.addressIndex, normalized)
-                        if (wallet.getSubaddressLabel(address.addressIndex) != normalized || !wallet.store()) {
-                            attemptStateChange("Subaddress label rollback") {
-                                wallet.setSubaddressLabel(address.addressIndex, previous)
+                        if (wallet.getSubaddressLabel(address.addressIndex) != normalized || !wallet.store() ||
+                            !isCurrentAccount(owner)
+                        ) {
+                            val rolledBack =
+                                try {
+                                    wallet.setSubaddressLabel(address.addressIndex, previous)
+                                    wallet.getSubaddressLabel(address.addressIndex) == previous && wallet.store()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            if (rolledBack && getWallet === wallet && !backgroundSync) {
+                                refreshSubaddresses(wallet)
+                            } else {
+                                failClosedUnsavedWalletMutation(wallet)
                             }
-                            refreshSubaddresses(wallet)
                             return@tryProfileMutation false
                         }
                         refreshSubaddresses(wallet)
@@ -995,5 +1296,5 @@ class WalletState {
     @Volatile
     private var lastSyncPublishNanos = 0L
 
-    private val getWallet get() = WalletManager.instance?.wallet
+    private val getWallet get() = managedWallet()
 }

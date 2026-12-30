@@ -20,6 +20,7 @@ package dev.uhden.services
 import dev.uhden.model.Wallet
 import dev.uhden.model.node.DaemonInfo
 import dev.uhden.ui.home.LockScreenShortCut
+import dev.uhden.ui.home.graph.routes.ProcessRoutePayloads
 import dev.uhden.util.WalletProfile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -100,6 +101,119 @@ class WalletStateSessionTest {
             assertNull(state.syncProgress.first())
             // A shortcut queued by the previous session must not reach a new collector.
             assertNull(withTimeoutOrNull(50L) { state.unlockShortcut.first() })
+        }
+
+    @Test
+    fun `lock without a managed wallet clears payloads and latches fresh unlock`() =
+        runBlocking {
+            val state = WalletState()
+            state.managedWallet = { null }
+            ProcessRoutePayloads.rememberRestoreUri("content://synthetic/restore")
+
+            val entered = state.enterBackgroundSync()
+
+            assertFalse(entered)
+            assertTrue(state.backgroundSync)
+            assertTrue(state.requiresFreshUnlock)
+            assertTrue(state.offline)
+            assertEquals(
+                Wallet.ConnectionStatus.ConnectionStatus_Disconnected,
+                state.connectionStatus.first(),
+            )
+            assertNull(ProcessRoutePayloads.restoreUri())
+
+            val generation = state.lockRequestGeneration
+            state.resetSession(WalletProfile.MAIN)
+            assertTrue(state.backgroundSync)
+            assertTrue(state.requiresFreshUnlock)
+            assertTrue(state.offline)
+            // A lock request during the open invalidates completion for the old epoch.
+            assertFalse(state.completeFreshUnlock(WalletProfile.MAIN, generation - 1))
+            assertTrue(state.requiresFreshUnlock)
+            assertTrue(
+                state.completeFreshUnlock(
+                    WalletProfile.MAIN,
+                    expectedLockEpoch = generation,
+                    expectOffline = true,
+                ),
+            )
+            assertFalse(state.backgroundSync)
+            assertFalse(state.requiresFreshUnlock)
+            assertTrue(state.offline)
+            state.resetSession(WalletProfile.MAIN)
+        }
+
+    @Test
+    fun `lock latch without a configured wallet can be dismissed after cleanup`() =
+        runBlocking {
+            val state = WalletState()
+            state.managedWallet = { null }
+            state.enterBackgroundSync()
+            assertTrue(state.requiresFreshUnlock)
+
+            assertTrue(state.dismissLockWithoutWallet())
+            assertFalse(state.backgroundSync)
+            assertFalse(state.requiresFreshUnlock)
+            assertTrue(state.offline)
+            assertFalse(state.dismissLockWithoutWallet())
+            state.resetSession(WalletProfile.MAIN)
+        }
+
+    @Test
+    fun `completion preserves later fault and offline signer state`() =
+        runBlocking {
+            val faulted = WalletState()
+            faulted.resetSession(WalletProfile.MAIN)
+            faulted.recordBackgroundSyncFault()
+            assertFalse(
+                faulted.completeFreshUnlock(
+                    WalletProfile.MAIN,
+                    expectedLockEpoch = faulted.lockRequestGeneration,
+                    expectOffline = false,
+                ),
+            )
+            assertTrue(faulted.backgroundSync)
+            assertTrue(faulted.backgroundSyncFaulted)
+            assertTrue(faulted.requiresFreshUnlock)
+            assertTrue(faulted.offline)
+
+            val offlineSigner = WalletState()
+            offlineSigner.managedWallet = { null }
+            offlineSigner.resetSession(WalletProfile.MAIN)
+            offlineSigner.enterBackgroundSync()
+            val generation = offlineSigner.lockRequestGeneration
+            offlineSigner.resetSession(WalletProfile.MAIN, preserveLock = true)
+            assertTrue(
+                offlineSigner.completeFreshUnlock(
+                    WalletProfile.MAIN,
+                    expectedLockEpoch = generation,
+                    expectOffline = true,
+                ),
+            )
+            assertFalse(offlineSigner.backgroundSync)
+            assertFalse(offlineSigner.requiresFreshUnlock)
+            assertTrue(offlineSigner.offline)
+            offlineSigner.resetSession(WalletProfile.MAIN)
+
+            val laterOffline = WalletState()
+            laterOffline.managedWallet = { null }
+            laterOffline.resetSession(WalletProfile.MAIN)
+            laterOffline.enterBackgroundSync()
+            val laterGeneration = laterOffline.lockRequestGeneration
+            laterOffline.resetSession(WalletProfile.MAIN, preserveLock = true)
+            laterOffline.setOffline(false)
+            laterOffline.setOffline(true)
+            assertFalse(
+                laterOffline.completeFreshUnlock(
+                    WalletProfile.MAIN,
+                    expectedLockEpoch = laterGeneration,
+                    expectOffline = false,
+                ),
+            )
+            assertTrue(laterOffline.backgroundSync)
+            assertTrue(laterOffline.requiresFreshUnlock)
+            assertTrue(laterOffline.offline)
+            laterOffline.resetSession(WalletProfile.MAIN)
         }
 
     @Test

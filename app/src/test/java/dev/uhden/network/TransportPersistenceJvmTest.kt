@@ -82,6 +82,15 @@ class TransportPersistenceJvmTest {
     }
 
     @Test
+    fun `decoy route fragments without a mode cannot start the default provider`() {
+        for (key in listOf(PREFS_DECOY_TRANSPORT_HOST, PREFS_DECOY_TRANSPORT_PORT, PREFS_DECOY_TRANSPORT_NETWORK)) {
+            val store = FakeSharedPreferences(mapOf(key to "stale", PREFS_DECOY_NODE_AUTO_SELECT to true))
+            assertBlocked(TransportConfig.load(store.prefs, WalletProfile.DECOY))
+            assertEquals(TransportConfig(), TransportConfig.load(store.prefs, WalletProfile.MAIN))
+        }
+    }
+
+    @Test
     fun `wrong types and unknown enum values return blocked custom route`() {
         val wrongType = FakeSharedPreferences(mapOf(PREFS_TRANSPORT_MODE to 7))
         assertBlocked(TransportConfig.load(wrongType.prefs, WalletProfile.MAIN))

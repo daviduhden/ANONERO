@@ -364,6 +364,9 @@ data class TransportConfig(
             val storedMode = prefs.getString(keys.mode, null)
             val legacy = !profile.isDecoy && storedMode == null
             if (storedMode == null && profile.isDecoy) {
+                if (prefs.contains(keys.host) || prefs.contains(keys.port) || prefs.contains(keys.network)) {
+                    return blockedRoute()
+                }
                 // The decoy starts with embedded Tor and never inherits MAIN's legacy
                 // transport, proxy or node-selection preferences. Saved node-selection
                 // flags alone do not make the route incomplete.

@@ -54,6 +54,10 @@ class NativeHandleFailureTest {
         assertEquals(0L, invalidWallet.getApproximateBlockChainHeight())
         assertEquals(0L, invalidWallet.getDaemonBlockChainHeight())
         assertEquals(0L, invalidWallet.getDaemonBlockChainTargetHeight())
+        assertEquals(-1L, invalidWallet.getBlockChainHeightChecked())
+        assertEquals(-1L, invalidWallet.getApproximateBlockChainHeightChecked())
+        assertEquals(-1L, invalidWallet.getDaemonBlockChainHeightChecked())
+        assertEquals(-1L, invalidWallet.getDaemonBlockChainTargetHeightChecked())
         assertEquals(0, invalidWallet.getDefaultMixin())
         assertNull(invalidWallet.getUserNote("synthetic-tx"))
         assertNull(invalidWallet.getTxKey("synthetic-tx"))
@@ -85,10 +89,17 @@ class NativeHandleFailureTest {
         assertFalse(invalidWallet.clearProxy())
         assertFalse(invalidWallet.setUserNote("synthetic-tx", "synthetic note"))
         assertFalse(invalidWallet.init(0L))
-        invalidWallet.setOffline(true)
-        invalidWallet.startRefresh()
-        invalidWallet.pauseRefresh()
-        invalidWallet.refreshAsync()
+        for (operation in listOf<() -> Unit>(
+            { invalidWallet.setOffline(true) },
+            { invalidWallet.setOffline(false) },
+            invalidWallet::startRefresh,
+            invalidWallet::pauseRefresh,
+            invalidWallet::refreshAsync,
+            invalidWallet::rescanBlockchainAsync,
+        )) {
+            val failure = assertThrows(IllegalStateException::class.java) { operation() }
+            assertEquals("Wallet network control unavailable", failure.message)
+        }
     }
 
     @Test
@@ -97,9 +108,9 @@ class NativeHandleFailureTest {
         assertSame(PendingTransaction.Status.Status_Error, pending.status)
         assertNull(pending.getErrorString())
         assertFalse(pending.commit("", true))
-        assertEquals(0L, pending.getAmount())
-        assertEquals(0L, pending.getDust())
-        assertEquals(0L, pending.getFee())
+        assertThrows(IllegalStateException::class.java) { pending.getAmount() }
+        assertThrows(IllegalStateException::class.java) { pending.getDust() }
+        assertThrows(IllegalStateException::class.java) { pending.getFee() }
         assertEquals(0L, pending.getTxCount())
         assertNull(pending.getFirstTxIdJ())
 
@@ -107,12 +118,12 @@ class NativeHandleFailureTest {
         assertSame(UnsignedTransaction.Status.Status_Critical, unsigned.status)
         assertNull(unsigned.errorString)
         assertEquals(0L, unsigned.txCount)
-        assertEquals("", unsigned.address)
-        assertEquals(0L, unsigned.amount)
-        assertEquals(0L, unsigned.fee)
-        assertEquals("", unsigned.firstTxId)
-        assertEquals("", unsigned.paymentId)
-        assertEquals("", unsigned.confirmationMessage)
+        assertThrows(IllegalStateException::class.java) { unsigned.address }
+        assertThrows(IllegalStateException::class.java) { unsigned.amount }
+        assertThrows(IllegalStateException::class.java) { unsigned.fee }
+        assertThrows(IllegalStateException::class.java) { unsigned.firstTxId }
+        assertThrows(IllegalStateException::class.java) { unsigned.paymentId }
+        assertThrows(IllegalStateException::class.java) { unsigned.confirmationMessage }
         assertFalse(unsigned.sign("synthetic-output"))
     }
 
@@ -132,6 +143,25 @@ class NativeHandleFailureTest {
                 history.refreshWithNotes(invalidWallet)
             }
         assertEquals("Native wallet snapshot unavailable", historyFailure.message)
+    }
+
+    @Test
+    fun managerDaemonClearFailsClosedForManagerRpcAndDnsExports() {
+        val manager = checkNotNull(WalletManager.instance)
+        manager.setDaemon(null)
+        assertNull(manager.getDaemonAddress())
+        assertEquals("", manager.daemonUsername)
+        assertEquals("", manager.daemonPassword)
+        assertEquals(0, manager.getDaemonVersion())
+        assertEquals(0L, manager.getBlockchainHeight())
+        assertEquals(0L, manager.getBlockchainTargetHeight())
+        assertEquals(0L, manager.getNetworkDifficulty())
+        assertEquals(0.0, manager.getMiningHashRate(), 0.0)
+        assertEquals(0L, manager.getBlockTarget())
+        assertFalse(manager.isMining())
+        assertFalse(manager.startMining("synthetic", false, true))
+        assertFalse(manager.stopMining())
+        assertEquals("", manager.resolveOpenAlias("synthetic", false).orEmpty())
     }
 
     @Test

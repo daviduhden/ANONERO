@@ -59,7 +59,8 @@ object NodeSelectionPolicy {
         node: Node?,
         walletNetwork: NetworkType,
     ): Boolean =
-        node != null &&
+        config.validationError() == null &&
+            node != null &&
             validHost(node.host) &&
             node.network == config.nodeNetwork &&
             node.networkType == walletNetwork &&

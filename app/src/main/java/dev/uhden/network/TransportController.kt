@@ -237,10 +237,13 @@ class TransportController(
         }
     }
 
-    /** Switch to the transport preferences belonging to the authenticated profile. */
+    /**
+     * Release the active provider and reload this profile's transport preferences even
+     * when it is already selected. Restore uses this after clearing earlier endpoint
+     * consent so subsequent node setup and startup see the same configuration.
+     */
     @Synchronized
-    fun selectProfile(profile: WalletProfile) {
-        if (profile == activeProfile) return
+    fun reloadProfile(profile: WalletProfile) {
         release()
         torService.stop()
         torService.clearEventLogs()
@@ -252,6 +255,13 @@ class TransportController(
                 status = TransportStatus.STOPPED,
                 vpnActive = hasVpnTransport(),
             )
+    }
+
+    /** Switch to the transport preferences belonging to the authenticated profile. */
+    @Synchronized
+    fun selectProfile(profile: WalletProfile) {
+        if (profile == activeProfile) return
+        reloadProfile(profile)
     }
 
     @Synchronized

@@ -37,10 +37,14 @@ import java.io.File
  * the main thread and keep the managed instance in [WalletManager].
  */
 class Wallet {
+    @Volatile
     var isSynchronized = false
+
+    @Volatile
     var isInitialized = false
 
     // True while wallet2 is talking to a monero-lws server instead of a monerod.
+    @Volatile
     var isLightWallet = false
         private set
 
@@ -54,8 +58,14 @@ class Wallet {
     private var handle: Long = 0
     private var listenerHandle: Long = 0
     private val listenerLifecycle = Any()
+
+    @Volatile
     private var pendingTransaction: PendingTransaction? = null
+
+    @Volatile
     private var unsignedTransaction: UnsignedTransaction? = null
+
+    @Volatile
     private var unsignedAccount: Int? = null
 
     // One monitor per borrowed wallet2 collection, including concurrent first access.
@@ -64,6 +74,9 @@ class Wallet {
     val history: TransactionHistory? get() = historyLazy.value
     val coins: Coins? get() = coinsLazy.value
     private val draftLock = Any()
+    private val draftDisposalLock = Any()
+    private val retainedPendingDisposals = RetainedDraftFailures<PendingTransaction>()
+    private val retainedUnsignedDisposals = RetainedDraftFailures<UnsignedTransaction>()
 
     internal fun invalidateBorrowedHandles() {
         if (historyLazy.isInitialized()) historyLazy.value.invalidate()
@@ -136,7 +149,7 @@ class Wallet {
         addressIndex: Int,
     ): String
 
-    private fun buildSubaddressObject(
+    internal fun buildSubaddressObject(
         accountIndex: Int,
         subAddressIndex: Int,
     ): Subaddress =
@@ -166,6 +179,8 @@ class Wallet {
 
     // Public account label; the wallet's own "Untitled account" default is replaced by a shorter label.
     fun getAccountLabelFor(accountIndex: Int): String = getAccountLabel(accountIndex)
+
+    internal fun storedAccountLabel(accountIndex: Int): String = getSubaddressLabel(accountIndex, 0)
 
     fun setAccountLabelFor(
         accountIndex: Int,
@@ -212,6 +227,8 @@ class Wallet {
         lightWallet: Boolean = false,
     ): Boolean {
         isInitialized = false
+        isLightWallet = false
+        appliedProxy = ""
         val manager = WalletManager.instance ?: return false
         if (manager.wallet !== this) return false
         val daemon = manager.getDaemonAddress().orEmpty()
@@ -302,15 +319,33 @@ class Wallet {
 
     external fun getBlockChainHeight(): Long
 
+    /** Returns the wallet height, or -1 when the handle is unavailable or the read fails. */
+    internal fun getBlockChainHeightChecked(): Long = getBlockChainHeightCheckedJ()
+
+    private external fun getBlockChainHeightCheckedJ(): Long
+
     external fun getApproximateBlockChainHeight(): Long
+
+    /** Returns the approximate height, or -1 when the handle or read is unavailable. */
+    internal fun getApproximateBlockChainHeightChecked(): Long =
+        getApproximateBlockChainHeightCheckedJ()
+
+    private external fun getApproximateBlockChainHeightCheckedJ(): Long
 
     external fun getDaemonBlockChainHeight(): Long
 
+    /** Returns the daemon height, or -1 when the handle or read is unavailable. */
+    internal fun getDaemonBlockChainHeightChecked(): Long = getDaemonBlockChainHeightCheckedJ()
+
+    private external fun getDaemonBlockChainHeightCheckedJ(): Long
+
     external fun getDaemonBlockChainTargetHeight(): Long
 
-    fun setSynchronized() {
-        isSynchronized = true
-    }
+    /** Returns the daemon target height, or -1 when the handle or read is unavailable. */
+    internal fun getDaemonBlockChainTargetHeightChecked(): Long =
+        getDaemonBlockChainTargetHeightCheckedJ()
+
+    private external fun getDaemonBlockChainTargetHeightCheckedJ(): Long
 
     external fun startRefresh()
 
@@ -329,38 +364,66 @@ class Wallet {
 
     // Both transaction wrappers share a review slot. Replacing a draft invalidates
     // any previously loaded unsigned set as well. Clear a wrapper handle only after the
-    // native disposal reports success.
-    private fun disposePending(transaction: PendingTransaction) {
+    // native disposal reports success. A failed disposal keeps the wrapper owned by this
+    // wallet, preventing close until a later disposal retry succeeds.
+    private fun disposePending(transaction: PendingTransaction): Boolean =
+        synchronized(draftDisposalLock) { disposePendingLocked(transaction) }
+
+    private fun disposePendingLocked(transaction: PendingTransaction): Boolean {
         val disposed = runCatching { disposeTransaction(transaction) }.getOrDefault(false)
         if (disposed) {
             transaction.invalidate()
-        } else {
-            Timber.tag("Wallet").w("Pending transaction disposal failed")
+            retainedPendingDisposals.markDisposed(transaction)
+            return true
         }
+        retainedPendingDisposals.retain(transaction)
+        Timber.tag("Wallet").w("Pending transaction disposal failed; wrapper retained")
+        return false
     }
 
-    private fun disposeUnsigned(transaction: UnsignedTransaction) {
+    private fun disposeUnsigned(transaction: UnsignedTransaction): Boolean =
+        synchronized(draftDisposalLock) { disposeUnsignedLocked(transaction) }
+
+    private fun disposeUnsignedLocked(transaction: UnsignedTransaction): Boolean {
         val disposed = runCatching { disposeUnsignedTransaction(transaction) }.getOrDefault(false)
         if (disposed) {
             transaction.invalidate()
-        } else {
-            Timber.tag("Wallet").w("Unsigned transaction disposal failed")
+            retainedUnsignedDisposals.markDisposed(transaction)
+            return true
         }
+        retainedUnsignedDisposals.retain(transaction)
+        Timber.tag("Wallet").w("Unsigned transaction disposal failed; wrapper retained")
+        return false
     }
 
-    internal fun disposePendingTransaction() {
-        val pending: PendingTransaction?
-        val unsigned: UnsignedTransaction?
-        synchronized(draftLock) {
-            pending = pendingTransaction
-            pendingTransaction = null
-            unsigned = unsignedTransaction
-            unsignedTransaction = null
-            unsignedAccount = null
+    internal fun disposePendingTransaction(): Boolean =
+        synchronized(draftDisposalLock) {
+            var allDisposed = true
+            for (pending in retainedPendingDisposals.snapshot()) {
+                if (!disposePendingLocked(pending)) allDisposed = false
+            }
+            for (unsigned in retainedUnsignedDisposals.snapshot()) {
+                if (!disposeUnsignedLocked(unsigned)) allDisposed = false
+            }
+            val pending: PendingTransaction?
+            val unsigned: UnsignedTransaction?
+            synchronized(draftLock) {
+                pending = pendingTransaction
+                pendingTransaction = null
+                unsigned = unsignedTransaction
+                unsignedTransaction = null
+                unsignedAccount = null
+            }
+            pending?.let { if (!disposePendingLocked(it)) allDisposed = false }
+            unsigned?.let { if (!disposeUnsignedLocked(it)) allDisposed = false }
+            allDisposed &&
+                !retainedPendingDisposals.hasFailures() &&
+                !retainedUnsignedDisposals.hasFailures()
         }
-        pending?.let(::disposePending)
-        unsigned?.let(::disposeUnsigned)
-    }
+
+    /** True while failed native disposal keeps a draft wrapper owned by this wallet. */
+    internal fun hasRetainedDraftDisposals(): Boolean =
+        retainedPendingDisposals.hasFailures() || retainedUnsignedDisposals.hasFailures()
 
     fun createSweepTransaction(
         dstAddr: String,
@@ -946,4 +1009,29 @@ internal inline fun untrustedLwsLogin(
     } finally {
         check(setUntrusted()) { "Could not restore untrusted LWS policy" }
     }
+}
+
+/**
+ * Retains draft wrappers whose native disposal failed until a later disposal attempt
+ * succeeds. Entries are compared by identity so a distinct replacement wrapper cannot
+ * release the wrong native owner.
+ */
+internal class RetainedDraftFailures<T : Any> {
+    private val entries = mutableListOf<T>()
+
+    @Synchronized
+    fun retain(draft: T) {
+        if (entries.none { it === draft }) entries.add(draft)
+    }
+
+    @Synchronized
+    fun markDisposed(draft: T) {
+        entries.removeAll { it === draft }
+    }
+
+    @Synchronized
+    fun snapshot(): List<T> = entries.toList()
+
+    @Synchronized
+    fun hasFailures(): Boolean = entries.isNotEmpty()
 }

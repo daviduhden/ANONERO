@@ -19,11 +19,26 @@ package dev.uhden.model
 
 import dev.uhden.AnonConfig
 import dev.uhden.model.node.Node
+import dev.uhden.network.NodeNetwork
 import timber.log.Timber
 import java.io.File
 import java.util.Locale
 
 private const val TAG = "WalletManager"
+
+/**
+ * Manager-level RPC/DNS helpers use wallet2's unpatched autodetect client. Authorize
+ * them only for an explicitly configured plain clearnet RPC endpoint, never for TLS,
+ * LWS, onion or I2P destinations.
+ */
+internal fun allowsManagerRpc(
+    node: Node,
+    lightWallet: Boolean = false,
+): Boolean {
+    val host = node.host.orEmpty()
+    return !lightWallet && host.isNotBlank() && !node.useTls &&
+        NodeNetwork.fromHost(host) == NodeNetwork.CLEARNET
+}
 
 // Backup restore may retry an old credential after a rejected open. Configuration
 // failures must abort that path, even if the acquired wallet closed successfully.
@@ -404,14 +419,26 @@ class WalletManager {
     private external fun closeJ(wallet: Wallet?): Boolean
 
     private fun closeNativeWallet(wallet: Wallet): Boolean {
+        if (wallet.hasRetainedDraftDisposals()) {
+            Timber.tag(TAG).w("Wallet close refused: draft disposal failed")
+            return false
+        }
         val closed = wallet.withListenerLifecycle { closeJ(wallet) }
         if (closed) wallet.invalidateBorrowedHandles()
         return closed
     }
 
+    private fun clearManagerRpcAuthorizationAfterClose() {
+        if (!clearManagerRpcAuthorization()) {
+            Timber.tag(TAG).e("Manager RPC authorization clear failed after close")
+        }
+    }
+
     private fun closeUnmanagedNative(wallet: Wallet): Boolean {
         wallet.disposePendingTransaction()
-        return closeNativeWallet(wallet)
+        val closed = closeNativeWallet(wallet)
+        if (closed) clearManagerRpcAuthorizationAfterClose()
+        return closed
     }
 
     fun close(wallet: Wallet): Boolean = close(wallet) {}
@@ -419,11 +446,15 @@ class WalletManager {
     internal fun close(
         wallet: Wallet,
         afterClose: () -> Unit,
-    ): Boolean =
-        managedWallet.close(wallet, afterClose) {
-            wallet.disposePendingTransaction()
-            closeNativeWallet(wallet)
-        }
+    ): Boolean {
+        val closed =
+            managedWallet.close(wallet, afterClose) {
+                wallet.disposePendingTransaction()
+                closeNativeWallet(wallet)
+            }
+        if (closed) clearManagerRpcAuthorizationAfterClose()
+        return closed
+    }
 
     fun isManagedWalletIdle(): Boolean = managedWallet.isIdle()
 
@@ -456,29 +487,55 @@ class WalletManager {
 
     // Call off the main thread: updates native wallet-manager daemon configuration and may
     // block in wallet2.
-    fun setDaemon(node: Node?) {
+    fun setDaemon(
+        node: Node?,
+        lightWallet: Boolean = false,
+    ) {
         if (node != null) {
             require(networkType === node.networkType) { "network type does not match" }
             val address = node.rpcUrl
-            setDaemonAddressJ(address)
+            try {
+                setDaemonAddressJ(address, allowsManagerRpc(node, lightWallet))
+            } catch (failure: Throwable) {
+                clearManagerRpcAuthorization()
+                daemonAddress = null
+                daemonUsername = ""
+                daemonPassword = ""
+                throw failure
+            }
             daemonAddress = address
             daemonUsername = node.username
             daemonPassword = node.password
             // The node address can identify the user's chosen server; do not persist it in logs.
             Timber.tag(TAG).i("setDaemon: configured")
         } else {
+            val cleared = clearManagerRpcAuthorization()
+            // Keep the Kotlin view consistent with the native authorization state even
+            // when the clear report fails; callers must still abort the offline route.
             daemonAddress = null
             daemonUsername = ""
             daemonPassword = ""
-            // Do not call setDaemonAddressJ("") here: wallet2 can block for many seconds
-            // while disconnecting. Callers take the wallet offline and configure a new
-            // endpoint before any following network use.
+            if (!cleared) {
+                throw IllegalStateException("Daemon authorization clear failed")
+            }
         }
     }
 
+    /** Revoke manager-level RPC/DNS authorization without changing stored Kotlin fields. */
+    internal fun clearManagerRpcAuthorization(): Boolean =
+        try {
+            clearDaemonAuthorizationJ()
+        } catch (_: Throwable) {
+            false
+        }
+
     fun getDaemonAddress(): String? = daemonAddress
 
-    private external fun setDaemonAddressJ(address: String)
+    private external fun setDaemonAddressJ(address: String, authorizeManagerRpc: Boolean)
+
+    // Nonblocking revocation: leaves the native manager address and wallet routes alone
+    // while gating manager-level RPC and DNS exports.
+    private external fun clearDaemonAuthorizationJ(): Boolean
 
     external fun getDaemonVersion(): Int
 
@@ -572,6 +629,9 @@ class WalletManager {
             val manager = instance
             check(manager?.isManagedWalletIdle() != false && manager?.unmanagedWallets?.isEmpty() != false) {
                 "Wallets must be closed before resetting their owner"
+            }
+            check(manager?.clearManagerRpcAuthorization() != false) {
+                "Daemon authorization clear failed"
             }
             instance = null
         }

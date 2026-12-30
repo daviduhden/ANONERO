@@ -29,6 +29,51 @@ import org.junit.Test
 
 class WalletStateSyncTest {
     @Test
+    fun `every native revocation runs despite failures`() {
+        for (failure in 0..3) {
+            val calls = mutableListOf<Int>()
+            val success =
+                revokeNetworkAccess(
+                    offline = {
+                        calls.add(1)
+                        check(failure != 1)
+                    },
+                    pause = {
+                        calls.add(2)
+                        check(failure != 2)
+                    },
+                    untrust = {
+                        calls.add(3)
+                        failure != 3
+                    },
+                )
+            assertEquals(listOf(1, 2, 3), calls)
+            assertEquals(failure == 0, success)
+        }
+    }
+
+    @Test
+    fun `invalid heights cannot confirm a full refresh`() {
+        assertFalse(validRefreshHeights(0, 0, false))
+        assertFalse(validRefreshHeights(0, 10, false))
+        assertFalse(validRefreshHeights(11, 10, false))
+        assertFalse(validRefreshHeights(-1, 10, true))
+        assertTrue(validRefreshHeights(0, 10, true))
+        assertTrue(validRefreshHeights(10, 10, false))
+    }
+
+    @Test
+    fun `rounded progress cannot confirm connection with a block remaining`() =
+        runBlocking {
+            val state = WalletState()
+            state.hasManagedWallet = { true }
+            state.syncUpdate(SyncProgress(1f, 1L))
+            assertTrue(state.isSyncing)
+            assertTrue(checkNotNull(state.syncProgress.first()).progress < 1f)
+            assertNull(state.connectionStatusValue)
+        }
+
+    @Test
     fun `light wallet scan clears progress on catch-up and invalid heights without granting connectivity`() =
         runBlocking {
             val state = WalletState()

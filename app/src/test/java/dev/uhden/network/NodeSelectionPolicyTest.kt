@@ -57,13 +57,15 @@ class NodeSelectionPolicyTest {
             )
         assertEquals(listOf("abc.onion"), onion.map { it.host })
 
-        val i2p = NodeSelectionPolicy.compatibleNodes(nodes, TransportConfig(mode = TransportMode.I2PD), NetworkType.NetworkType_Mainnet)
+        val i2p =
+            NodeSelectionPolicy
+                .compatibleNodes(nodes, TransportConfig(TransportMode.I2PD, "127.0.0.1", 1080), NetworkType.NetworkType_Mainnet)
         assertEquals(listOf("route.i2p"), i2p.map { it.host })
 
         val javaI2p =
             NodeSelectionPolicy.compatibleNodes(
                 nodes,
-                TransportConfig(mode = TransportMode.I2P_JAVA),
+                TransportConfig(TransportMode.I2P_JAVA, "127.0.0.1", 1080),
                 NetworkType.NetworkType_Mainnet,
             )
         assertEquals(listOf("route.i2p"), javaI2p.map { it.host })
@@ -75,6 +77,14 @@ class NodeSelectionPolicyTest {
                 NetworkType.NetworkType_Mainnet,
             )
         assertEquals(listOf("node.example.com"), clearnet.map { it.host })
+    }
+
+    @Test
+    fun `invalid routes reject even a matching TLS destination`() {
+        val invalid = TransportConfig(mode = TransportMode.CUSTOM_PROXY)
+        val candidate = node("node.example")
+        assertFalse(NodeSelectionPolicy.accepts(invalid, candidate, mainChain))
+        assertNull(NodeSelectionPolicy.select(listOf(candidate), invalid, mainChain, candidate))
     }
 
     @Test

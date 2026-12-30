@@ -17,10 +17,12 @@
 
 package dev.uhden.model
 
+import dev.uhden.ui.util.incomingBySubaddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,6 +104,18 @@ class CompatibilityModelsTest {
         assertTrue(larger.compareTo(first) < 0)
         assertTrue(first.compareTo(larger) > 0)
         assertEquals(0, first.compareTo(coin(amount = 10L, hash = "a")))
+    }
+
+    @Test
+    fun `subaddress totals preserve atomic amounts and isolate accounts`() {
+        val first = transaction(2, null, null)
+        val other = transaction(1, null, null).apply { addressIndex = 7 }
+        val outgoing = transaction(1, null, null).apply { direction = TransactionInfo.Direction.Direction_Out }
+        val rows = listOf(first, first, other, outgoing, first.copyWith(accountIndex = 1))
+        assertEquals(mapOf(4 to 2L, 7 to 1L), incomingBySubaddress(0, rows))
+        assertEquals(mapOf(4 to 1L), incomingBySubaddress(1, rows))
+        first.amount = Long.MAX_VALUE
+        assertThrows(ArithmeticException::class.java) { incomingBySubaddress(0, rows) }
     }
 
     private fun pendingPaymentAmount(payment: PendingPayment): List<SigningSummary.Destination>? = payment.review(0, Long.MAX_VALUE)
