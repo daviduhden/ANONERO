@@ -35,13 +35,17 @@ separate approvals.
 Never distribute through Google Play.
 
 Start with the [release record](../../../docs/reference/release-history.md).
-The checked-in gate selects `v2.5.1`, code 14. The earlier `v2.5.0`
-tag was never published as a release; do not reuse its tag or code.
-Verify publication status in the release record before dispatch. Later
-commits can carry these same Android version fields. Treat their source
-and CI evidence separately. Never dispatch Release to produce new
-binaries for an existing release. Check older inventories against the
-corresponding tag and release record.
+The checked-in gate selects `v2.5.2`, code 15; `v2.5.1` is the latest
+published release. The earlier `v2.5.0` tag was never published as a
+release; do not reuse its tag or code. Verify publication status in the
+release record before dispatch. Later commits can carry these same Android
+version fields. Treat their source and CI evidence separately. Never
+dispatch Release to produce new binaries for an existing release. Check
+older inventories against the corresponding tag and release record.
+A staged private draft whose source or packaged notices fail the
+[distribution checklist](../../../docs/development/validation.md#distribution-decision)
+must remain unpublished. Preserve the draft and immutable tag as evidence;
+resolve the gap in source and build under a new authorized version.
 
 ## Procedure
 
