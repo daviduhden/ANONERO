@@ -1,6 +1,6 @@
 # Receive, send and review payments
 
-These steps use [ANON and NERO 2.5.1](../reference/release-history.md).
+These steps use [ANON and NERO 2.5.2](../reference/release-history.md).
 ANON can spend. NERO can prepare an unsigned payment and may need
 [current key images](offline-signing.md#update-outputs-and-key-images)
 to recognize spends. Check the connection and sync status before relying

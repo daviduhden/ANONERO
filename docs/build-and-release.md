@@ -313,8 +313,9 @@ the run. Verify publisher identity through the APK signing certificate.
 ## Prepare a release
 
 Check the [release record](reference/release-history.md) first. The
-workflow currently expects `v2.5.2` and code 15 for the next release. Keep older
-published tags immutable. Use [Tests](#manual-ci) for later commits
+latest published release is `v2.5.2` (code 15), and the checked-in
+workflow gate expects those values. The next release must bump both. Keep
+older published tags immutable. Use [Tests](#manual-ci) for later commits
 until a new version is prepared. Keep development, release candidates
 and stable releases on `main`. Do not create a release branch or publish
 to Google Play.

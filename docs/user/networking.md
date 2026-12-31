@@ -1,6 +1,6 @@
 # Connect to a Monero node
 
-These steps follow [ANON and NERO 2.5.1](../reference/release-history.md).
+These steps follow [ANON and NERO 2.5.2](../reference/release-history.md).
 
 A **route** determines how the app connects. A **node** supplies blockchain
 data. An optional [Light Wallet Server (LWS)](light-wallet-server.md)

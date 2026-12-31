@@ -3,7 +3,7 @@
 If you suspect a payment already went through,
 [check its status](#submission-was-interrupted) before creating another
 one. If recovery is uncertain, keep the current app, wallet files and
-backups intact. The menu names here refer to version 2.5.1.
+backups intact. The menu names here refer to version 2.5.2.
 
 ## The wallet stays offline
 

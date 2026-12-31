@@ -1,6 +1,6 @@
 # Native Light Wallet Server client
 
-This page describes the client in the **2.5.1 source**. See
+This page describes the client in the **2.5.2 source**. See
 [Use a Light Wallet Server](../user/light-wallet-server.md) for
 version 2.4.0 setup and consent. The
 [paired dependency record](dependencies.md#paired-monero-and-lws-update)

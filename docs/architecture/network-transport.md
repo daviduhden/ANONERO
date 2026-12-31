@@ -4,12 +4,12 @@ A transport chooses the route. A full Monero RPC node or a light
 wallet server (LWS) handles requests at the destination. Both backends
 use the same transport policy.
 
-This reference describes the **2.5.1 source**. For the published
+This reference describes the **2.5.2 source**. For the published
 [2.4.0 release](../reference/release-history.md), follow the
 [node](../user/networking.md) and [LWS](../user/light-wallet-server.md)
 guides. Check these differences when evaluating upgrades.
 
-| Decision | Version 2.4.0 | 2.5.1 |
+| Decision | Version 2.4.0 | 2.5.2 |
 | --- | --- | --- |
 | RPC daemon trust | Enabled on connection to a full node | Disabled on initialization and reconnect. [Key image import](#full-rpc-node) requests temporary trust. |
 | Incomplete LWS settings | Can load as disabled and permit a saved RPC node | [Session loading](#light-wallet-server) blocks both backends until an explicit choice. |
@@ -118,7 +118,7 @@ With LWS disabled and a blank RPC host, startup skips acquisition.
 With a nonempty RPC host, startup can start Tor or probe a proxy
 **before** checking the RPC node and considering a replacement.
 Rejecting a node therefore does not imply that the provider was
-never contacted. The diagram shows the 2.5.1 trust settings.
+never contacted. The diagram shows the 2.5.2 trust settings.
 
 | Decision | Source |
 | --- | --- |
@@ -181,7 +181,7 @@ for an online session. If applying an online route fails partway
 through, `applyEndpoint` tries to restore both proxy settings.
 The transport lock protects the applied route and embedded recovery
 state. On failed rollback, 2.4.0 attempts to pause refresh and set
-offline mode. The 2.5.1 source also records a session fault
+offline mode. The 2.5.2 source also records a session fault
 and requires a fresh authenticated open.
 
 Startup with no endpoint takes a separate path.

@@ -4,7 +4,7 @@
 
 ## Use the wallet
 
-The wallet guides describe the [published 2.5.1 apps](reference/release-history.md).
+The wallet guides describe the [published 2.5.2 apps](reference/release-history.md).
 Check [what changed in your version](../CHANGELOG.md). Architecture
 and build guides describe the matching source tree; newer commits can differ
 from a downloaded APK.

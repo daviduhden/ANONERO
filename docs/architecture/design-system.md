@@ -5,7 +5,7 @@ identify the app. A view-only wallet can prepare an unsigned payment,
 so the presence of a send form does not imply signing authority. Keep
 the role check in the wallet operation as well as the screen.
 
-This page describes the 2.5.1 source tree, including the wallet dashboard,
+This page describes the 2.5.2 source tree, including the wallet dashboard,
 separate history tab and OLED preference. Source structure alone gives no
 evidence of runtime layout, contrast or screen reader behavior.
 

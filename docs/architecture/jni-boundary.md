@@ -4,7 +4,7 @@ Kotlin declares calls to the Monero wallet API as `external` methods.
 The C++ adapter in [anonero.cpp](../../app/src/main/cpp/anonero.cpp) and
 [anonero.h](../../app/src/main/cpp/anonero.h) exports C symbols named
 `Java_dev_uhden_*`. These names follow Kotlin's package hierarchy across
-both Android application IDs. This page describes **2.5.1 source**.
+both Android application IDs. This page describes **2.5.2 source**.
 The [release history](../reference/release-history.md) identifies
 the revisions covered by published artifacts.
 
@@ -36,7 +36,7 @@ To follow a call, start at the Kotlin wrapper, find the export in
 [anonero.cpp](../../app/src/main/cpp/anonero.cpp) by class and method,
 then identify who owns the result.
 
-| Operation | Entry points in the 2.5.1 source | What to check |
+| Operation | Entry points in the 2.5.2 source | What to check |
 | --- | --- | --- |
 | Display history | `Wallet.getHistoryJ` and [TransactionHistory.refreshJ](../../app/src/main/java/dev/uhden/model/TransactionHistory.kt) | The handle belongs to the wallet. Filter the snapshot for the selected account and recheck it after loading notes. |
 | Freeze or thaw | `Wallet.getCoinsJ` and [Coins.changeFrozen](../../app/src/main/java/dev/uhden/model/Coins.kt) | Refresh before and after `setFrozenJ` or `thawJ`. Match one eligible output from the displayed account each time. |

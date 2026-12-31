@@ -2,7 +2,7 @@
 
 **Plan the broadcast before starting.** Signing authorizes a payment.
 Broadcasting sends it to the network. In
-[ANON and NERO 2.5.1](../reference/release-history.md), neither app
+[ANON and NERO 2.5.2](../reference/release-history.md), neither app
 accepts a signed transaction file for relay. Confirm that a separate
 tool you trust can read the signed result, show you the transaction
 and submit it. If you cannot verify and submit the result, stop before

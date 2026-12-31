@@ -1,7 +1,7 @@
 # Set up ANON or NERO
 
 Start with a [verified installation](getting-started.md). These steps
-use the English screens in version 2.5.1. Choose a private space away
+use the English screens in version 2.5.2. Choose a private space away
 from cameras and screen sharing. A keyboard that records what you type
 can capture recovery information.
 
@@ -30,7 +30,7 @@ interrupted.
 For an online wallet, choose a [route and compatible node](networking.md)
 before setup. The default route uses embedded Tor with an onion node.
 The wallet can contact this full node before you open Settings. In
-2.5.1 starts full nodes untrusted; key-image import asks for explicit one-time trust. NERO requires a node during setup
+2.5.2 starts full nodes untrusted; key-image import asks for explicit one-time trust. NERO requires a node during setup
 even if you plan to [use LWS](light-wallet-server.md). Choose an
 operator you trust and check the complete RPC address and port.
 

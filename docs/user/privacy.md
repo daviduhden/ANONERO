@@ -1,6 +1,6 @@
 # Protect the wallet on your device
 
-These steps use the English screens in version 2.5.1. Hiding an amount
+These steps use the English screens in version 2.5.2. Hiding an amount
 from someone nearby has no effect on what a node or
 [light wallet server](light-wallet-server.md) can learn. The
 [threat model](../security/threat-model.md) explains the limits.
@@ -61,7 +61,7 @@ external camera may still observe sensitive content. Notification
 timing, the app icon and earlier previews can reveal activity. Check
 the notification after enabling stealth. Android can delay or reject
 an update. [Retries during synchronization](../../CHANGELOG.md#251)
-are included in version 2.5.1.
+are included since version 2.5.1.
 
 Wallet copy buttons mark clipboard entries sensitive. After 60 seconds
 the app tries to remove its own copy. **Locking or wiping can clear the

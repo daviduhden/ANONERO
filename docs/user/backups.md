@@ -5,7 +5,7 @@ The encrypted file contains sensitive wallet data, including recovery
 words. Anyone who can open the archive can read those words. Store the
 password separately and keep the original file under your control.
 
-These steps use [ANON 2.5.1](../reference/release-history.md). Only
+These steps use [ANON 2.5.2](../reference/release-history.md). Only
 ANON's main wallet offers file backup. Keep the
 [decoy wallet's](privacy.md#set-up-a-decoy-in-anon) own seed and
 passphrase separately. To recover NERO,

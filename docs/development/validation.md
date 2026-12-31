@@ -55,7 +55,7 @@ cover native hardware behavior.
 | Profile switch, route apply, reconnect and wipe | Keep service choice per profile. An ordering preference alone must not replace the live route. Check trust and sync cleanup on failure and guard close against overlapping calls. |
 | VPN loss, replacement or registration failure | No direct fallback or stale authorization. Check the retry on later authorization and the effects of app exclusion. |
 | Offline signer at startup and after settings changes | No traffic without an applied route. Check automatic selection with an empty host and a compatible catalog. Keep a signing device physically disconnected. |
-| Legacy node in an archive | For the 2.5.1 reader, require validated untrusted catalog candidates only, no restored credentials, active endpoint or LWS consent. Verify the [older behavior](../security/threat-model.md#network-settings-in-a-restored-wallet) separately. |
+| Legacy node in an archive | For the 2.5.2 reader, require validated untrusted catalog candidates only, no restored credentials, active endpoint or LWS consent. Verify the [older behavior](../security/threat-model.md#network-settings-in-a-restored-wallet) separately. |
 | Lock overlay, open dialogs/sheets, Back/TalkBack and seed-load failure | No underlying interaction while locked, no dialog above the overlay, and no seed confirmation without a loaded seed. |
 | Restore preview, duplicate submit, outside tap and process death | Allow at most one extraction. A live recreation must not replay it. After process loss, reject stale picker results and require a fresh authorized action. |
 | Backup migration, low disk space, interrupted restore, failed close | Original recovery material remains available. No plaintext export or profile substitution. |

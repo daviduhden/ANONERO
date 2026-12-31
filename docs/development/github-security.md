@@ -40,7 +40,7 @@ gh api "$repo/rulesets" --paginate --jq '.[] | {id,name,target,enforcement}'
    Inspect the conditions, bypass list and enforcement of each
    applicable ruleset. Protect `main` and release tags against deletion
    and forced updates. Check the exact next tag and existing tags such
-   as `refs/tags/v2.5.1`. A ruleset name cannot establish coverage.
+   as `refs/tags/v2.5.2`. A ruleset name cannot establish coverage.
 4. Review allowed actions and full-length commit pins. If the policy
    selects individual actions, inspect
    `gh api "$repo/actions/permissions/selected-actions"`. Compare the
