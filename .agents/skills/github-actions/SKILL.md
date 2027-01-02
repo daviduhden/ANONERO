@@ -100,7 +100,10 @@ AGP's buildscript, lint, model and tooling configurations.
   security updates. Keep the root build file free of contiguous
   `com.android.tools.build:gradle`, `com.android.application` or
   `com.android.library` markers so autobuild runs `testClasses` instead of
-  `assemble`, which needs prebuilt native archives.
+  `assemble`, which needs prebuilt native archives. After an owner-approved
+  default-setup change, wait for the CodeQL Setup validation run and read
+  the language list back; a failed validation leaves the previous list in
+  place.
 - Reconcile Dependabot with the [manual inputs](../../../docs/development/github-security.md#dependabot-scope-decisions).
   Keep Dependency Review read-only and vulnerability-only. Record both
   comparison commits. Before release, verify one reviewed Bouncy Castle
