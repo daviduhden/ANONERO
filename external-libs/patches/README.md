@@ -1,7 +1,7 @@
 # ANONERO Monero wallet-API patch series
 
 These patches extend the official Monero wallet API used by ANONERO's
-JNI adapter. [apply.sh](apply.sh) applies 0001–0008 and 0011–0012 in
+JNI adapter. [apply.sh](apply.sh) applies 0001–0008, 0011–0012 and 0014 in
 lexical order with `git apply --index` against the pinned tree.
 Intermediate blob hashes from patch development may be absent from a
 shallow checkout. A rejected hunk stops the build. The
@@ -145,7 +145,7 @@ sync with the exclusions in `apply.sh`.
 ## Validation
 
 The early `CoinsInfo`, `viewOnlyBalance` and TLS markers can survive
-changes to later patches. The helper also checks 0011 and 0012 in
+changes to later patches. The helper also checks 0011, 0012 and 0014 in
 reverse against the index. A checkout prepared for 2.4.0 can fail
 this check after the full-node trust change. Use a fresh checkout of
 the pinned tree to preserve any local changes in the old one.
@@ -174,8 +174,6 @@ paths and coordinates access to wallet snapshots. In the unreleased
 source, `WalletImpl::doInit` passes false for daemon trust for both
 RPC and LWS, skips address locality checks and selects the remote
 refresh interval. This differs from [2.4.0](../../docs/reference/release-history.md).
-The Android [key image import path](../../docs/architecture/network-transport.md#full-rpc-node)
-can still request temporary trust for a full node.
 
 [0012](0012-lws-outputs.patch) adapts wallet2 login, scan, output
 validation, fees, ring requests and submission. It revokes LWS
@@ -186,3 +184,16 @@ for response limits and the scope of the Linux fixture.
 Both contain local Apache-2.0 changes against BSD-3-Clause Monero
 sources. Preserve all upstream notices. The reader has a separate
 [binary notice](../../app/src/main/assets/licenses/monero-lws.txt).
+
+## One-time key image import
+
+[0014](0014-approved-key-image-import.patch) adds the nonvirtual
+`Wallet::importApprovedKeyImages` to the pinned wallet API. Upstream
+file import requires wallet-wide daemon trust. The Android
+[approval](../../docs/architecture/network-transport.md#full-rpc-node)
+authorizes one file for the displayed full node. The new method checks
+the native URL, online state and view-only role under the existing
+snapshot lock, then calls the same wallet2 file importer without
+changing trust. Both import RPCs check offline state under the daemon
+lock. The original file and UR entry points retain their trust checks.
+This project patch is Apache-2.0. Preserve Monero's BSD-3-Clause notices.

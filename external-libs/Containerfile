@@ -86,6 +86,7 @@ COPY monero/ /src/
 # host patch step also checks the TLS-specific marker before this copy.
 RUN grep -q "struct CoinsInfo" /src/src/wallet/api/wallet2_api.h \
  && grep -q "viewOnlyBalance" /src/src/wallet/api/wallet2_api.h \
+ && grep -q "Wallet::importApprovedKeyImages" /src/src/wallet/api/wallet.cpp \
  || { echo "Monero API patches are missing; run 'make patches' first" >&2; exit 1; }
 # Apply once per fresh source copy, after the nested bc-ur checkout. Check
 # complete files to reject context drift and partial dependency updates.

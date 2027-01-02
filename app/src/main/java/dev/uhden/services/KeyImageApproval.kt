@@ -30,17 +30,16 @@ internal class KeyImageApproval(
     private val used = AtomicBoolean()
 
     fun importOnce(
-        setTrusted: (Boolean) -> Boolean,
+        ensureUntrusted: () -> Boolean,
         onResetFailure: () -> Unit,
-        read: () -> String?,
+        read: (String) -> String?,
     ): String? {
-        check(used.compareAndSet(false, true) && current())
+        check(used.compareAndSet(false, true) && endpoint.isNotBlank() && current())
         try {
-            check(setTrusted(true) && current())
-            return read()
+            check(ensureUntrusted() && current())
+            return read(endpoint)
         } finally {
-            // Even a failed trust readback can follow a successful native write.
-            if (!runCatching { setTrusted(false) }.getOrDefault(false)) {
+            if (!runCatching { ensureUntrusted() }.getOrDefault(false)) {
                 onResetFailure()
                 error("Could not restore daemon trust policy")
             }

@@ -17,6 +17,7 @@
 
 package dev.uhden.model
 
+import dev.uhden.services.KeyImageApproval
 import timber.log.Timber
 import java.io.File
 
@@ -278,7 +279,7 @@ class Wallet {
 
     private external fun getConnectionStatusJ(): Int
 
-    /** Returns true only when wallet2's trust readback matches [trusted]. */
+    /** JNI accepts only false and checks the resulting wallet2 trust state. */
     external fun setTrustedDaemon(trusted: Boolean): Boolean
 
     external fun setOffline(offline: Boolean)
@@ -754,6 +755,24 @@ class Wallet {
 
     // JNI returns "Imported" on success or a fixed status message for failure.
     external fun importKeyImages(filename: String?): String?
+
+    internal fun importApprovedKeyImages(
+        filename: String,
+        approval: KeyImageApproval,
+        onResetFailure: () -> Unit,
+    ): String? =
+        approval.importOnce(
+            ensureUntrusted = { WalletManager.instance?.wallet === this && setTrustedDaemon(false) },
+            onResetFailure = onResetFailure,
+        ) { endpoint ->
+            check(WalletManager.instance?.wallet === this && isInitialized && !isLightWallet)
+            importApprovedKeyImagesJ(filename, endpoint)
+        }
+
+    private external fun importApprovedKeyImagesJ(
+        filename: String,
+        approvedDaemon: String,
+    ): String?
 
     fun loadUnsignedTransaction(inputFile: String?): UnsignedTransaction? {
         // Load and validate the replacement before discarding an existing draft. A

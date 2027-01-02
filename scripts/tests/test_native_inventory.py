@@ -29,6 +29,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class NativePatchGuardTest(unittest.TestCase):
+    def test_key_image_approval_preserves_untrusted_state_and_checks_both_rpcs(self):
+        patches = ROOT / "external-libs/patches"
+        name = "0014-approved-key-image-import.patch"
+        patch = (patches / name).read_text(encoding="utf-8")
+        self.assertIn(name, (patches / "apply.sh").read_text(encoding="utf-8"))
+        self.assertIn("Wallet::importApprovedKeyImages", patch)
+        self.assertIn("core.get_daemon_address() != daemon_address", patch)
+        self.assertIn("!core.watch_only()", patch)
+        self.assertIn("core.light_wallet() || core.is_trusted_daemon() || core.is_offline()", patch)
+        self.assertIn("impl->checkBackgroundSync(", patch)
+        self.assertNotIn("set_trusted_daemon(", patch)
+        self.assertNotIn("setTrustedDaemon(", patch)
+        self.assertEqual(patch.count("core.import_key_images("), 1)
+        self.assertEqual(patch.count("+      THROW_WALLET_EXCEPTION_IF(m_offline,"), 2)
+
     def test_patch_application_stays_direct_and_checks_commit_ur(self):
         apply = (ROOT / "external-libs/patches/apply.sh").read_text(encoding="utf-8")
         self.assertNotIn("--3way", apply)

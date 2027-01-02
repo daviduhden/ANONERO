@@ -162,10 +162,10 @@ Keep seeds and node credentials out of previews and QR dialogs.
   preserve single submission.
 - Require a connected full node for key-image import. Keep the
   scanner closed in LWS mode. Verify one decision for the displayed
-  endpoint, route, profile and session. Treat daemon trust as wallet
-  wide. Check concurrent native refresh, reset on every exit and
-  revocation if reset fails. A Kotlin lock alone cannot prove that
-  native refresh observed only the intended trust state.
+  endpoint, route, profile and session. Only the approved native
+  method may use that decision. Keep wallet-wide trust disabled.
+  Check concurrent native refresh, reset on every exit and revocation
+  if reset fails.
 - Trace each direction in the [offline exchange](../../../docs/user/offline-signing.md).
   Reject incompatible roles before mutating a wallet. Recipient
   scanners must reject UR transaction imports. After explicit imports,

@@ -192,9 +192,11 @@ exercise failures that a normal device walkthrough can miss.
   disconnection.
 - [ ] Check key image approval against the actual RPC URL, account,
   wallet and applied route. Race lock, native refresh, endpoint change
-  and cancellation before and during import. Verify revocation on every
-  exit and the fault path when clearing daemon trust fails. Observe what
-  the daemon receives even when the Kotlin operation is canceled.
+  and cancellation before and during import. Confirm trust remains
+  disabled throughout. Reject mismatched native URLs, signing wallets,
+  LWS and background sessions. Verify revocation before each RPC and
+  the fault path on failed trust reset. Observe what the daemon receives
+  even when the Kotlin operation is canceled.
 - [ ] Exercise embedded Tor crash/restart,
   rapid stop/start, stale listener callbacks, rejection of non-loopback
   listeners and invalid ports,

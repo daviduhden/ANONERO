@@ -85,6 +85,8 @@ class NativeHandleFailureTest {
         assertFalse(invalidWallet.setPassword("synthetic-password"))
         assertFalse(invalidWallet.store())
         assertFalse(invalidWallet.setTrustedDaemon(true))
+        assertFalse(invalidWallet.setTrustedDaemon(false))
+        assertEquals("Wallet is unavailable", invalidWallet.importKeyImages("synthetic-import"))
         assertFalse(invalidWallet.setProxy("socks5://127.0.0.1:9050"))
         assertFalse(invalidWallet.clearProxy())
         assertFalse(invalidWallet.setUserNote("synthetic-tx", "synthetic note"))

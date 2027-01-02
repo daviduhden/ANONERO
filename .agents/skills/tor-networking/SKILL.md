@@ -80,10 +80,11 @@ Keep wallet discovery in `MainActivity` independent of provider startup.
   reset or `setDaemon(null)` without a blocking empty-address write.
   Confirm former-endpoint traffic on both ABIs before relying on it.
 - Keep full-node and LWS initialization untrusted, including after
-  reconnect. A catalog label affects ranking only. Review temporary
-  [key image trust](../../../docs/architecture/network-transport.md#full-rpc-node)
+  reconnect. A catalog label affects ranking only. Review one-time
+  [key image approval](../../../docs/architecture/network-transport.md#full-rpc-node)
   against the displayed credential-free URL, exact owner and live
-  authorization. Check native refresh overlap and reset failures.
+  authorization. Keep wallet-wide trust disabled. Check native refresh
+  overlap and reset failures.
 - Do not add a connection, DNS resolver, download or HTTP client
   outside the selected route. An external browser uses its own
   settings. Preserve the explicit warning and confirmation for

@@ -11,7 +11,7 @@ guides. Check these differences when evaluating upgrades.
 
 | Decision | Version 2.4.0 | 2.5.2 |
 | --- | --- | --- |
-| RPC daemon trust | Enabled on connection to a full node | Disabled on initialization and reconnect. [Key image import](#full-rpc-node) requests temporary trust. |
+| RPC daemon trust | Enabled on connection to a full node | Disabled during initialization, reconnect and [key image import](#full-rpc-node). |
 | Incomplete LWS settings | Can load as disabled and permit a saved RPC node | [Session loading](#light-wallet-server) blocks both backends until an explicit choice. |
 | Profile reuse | A surviving approval may authorize an earlier server for a different wallet | [Provisioning](overview.md#creating-a-new-profile) clears the profile's earlier LWS settings. |
 | Restore of a compatible legacy node | May restore an active node and RPC credentials | Optional [catalog candidates](#full-rpc-node) without credentials. Later automatic selection can still connect. |
@@ -240,12 +240,14 @@ still set. An operator can still misreport chain state or log requests.
 During key image import, the scanner displays the RPC URL without
 credentials. `KeyImageApproval` checks the account, wallet, profile,
 authorization, endpoint and proxy binding for one approved import.
-It requests trust inside the wallet network lock and tries to clear
-it in `finally`. Failed reset faults the session and triggers route
-revocation. Native init and LWS login reset trust and offline state on
-failure paths. The trust flag still belongs to the whole native wallet.
-Isolation from concurrent refresh remains unverified. The Kotlin lock
-and single-use approval cannot establish native thread isolation.
+Under the wallet network lock, the importer verifies untrusted state
+before the call and in `finally`. Failed reset faults the session and
+triggers route revocation. Patch
+[0014](../../external-libs/patches/0014-approved-key-image-import.patch)
+requires an exact match to the native RPC URL for this import. It
+leaves the wallet-wide trust flag off and checks offline state at both
+RPCs. A request already in flight can still reach the approved node.
+Native init and LWS login reset trust and offline state on failure.
 Height readbacks use checked JNI wrappers that distinguish a failed
 read (`-1`) from a valid zero scan height.
 

@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2026, David Uhden Collado
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+# Authorize one watch-only RPC import without changing wallet-wide daemon trust.
+
+diff --git a/src/wallet/api/wallet2_api.h b/src/wallet/api/wallet2_api.h
+--- a/src/wallet/api/wallet2_api.h
++++ b/src/wallet/api/wallet2_api.h
+@@ -993,4 +993,6 @@
+     virtual bool importKeyImages(const std::string &filename) = 0;
+     virtual bool importKeyImagesUR(const std::string &input) = 0;
+-
++    // The caller must obtain fresh consent for this exact full-node URL.
++    bool importApprovedKeyImages(const std::string &filename, const std::string &daemon_address);
++
+     /*!
+diff --git a/src/wallet/api/wallet.h b/src/wallet/api/wallet.h
+--- a/src/wallet/api/wallet.h
++++ b/src/wallet/api/wallet.h
+@@ -279,4 +279,5 @@
+     friend class AddressBookImpl;
+     friend class CoinsImpl;
++    friend bool Wallet::importApprovedKeyImages(const std::string &, const std::string &);
+     friend class SubaddressImpl;
+     friend class SubaddressAccountImpl;
+diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
+--- a/src/wallet/api/wallet.cpp
++++ b/src/wallet/api/wallet.cpp
+@@ -1517,8 +1517,34 @@
+         setStatusError(tr("Failed to decode UR payload"));
+         return "";
+     }
+     return "";
+ }
+-
++
++bool Wallet::importApprovedKeyImages(const string &filename, const string &daemon_address)
++{
++    auto *impl = dynamic_cast<WalletImpl *>(this);
++    if (!impl || !impl->m_wallet || filename.empty() || daemon_address.empty())
++        return false;
++
++    auto &core = *impl->m_wallet;
++    boost::lock_guard<boost::recursive_mutex> snapshot(core.m_lws_snapshot_mutex);
++    if (impl->checkBackgroundSync("cannot import key images") || !core.watch_only() ||
++        core.light_wallet() || core.is_trusted_daemon() || core.is_offline() ||
++        core.get_daemon_address() != daemon_address)
++        return false;
++
++    try
++    {
++        uint64_t spent = 0, unspent = 0;
++        core.import_key_images(filename, spent, unspent);
++        return !core.is_offline() && !core.is_trusted_daemon();
++    }
++    catch (const std::exception &)
++    {
++        impl->setStatusError("Key image import failed");
++        return false;
++    }
++}
++
+ bool WalletImpl::importKeyImages(const string &filename)
+ {
+diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -14613,8 +14613,9 @@
+   {
+     PERF_TIMER(import_key_images_RPC);
+     {
+       const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++      THROW_WALLET_EXCEPTION_IF(m_offline, error::wallet_internal_error, "Key image request canceled while offline");
+       uint64_t pre_call_credits = m_rpc_payment_state.credits;
+       req.client = get_client_signature();
+       bool r = epee::net_utils::invoke_http_json("/is_key_image_spent", req, daemon_resp, *m_http_client, rpc_timeout);
+       THROW_ON_RPC_RESPONSE_ERROR_GENERIC(r, {},  daemon_resp, "is_key_image_spent");
+@@ -14703,7 +14704,8 @@
+     PERF_TIMER_START(import_key_images_E);
+     {
+       const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
++      THROW_WALLET_EXCEPTION_IF(m_offline, error::wallet_internal_error, "Key image request canceled while offline");
+       gettxs_req.client = get_client_signature();
+       uint64_t pre_call_credits = m_rpc_payment_state.credits;
+       bool r = epee::net_utils::invoke_http_json("/gettransactions", gettxs_req, gettxs_res, *m_http_client, rpc_timeout);
+       THROW_ON_RPC_RESPONSE_ERROR_GENERIC(r, {}, gettxs_res, "gettransactions");

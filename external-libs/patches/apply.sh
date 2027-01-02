@@ -92,9 +92,9 @@ EOF
     done
 fi
 
-for patch in "$PWD"/001[12]-*.patch; do
+for patch in "$PWD"/001[12]-*.patch "$PWD"/0014-approved-key-image-import.patch; do
     git -C "$MONERO" apply --reverse --check --index "$patch" || {
-        echo "Missing or stale native LWS patch. Use a fresh pinned checkout." >&2
+        echo "Missing or stale wallet API patch. Use a fresh pinned checkout." >&2
         exit 1
     }
 done

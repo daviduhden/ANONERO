@@ -473,14 +473,15 @@ you trust for this operation. Light sessions require untrusted state.
 The 2.5.2 path initializes both modes as untrusted. For a key
 image import, `KeyImageApproval` checks the displayed RPC target,
 current owner, live route and applied proxy state. One approval can be
-consumed once. Under the wallet network lock, the importer attempts
-to enable trust for the read and reset it in a `finally` block. Reset
-failure faults the session and requests route revocation. Native
-initialization and LWS login reset trust and offline state on failure
-paths. The trust flag is still wallet-wide, and the Kotlin lock alone
-cannot exclude concurrent wallet2 refresh during this interval. Verify
-that boundary under refresh, cancellation and reconnection before
-relying on isolation.
+consumed once. The native importer checks the approved RPC URL,
+view-only role and online state under the snapshot lock. It leaves
+wallet-wide trust disabled during the import. The Kotlin caller checks
+that policy before the call and in `finally`. Reset failure faults the
+session and requests route revocation. Each import RPC checks offline
+state under the daemon lock. Revocation cannot recall a request already
+sent. Verify concurrent refresh, cancellation and reconnection on
+devices. Native initialization and LWS login reset trust and offline
+state on failure paths.
 
 ### Native LWS trust and recovery
 

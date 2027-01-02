@@ -142,5 +142,6 @@ the provider options. Removing an inactive entry asks for confirmation.
 Full nodes start without automatic trust. **Trust this node for one
 import?** displays the RPC endpoint before key-image import. Check the full
 address and operator before choosing **Trust once and import**. Cancel if
-either is unexpected. The prompt cannot guarantee that concurrent wallet
-operations are isolated from the temporary trust change.
+either is unexpected. Approval covers this import only. The wallet
+keeps automatic trust disabled during the import. The operator can
+still link the outputs it checks.

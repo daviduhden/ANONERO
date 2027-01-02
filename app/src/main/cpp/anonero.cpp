@@ -1908,12 +1908,11 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_setTrustedDaemon(JNIEnv *
                                                                         jobject instance,
                                                                         jboolean arg) {
     Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-    if (wallet == nullptr)
+    if (wallet == nullptr || arg != JNI_FALSE)
         return JNI_FALSE;
     try {
-        const bool trusted = arg == JNI_TRUE;
-        wallet->setTrustedDaemon(trusted);
-        return wallet->trustedDaemon() == trusted ? JNI_TRUE : JNI_FALSE;
+        wallet->setTrustedDaemon(false);
+        return wallet->trustedDaemon() ? JNI_FALSE : JNI_TRUE;
     } catch (...) {
         return JNI_FALSE;
     }
@@ -2594,8 +2593,8 @@ JNIEXPORT jboolean JNICALL Java_dev_uhden_model_Wallet_exportKeyImages(JNIEnv *e
 
 // Reject concurrent key-image imports so wallet2 is never re-entered; the atomic guard
 // is reset on every exit path. Status strings are matched as fixed tokens by Kotlin.
-JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importKeyImages(JNIEnv *env, jobject instance,
-                                                                      jstring filename) {
+static jstring importKeyImagesFromFile(JNIEnv *env, jobject instance, jstring filename,
+                                       jstring approvedDaemon) {
     static std::atomic<bool> isImportKeyImagesLocked{false};
     bool expected = false;
     if (!isImportKeyImagesLocked.compare_exchange_strong(expected, true)) {
@@ -2609,14 +2608,38 @@ JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importKeyImages(JNIEnv *en
     if (inputFile.get() == nullptr) {
         return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Import file is unavailable");
     }
-    try {
-        Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
-        if (wallet == nullptr)
-            return env->NewStringUTF("Wallet is unavailable");
-        const bool success = wallet->importKeyImages(inputFile.get());
-        return env->NewStringUTF(success ? "Imported" : "Key image import failed");
-    } catch (...) {
+    ScopedUtfChars endpoint(env, approvedDaemon);
+    if (approvedDaemon != nullptr && endpoint.get() == nullptr) {
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Key image import failed");
+    }
+    Monero::Wallet *wallet = getHandle<Monero::Wallet>(env, instance);
+    if (wallet == nullptr)
+        return env->NewStringUTF("Wallet is unavailable");
+    if (wallet->trustedDaemon())
         return env->NewStringUTF("Key image import failed");
+    const bool success = approvedDaemon == nullptr
+                             ? wallet->importKeyImages(inputFile.get())
+                             : wallet->importApprovedKeyImages(inputFile.get(), endpoint.get());
+    return env->NewStringUTF(success ? "Imported" : "Key image import failed");
+}
+
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importKeyImages(JNIEnv *env, jobject instance,
+                                                                      jstring filename) {
+    try {
+        return importKeyImagesFromFile(env, instance, filename, nullptr);
+    } catch (...) {
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Key image import failed");
+    }
+}
+
+JNIEXPORT jstring JNICALL Java_dev_uhden_model_Wallet_importApprovedKeyImagesJ(
+    JNIEnv *env, jobject instance, jstring filename, jstring approvedDaemon) {
+    try {
+        if (approvedDaemon == nullptr)
+            return env->NewStringUTF("Key image import failed");
+        return importKeyImagesFromFile(env, instance, filename, approvedDaemon);
+    } catch (...) {
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("Key image import failed");
     }
 }
 

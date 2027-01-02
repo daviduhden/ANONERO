@@ -161,9 +161,10 @@ interoperability and routing evidence separately from the isolated codec.
   Include substitution and multiple-transaction fixtures in CI.
 - In NERO, check unknown key images before enforcing a view-only balance.
   Recheck the actual full-node target before the approved import.
-  Reset native trust after every attempt. A one-use approval does not
-  isolate a wallet-wide flag from concurrent native refresh. Review
-  that risk independently. Refresh after import before resubmission.
+  Consume the decision once and compare the native RPC URL under the
+  snapshot lock. Keep wallet-wide trust disabled and verify reset
+  after every attempt. Check concurrent native refresh independently.
+  Refresh after import before resubmission.
 - On Receive, issue a fresh address for a new request. Keep the selected
   index stable across recomposition and live-entry recreation without
   persisting a private payment request. Reject callbacks for old owners.

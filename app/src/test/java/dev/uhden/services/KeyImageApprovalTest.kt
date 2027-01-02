@@ -26,52 +26,84 @@ class KeyImageApprovalTest {
     @Test
     fun approvalCannotBeReused() {
         val target = KeyImageApproval("fixture") { true }
-        val changes = mutableListOf<Boolean>()
+        val events = mutableListOf<String>()
 
-        fun runImport() = target.importOnce(changes::add, { error("Unexpected fault") }) { "imported" }
+        fun runImport() =
+            target.importOnce({ events.add("clear") }, { error("Unexpected fault") }) { endpoint ->
+                events.add(endpoint)
+                "imported"
+            }
         assertEquals("imported", runImport())
         assertThrows(IllegalStateException::class.java) { runImport() }
-        assertEquals(listOf(true, false), changes)
+        assertEquals(listOf("clear", "fixture", "clear"), events)
     }
 
     @Test
-    fun staleRouteCannotImportEvenWhenTrustWasJustSet() {
+    fun staleRouteCannotImportAfterNativePreflight() {
         var current = true
-        val changes = mutableListOf<Boolean>()
+        var clears = 0
         val target = KeyImageApproval("fixture") { current }
         assertThrows(IllegalStateException::class.java) {
             target.importOnce({
                 current = false
-                changes.add(it)
+                clears++
+                true
             }, { error("Unexpected fault") }) { throw AssertionError() }
         }
-        assertEquals(listOf(true, false), changes)
+        assertEquals(2, clears)
     }
 
     @Test
-    fun failedImportRestoresTrustAndFailedResetFaultsSession() {
+    fun failedImportRechecksUntrustedStateAndFailedResetFaultsSession() {
         for (reset in listOf(true, false)) {
             var fault = false
-            val changes = mutableListOf<Boolean>()
+            var clears = 0
+            var imported = false
             val target = KeyImageApproval("fixture") { true }
             assertThrows(IllegalStateException::class.java) {
                 target.importOnce({
-                    changes.add(it)
-                    it || reset
-                }, { fault = true }) { error("Import failed") }
+                    ++clears == 1 || reset
+                }, { fault = true }) {
+                    imported = true
+                    error("Import failed")
+                }
             }
+            assertTrue(imported)
             assertEquals(!reset, fault)
-            assertEquals(listOf(true, false), changes)
+            assertEquals(2, clears)
         }
     }
 
     @Test
-    fun staleDecisionNeverElevatesTrust() {
-        val target = KeyImageApproval("fixture") { false }
-        val changes = mutableListOf<Boolean>()
-        assertThrows(IllegalStateException::class.java) {
-            target.importOnce(changes::add, { error("Unexpected fault") }) { throw AssertionError() }
+    fun staleDecisionOrBlankEndpointCannotReachNativeCode() {
+        for (target in listOf(KeyImageApproval("fixture") { false }, KeyImageApproval(" ") { true })) {
+            assertThrows(IllegalStateException::class.java) {
+                target.importOnce({ throw AssertionError() }, { throw AssertionError() }) { throw AssertionError() }
+            }
         }
-        assertTrue(changes.isEmpty())
+    }
+
+    @Test
+    fun failedPreflightConsumesDecisionWithoutImporting() {
+        val target = KeyImageApproval("fixture") { true }
+        var clears = 0
+        repeat(2) {
+            assertThrows(IllegalStateException::class.java) {
+                target.importOnce({ ++clears > 1 }, { throw AssertionError() }) { throw AssertionError() }
+            }
+        }
+        assertEquals(2, clears)
+    }
+
+    @Test
+    fun failedFinalReadbackRejectsAnOtherwiseSuccessfulImport() {
+        val target = KeyImageApproval("fixture") { true }
+        var clears = 0
+        var fault = false
+        assertThrows(IllegalStateException::class.java) {
+            target.importOnce({ ++clears == 1 }, { fault = true }) { "imported" }
+        }
+        assertTrue(fault)
+        assertEquals(2, clears)
     }
 }

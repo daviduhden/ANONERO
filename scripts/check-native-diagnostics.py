@@ -98,11 +98,36 @@ if re.search(
 if re.search(r"\b\w+\s*\.\s*what\s*\(", code):
     failures.append("JNI adapter must not disclose uncontrolled exception text")
 
-for operation in ("importKeyImages", "importOutputs", "submitTransaction", "signAndExportJ"):
+for operation in (
+    "importKeyImages",
+    "importApprovedKeyImagesJ",
+    "importOutputs",
+    "submitTransaction",
+    "signAndExportJ",
+):
     start = code.index(f"Java_dev_uhden_model_Wallet_{operation}(")
     end = code.index("\n}\n", start)
     if "errorString()" in code[start:end]:
         failures.append(f"{operation}: raw wallet2 error crosses the operation result boundary")
+
+start = code.index("static jstring importKeyImagesFromFile(")
+import_body = code[start : code.index("\n}\n", start)]
+start = code.index("Java_dev_uhden_model_Wallet_setTrustedDaemon(")
+trust_setter = code[start : code.index("\n}\n", start)]
+trust_writes = re.findall(r"->setTrustedDaemon\s*\(([^)]*)\)", code)
+if (
+    "errorString()" in import_body
+    or "isImportKeyImagesLocked.compare_exchange_strong" not in import_body
+    or "ScopedAtomicFlagReset resetImportLock" not in import_body
+    or "wallet->trustedDaemon()" not in import_body
+    or "wallet->importApprovedKeyImages(inputFile.get(), endpoint.get())" not in import_body
+    or "return importKeyImagesFromFile(env, instance, filename, nullptr);" not in code
+    or "return importKeyImagesFromFile(env, instance, filename, approvedDaemon);" not in code
+    or "arg != JNI_FALSE" not in trust_setter
+    or "wallet->setTrustedDaemon(false)" not in trust_setter
+    or any(argument.strip() != "false" for argument in trust_writes)
+):
+    failures.append("Key image import must preserve untrusted state and atomic failure handling")
 
 # Snapshot conversion must fail atomically. Clearing a JVM error or skipping a
 # failed record makes a partial output/history list look successful to Kotlin.

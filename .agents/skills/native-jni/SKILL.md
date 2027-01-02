@@ -189,9 +189,12 @@ selected inputs on devices.
 
 **Transport.** Check Boolean results and thrown errors separately
 during shutdown. Review all revocation steps after partial failure.
-Keep RPC and LWS untrusted at initialization. Review a single
-approved RPC import against concurrent refresh and failed trust
-reset. Keep [LWS](../monero-lws/SKILL.md) on the managed wallet.
+Keep RPC and LWS untrusted at initialization and during import.
+Patch 0014 checks the exact approved RPC URL and watch-only role
+under the snapshot lock. Retain the original import guards, reject
+trust elevation through JNI and verify both import RPCs on revocation.
+Check concurrent refresh and failed trust reset.
+Keep [LWS](../monero-lws/SKILL.md) on the managed wallet.
 Reject stale routes, RPC credentials in light mode and unexpected
 trust before or after login. Inspect snapshot lock order before
 transfer and history locks. Release locks before callbacks.

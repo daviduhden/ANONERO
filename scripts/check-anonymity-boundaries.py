@@ -439,7 +439,8 @@ if (
     "acceptsUnsignedTransaction(loaded.status, loaded.txCount)" not in wallet_model
     or "importMutex.tryLock()" not in ur_scanner
     or "persistImportedData(wallet.importOutputs(" not in ur_scanner
-    or "target.importOnce(" not in ur_scanner
+    or "approval = target," not in ur_scanner
+    or "approval.importOnce(" not in wallet_model
     or "approve(target.endpoint)" not in ur_scanner
     or "persistImportedData(status, { current() && target.isCurrent() }" not in ur_scanner
     or "handler.keyImageTarget(wallet)" not in ur_scanner
@@ -747,6 +748,20 @@ if (
 ):
     failures.append("ANON/NERO key payloads must use one versioned validating codec")
 wallet_source = (JAVA / "model/Wallet.kt").read_text(encoding="utf-8")
+key_image_approval = (JAVA / "services/KeyImageApproval.kt").read_text(encoding="utf-8")
+if (
+    "!approve(target.endpoint)" not in qr_scanner_source
+    or "wallet.importApprovedKeyImages(" not in qr_scanner_source
+    or "approval = target" not in qr_scanner_source
+    or "approval.importOnce(" not in wallet_source
+    or "private external fun importApprovedKeyImagesJ(" not in wallet_source
+    or "importApprovedKeyImagesJ(filename, endpoint)" not in wallet_source
+    or "used.compareAndSet(false, true)" not in key_image_approval
+    or "ensureUntrusted() && current()" not in key_image_approval
+    or "return read(endpoint)" not in key_image_approval
+    or "onResetFailure()" not in key_image_approval
+):
+    failures.append("Key image import requires one decision bound to the displayed RPC endpoint")
 import_index = wallet_source.find("val unsignedTx: Long = loadUnsignedTx(inputFile)")
 saved_index = wallet_source.find("val previous = pendingTransaction to unsignedTransaction")
 publish_index = wallet_source.find("unsignedTransaction = loaded")

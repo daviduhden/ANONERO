@@ -97,10 +97,12 @@ trust is still off after initialization. This differs from 2.4.0,
 which enabled trust on full-node connections.
 
 The [RPC key image approval](network-transport.md#full-rpc-node)
-can temporarily enable trust for one import. The flag is shared by
-the native wallet. The approval and Kotlin network lock alone cannot
-exclude concurrent native refresh. See the [transport policy](network-transport.md)
-for authorization, rollback and remaining checks.
+allows one call to the private `Wallet.importApprovedKeyImagesJ`.
+Patch 0014 compares the approved and native daemon addresses under
+the snapshot lock. Only an online, untrusted, view-only full-node
+session outside background sync can proceed. JNI rejects requests
+to enable daemon trust. Verify concurrent refresh and revocation on
+both ARM targets.
 
 ## Convert values
 
@@ -297,7 +299,7 @@ or raises `IllegalStateException` with a fixed message.
 | Unsigned address, amount, fee, payment ID and confirmation | Missing handle raises a review error. Empty amount and fee vectors also fail. An empty recipient vector can return an empty string. No payment ID can return null. |
 | Pending and unsigned transaction counts | A missing handle returns zero. The review requires exactly one transaction. |
 | Pending first ID and both transaction error strings | A missing handle returns null. A failed native read raises a review error. |
-| `submitTransaction`, `importOutputs`, `importKeyImages`, `signAndExportJ` | Inspect the operation-specific result string. Never print raw wallet errors. |
+| `submitTransaction`, `importOutputs`, `importKeyImages`, `importApprovedKeyImagesJ`, `signAndExportJ` | Inspect the operation-specific result string. Never print raw wallet errors. |
 
 `WalletState.revokeNetwork` clears connectivity, loading and sync
 state. It attempts offline mode, refresh pause and trust reset.
@@ -307,8 +309,8 @@ reopen. The transition cannot prove that a socket has already closed.
 Unreadable recipient, amount or key image elements reject the batch.
 `createTransactionMultDestJ` and `estimateTransactionFeeJ` reject
 empty inputs and unequal destination and amount counts.
-`importKeyImages` has an atomic re-entry guard for concurrent calls
-of that same method. It does not serialize output import or refresh.
+`importKeyImages` and `importApprovedKeyImagesJ` share one atomic
+re-entry guard. That guard does not serialize output import or refresh.
 
 Message signing and verification reject empty or unreadable input
 before calling wallet2. Preserve pending JVM read errors. Keep

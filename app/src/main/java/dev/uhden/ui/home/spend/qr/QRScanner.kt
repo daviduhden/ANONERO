@@ -60,7 +60,6 @@ import dev.uhden.model.AnonUrRegistryTypes
 import dev.uhden.model.Wallet
 import dev.uhden.model.WalletManager
 import dev.uhden.services.AnonWalletHandler
-import dev.uhden.services.KeyImageApproval
 import dev.uhden.services.WalletState
 import dev.uhden.ui.components.CenteredAlertDialog
 import dev.uhden.ui.home.spend.isValidQrImportSize
@@ -172,7 +171,7 @@ private suspend fun processUrCode(
             check(current())
             val bytes = ur.toBytes()
             check(isValidQrImportSize(bytes.size))
-            // Do not write the payload, elevate trust or hold the wallet lock
+            // Do not write the payload or hold the wallet lock
             // while waiting for an explicit decision about this exact server.
             val approval =
                 if (type == AnonUrRegistryTypes.XMR_KEY_IMAGE) {
@@ -220,10 +219,11 @@ private suspend fun processUrCode(
                             val profile = WalletSession.profile
                             val status =
                                 try {
-                                    target.importOnce(
-                                        setTrusted = wallet::setTrustedDaemon,
+                                    wallet.importApprovedKeyImages(
+                                        filename = file.path,
+                                        approval = target,
                                         onResetFailure = walletState::recordBackgroundSyncFault,
-                                    ) { wallet.importKeyImages(file.path) }
+                                    )
                                 } finally {
                                     if (walletState.backgroundSyncFaulted) {
                                         withContext(NonCancellable) { handler.failClosedWalletRoute(wallet, profile) }
