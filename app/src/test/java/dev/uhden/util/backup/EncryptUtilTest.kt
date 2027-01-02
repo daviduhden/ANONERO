@@ -102,7 +102,9 @@ class EncryptUtilTest {
         )
         val encoded = Base64.getEncoder().encodeToString("Salted__".toByteArray() + salt + cipher.doFinal(payload))
         assertEquals(payload.decodeToString(), EncryptUtil.decrypt("passphrase", encoded))
+        assertEquals(payload.decodeToString(), EncryptUtil.decrypt("passphrase", encoded.chunked(16).joinToString("\r\n")))
         assertThrows(IllegalArgumentException::class.java) { EncryptUtil.decrypt("passphrase", "AAAA") }
+        assertThrows(IllegalArgumentException::class.java) { EncryptUtil.decrypt("passphrase", "A".repeat(2 * 1024 * 1024 + 1)) }
     }
 
     @Test
@@ -131,6 +133,11 @@ class EncryptUtilTest {
             EncryptUtil.decryptFile("passphrase", enc, dec)
         }
         assertFalse(dec.exists())
+        val previous = file("previous", byteArrayOf(1, 2, 3))
+        val names = tmp.root.list()!!.toSet()
+        assertThrows(Exception::class.java) { EncryptUtil.decryptFile("passphrase", enc, previous) }
+        assertArrayEquals(byteArrayOf(1, 2, 3), previous.readBytes())
+        assertEquals(names, tmp.root.list()!!.toSet())
     }
 
     @Test
@@ -164,6 +171,15 @@ class EncryptUtilTest {
         assertArrayEquals(payload, dec.readBytes())
         val encoded = Base64.getEncoder()
         val bytes = legacy.readBytes()
+        assertFalse(EncryptUtil.decryptFile("passphrase", legacy, dec, maxOutputBytes = payload.size.toLong()))
+        assertArrayEquals(payload, dec.readBytes())
+        val previous = file("previous", byteArrayOf(1, 2, 3))
+        val names = tmp.root.list()!!.toSet()
+        assertThrows(IllegalArgumentException::class.java) {
+            EncryptUtil.decryptFile("passphrase", legacy, previous, maxOutputBytes = payload.size - 1L)
+        }
+        assertArrayEquals(byteArrayOf(1, 2, 3), previous.readBytes())
+        assertEquals(names, tmp.root.list()!!.toSet())
         assertEquals(payload.decodeToString(), EncryptUtil.decrypt("passphrase", encoded.encodeToString(bytes)))
         assertThrows(IllegalArgumentException::class.java) {
             EncryptUtil.decrypt("passphrase", encoded.encodeToString(bytes.copyOf(16)))
@@ -179,5 +195,12 @@ class EncryptUtilTest {
         assertThrows(BadPaddingException::class.java) {
             EncryptUtil.decrypt("passphrase", encoded.encodeToString(bytes.copyOf(16) + inconsistent))
         }
+        legacy.writeBytes(bytes.copyOf(16) + inconsistent)
+        assertThrows(BadPaddingException::class.java) { EncryptUtil.decryptFile("passphrase", legacy, previous) }
+        assertArrayEquals(byteArrayOf(1, 2, 3), previous.readBytes())
+        legacy.writeBytes(bytes.copyOf(bytes.size - 1))
+        assertThrows(IllegalArgumentException::class.java) { EncryptUtil.decryptFile("passphrase", legacy, previous) }
+        assertArrayEquals(byteArrayOf(1, 2, 3), previous.readBytes())
+        assertEquals(names, tmp.root.list()!!.toSet())
     }
 }

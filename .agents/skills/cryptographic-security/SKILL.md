@@ -95,8 +95,12 @@ describes the credentials to retain.
   passphrase first. Before a PIN retry, confirm that any returned
   wallet closed. Configuration failure must stop the sequence.
 - Preserve the legacy CBC reader's 11,000 iterations, salt layout and
-  provider padding checks across file and string readers. Successful
-  padding cannot authenticate version 1. Never create new CBC backups.
+  provider padding checks across file and string readers. Limit legacy
+  Base64 text to 2,097,152 characters before decoding. Both file formats
+  must finish `Cipher.doFinal` and close private staging before a
+  same-directory atomic move. Keep a previous destination on failure.
+  Successful padding cannot authenticate version 1. Never create new
+  CBC backups.
 - Preserve PBKDF2-HMAC-SHA256 at 600,000 iterations, 16-byte salt
   and AES-256-GCM with a 12-byte IV and 128-bit tag for `ANONBAK2`.
   Require successful authentication through cipher finalization before
@@ -114,9 +118,10 @@ close. False or throwing close preserves files, credentials and
 ownership. A non-OK native handle can still own the files.
 
 Check both export and restore against the reader's limits. Allow only
-the expected flat entries, at most four, 256 MiB per extracted file
-and 512 MiB total. Check the encrypted input limit of 512 MiB plus
-64 KiB and decrypted ZIP limit of 512 MiB plus 1 MiB separately.
+the four expected flat names, with 1 MiB for `anon.json`, 256 MiB per
+wallet file and 512 MiB total. Check the encrypted input limit of
+512 MiB plus 64 KiB and decrypted ZIP limit of 512 MiB plus 1 MiB
+separately.
 Count actual bytes. Reject stalled reads, truncation, unexpected
 growth and symbolic links. Exercise each exact boundary and one byte
 over it. A successful export alone cannot establish recoverability.
