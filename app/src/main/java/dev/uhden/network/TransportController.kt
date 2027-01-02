@@ -185,6 +185,12 @@ class TransportController(
     private val appContext = context.applicationContext
     private val connectivity =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val vpnBinding =
+        VpnProcessBinding(
+            activeVpn = ::currentVpnNetwork,
+            boundNetwork = { connectivity.boundNetworkForProcess },
+            bind = connectivity::bindProcessToNetwork,
+        )
 
     private var activeProfile: WalletProfile = WalletSession.profile
     private val _config = MutableStateFlow(TransportConfig.load(prefs, activeProfile))
@@ -207,19 +213,29 @@ class TransportController(
     private var generation = 0L
     private val networkCallback =
         object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = refreshVpnState()
+            override fun onAvailable(network: Network) {
+                synchronized(this@TransportController) {
+                    if (network != observedVpnNetwork) refreshVpnState(null)
+                }
+            }
 
-            override fun onLost(network: Network) = refreshVpnState()
+            override fun onLost(network: Network) {
+                synchronized(this@TransportController) {
+                    if (network == observedVpnNetwork) refreshVpnState(null)
+                }
+            }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
-            ) = refreshVpnState()
+            ) = refreshVpnState(network.takeIf { networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) })
         }
 
     init {
-        ensureVpnMonitoring()
-        refreshVpnState()
+        synchronized(this) {
+            ensureVpnMonitoring()
+            refreshVpnState(currentVpnNetwork())
+        }
     }
 
     @Synchronized
@@ -320,21 +336,34 @@ class TransportController(
     internal suspend fun authorize(): TransportAuthorization {
         val (current, authorizationGeneration) = synchronized(this) { _config.value to generation }
 
-        fun publish(state: TransportState) {
+        fun publish(
+            state: TransportState,
+            vpnNetwork: Network? = null,
+        ) {
             synchronized(this) {
                 if (generation != authorizationGeneration || _config.value != current) {
                     throw TransportUnavailableException(TransportFailure.TRANSPORT_CHANGED)
                 }
-                if (state.endpoint == TransportEndpoint.Direct && !hasVpnTransport()) {
-                    generation++
-                    _state.value =
-                        state.copy(
-                            status = TransportStatus.UNAVAILABLE,
-                            endpoint = null,
-                            failure = TransportFailure.VPN_INACTIVE,
-                            vpnActive = false,
-                        )
-                    throw TransportUnavailableException(TransportFailure.VPN_INACTIVE)
+                if (state.endpoint == TransportEndpoint.Direct) {
+                    if (vpnNetwork == null || !vpnBinding.pin(vpnNetwork)) {
+                        val active = currentVpnNetwork()
+                        val failure =
+                            when (active) {
+                                null -> TransportFailure.VPN_INACTIVE
+                                vpnNetwork -> TransportFailure.INTERNAL_ERROR
+                                else -> TransportFailure.TRANSPORT_CHANGED
+                            }
+                        generation++
+                        _state.value =
+                            state.copy(
+                                status = TransportStatus.UNAVAILABLE,
+                                endpoint = null,
+                                failure = failure,
+                                vpnActive = active != null,
+                            )
+                        throw TransportUnavailableException(failure)
+                    }
+                    observedVpnNetwork = vpnNetwork
                 }
                 _state.value = state
             }
@@ -384,6 +413,7 @@ class TransportController(
                     endpoint = TransportEndpoint.Direct,
                     vpnActive = true,
                 ),
+                vpnNetwork = vpnNetwork,
             )
             return TransportAuthorization(authorizationGeneration, TransportEndpoint.Direct, vpnNetwork = vpnNetwork)
         }
@@ -392,6 +422,19 @@ class TransportController(
             synchronized(this) {
                 if (generation != authorizationGeneration || _config.value != current) {
                     throw TransportUnavailableException(TransportFailure.TRANSPORT_CHANGED)
+                }
+                // applyProxy has already revoked the wallet's network access.
+                // Never unbind on VPN loss, release or callback delivery.
+                if (!vpnBinding.clearForProxy()) {
+                    generation++
+                    _state.value =
+                        TransportState(
+                            mode = current.mode,
+                            status = TransportStatus.ERROR,
+                            failure = TransportFailure.INTERNAL_ERROR,
+                            vpnActive = hasVpnTransport(),
+                        )
+                    throw TransportUnavailableException(TransportFailure.INTERNAL_ERROR)
                 }
                 if (current.mode != TransportMode.EMBEDDED_TOR) {
                     torService.stop()
@@ -570,7 +613,7 @@ class TransportController(
         }
         return when (current.mode) {
             TransportMode.SYSTEM_VPN -> {
-                authorization.vpnNetwork != null && authorization.vpnNetwork == currentVpnNetwork()
+                vpnBinding.isCurrent(authorization.vpnNetwork)
             }
 
             TransportMode.EMBEDDED_TOR -> {
@@ -682,8 +725,8 @@ class TransportController(
     }
 
     @Synchronized
-    private fun refreshVpnState() {
-        val network = currentVpnNetwork()
+    private fun refreshVpnState(network: Network?) {
+        if (!monitoringVpn) return
         val previousNetwork = observedVpnNetwork
         observedVpnNetwork = network
         val current = _state.value

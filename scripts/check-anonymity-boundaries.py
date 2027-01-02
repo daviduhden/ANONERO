@@ -111,8 +111,13 @@ if (
     "if (!monitoringVpn) return null" not in vpn
     or "NetworkCapabilities.TRANSPORT_VPN" not in vpn
     or "connectivity.registerDefaultNetworkCallback(networkCallback)" not in controller
+    or "connectivity::bindProcessToNetwork" not in controller
+    or "connectivity.boundNetworkForProcess" not in controller
+    or "!vpnBinding.pin(vpnNetwork)" not in controller
+    or "vpnBinding.isCurrent(authorization.vpnNetwork)" not in controller
+    or controller.count("vpnBinding.clearForProxy()") != 1
 ):
-    failures.append("System VPN authorization requires loss monitoring and a current VPN network")
+    failures.append("System VPN requires loss monitoring and a verified process network binding")
 
 keystore = (JAVA / "util/KeyStoreHelper.kt").read_text(encoding="utf-8")
 creation = keystore.split("private fun getOrCreateWalletSecretKey", 1)[-1].split(

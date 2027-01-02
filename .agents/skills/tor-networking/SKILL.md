@@ -61,7 +61,9 @@ Keep wallet discovery in `MainActivity` independent of provider startup.
   reply cannot establish provider identity or destination reachability.
 - Only a monitored system VPN may clear both SOCKS proxies for an
   online session. Require an active default `TRANSPORT_VPN` network
-  and a registered callback. A custom clearnet route still requires
+  and a registered callback. Bind the process to that handle before
+  publishing a direct route and verify the binding on reuse.
+  A custom clearnet route still requires
   its configured SOCKS5 proxy. An offline signer clears both proxies
   and remains offline.
 - RPC and LWS share the same route. Require TLS for clearnet except
@@ -191,7 +193,11 @@ generation, release the provider and clear its endpoint.
 Reject VPN authorization if callback registration or capability lookup
 fails. Retry registration on a later authorization. Exercise loss,
 replacement without a gap and recovery. Reject the old network handle.
-VPN reappearance alone cannot authorize traffic. Verify socket behavior
+VPN reappearance alone cannot authorize traffic. Keep the process
+binding on loss or release. Replace it directly on VPN reauthorization.
+Clear only the controller's binding when acquiring a proxy after
+successful wallet revocation. Exercise binding and readback failures
+in `VpnProcessBindingTest`. Verify native sockets and DNS on devices
 during the interval before Android reports a change.
 
 ## Restored transport settings and literal parsing

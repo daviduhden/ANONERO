@@ -165,10 +165,12 @@ destination. The parser checks numeric literals without DNS, limits
 input to 47 characters including brackets and rejects scoped IPv6.
 I2P Java package presence is checked again on reconnect.
 
-System VPN requires an active default VPN and a registered loss
-callback. Failed registration or capability lookup denies the direct
-route. Registration can retry on a subsequent authorization attempt.
-A new process must register again.
+System VPN requires an active default VPN and a registered loss callback.
+Before publishing a direct route, the controller binds the process to
+that network. This covers new wallet2 sockets and name lookups outside
+the JVM. The active VPN, process binding and authorization must refer
+to the same network on reuse. Failed registration, binding or readback
+denies the direct route. A later authorization can retry.
 
 Cancellation during acquisition invalidates the authorization generation,
 releases the provider and clears the endpoint. A timeout or failed Tor
@@ -357,13 +359,16 @@ cannot recall data from an earlier request.
   or failure leaves the wallet paused and offline. There is no pre-unlock Tor
   bootstrap or blocking splash wait.
 - **VPN loss.** The controller checks `TRANSPORT_VPN` on the active network.
-  Losing it invalidates authorization and pauses refresh. Recovery requires
-  authorization again. Android per-app exclusions, bypass rules and routing
-  races can affect sockets and DNS even when the capability is present.
+  Losing it invalidates authorization and pauses refresh. The process
+  stays bound so new traffic cannot inherit the replacement default
+  network. A fresh authorization can bind directly to a new VPN.
+  Only a switch to a proxy after wallet network revocation can clear
+  the controller's binding. Android per-app exclusions, bypass rules and
+  existing sockets still need device checks.
 
 ## Check the limits of the policy
 
-Use `TransportPolicyTest`, `NodeSelectionPolicyTest` and `LwsConfigTest` for
+Use `TransportPolicyTest`, `VpnProcessBindingTest`, `NodeSelectionPolicyTest` and `LwsConfigTest` for
 input rules and selection. Check profile isolation with
 `LwsProfileIsolationTest`. On devices, exercise provider loss during login,
 overlapping route changes, invalid certificates, VPN exclusions, listener

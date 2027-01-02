@@ -53,7 +53,7 @@ cover native hardware behavior.
 | Interrupted profile wipe | A failed close blocks deletion. On completed removal, clear the profile's old and current credentials, endpoint settings and stale notifications. Reopen the surviving profile. |
 | Embedded Tor crash or rapid restart | Reject stale callbacks, non-loopback hosts and invalid ports. Confirm daemon shutdown before state deletion. External modes must not start embedded Tor. |
 | Profile switch, route apply, reconnect and wipe | Keep service choice per profile. An ordering preference alone must not replace the live route. Check trust and sync cleanup on failure and guard close against overlapping calls. |
-| VPN loss, replacement or registration failure | No direct fallback or stale authorization. Check the retry on later authorization and the effects of app exclusion. |
+| VPN loss, replacement, binding or registration failure | No direct fallback or stale authorization. Check binding readback, retries and app exclusion. |
 | Offline signer at startup and after settings changes | No traffic without an applied route. Check automatic selection with an empty host and a compatible catalog. Keep a signing device physically disconnected. |
 | Legacy node in an archive | For the 2.5.2 reader, require validated untrusted catalog candidates only, no restored credentials, active endpoint or LWS consent. Verify the [older behavior](../security/threat-model.md#network-settings-in-a-restored-wallet) separately. |
 | Lock overlay, open dialogs/sheets, Back/TalkBack and seed-load failure | No underlying interaction while locked, no dialog above the overlay, and no seed confirmation without a loaded seed. |
@@ -97,8 +97,11 @@ Repeat RPC and supported LWS checks over embedded Tor, Orbot, InviZible Tor,
 i2pd, InviZible I2P, I2P for Android, custom SOCKS5 and system VPN. Use
 controlled traffic capture outside the app. Check startup and reconnection
 with invalid TLS, DNS failures, proxy restarts, IPv4/IPv6 proxy literals,
-VPN replacement and exhaustion of callback registration. Deny mismatched
-networks. Confirm no cleartext fallback or login to an unapproved server.
+VPN replacement and exhaustion of callback registration. Check new
+native sockets and DNS during VPN loss before callback delivery. Check
+both profiles when switching from VPN to Tor or I2P after network
+revocation. Deny mismatched networks. Confirm no cleartext fallback
+or login to an unapproved server.
 
 ## Failure and recovery scenarios
 

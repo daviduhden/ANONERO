@@ -429,11 +429,13 @@ session. This does not recall a request already sent.
 
 System VPN is the only online mode that clears both SOCKS proxies.
 An offline signer with no endpoint also clears them. The VPN mode
-requires an active default VPN and a registered network callback.
-Registration failure, replacement and loss can interrupt service.
-Per-app exclusions, existing sockets and the interval before Android
-reports a change can still expose traffic. Verify DNS, IPv4, IPv6 and VPN loss with controlled
-endpoints. Android's VPN indicator alone cannot establish routing.
+requires an active default VPN, a registered network callback and
+a verified process binding to the same network. The binding persists
+on loss to prevent new native sockets and DNS lookups from using the
+next default network. It cannot redirect existing sockets or prove
+the VPN provider's routing policy. Test per-app exclusions, split
+tunneling, DNS, IPv4, IPv6 and VPN loss with controlled endpoints.
+Android's VPN indicator alone cannot establish routing.
 
 Android denies framework cleartext traffic. Native HTTP needs its own
 checks. Clearnet RPC and LWS require TLS except for direct loopback in
