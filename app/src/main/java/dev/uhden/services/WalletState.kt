@@ -41,6 +41,8 @@ import dev.uhden.util.WalletProfile
 import dev.uhden.util.WalletProfileStore
 import dev.uhden.util.WalletSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
@@ -667,11 +670,15 @@ class WalletState {
         _unlockShortcut.trySend(shortcut)
     }
 
-    suspend fun enterBackgroundSync(): Boolean {
-        // Latch the lock request, publish the overlay and clear sensitive UI state before
-        // checking wallet visibility or waiting for network/lifecycle locks. This covers
-        // onboarding/restore flows and a slow PIN open that has not published a wallet.
+    /** Publish the lock before callbacks can resume. Leave file and native work on the wallet scope. */
+    internal fun requestBackgroundSync(scope: CoroutineScope): Job {
         val latch = latchLockRequest()
+        return scope.launch { finishBackgroundSyncRequest(latch) }
+    }
+
+    suspend fun enterBackgroundSync(): Boolean = finishBackgroundSyncRequest(latchLockRequest())
+
+    private suspend fun finishBackgroundSyncRequest(latch: LockLatch): Boolean {
         clearSensitiveLockState()
         emitUnlockShortcut(LockScreenShortCut.HOME)
         if (latch.alreadyActive) {
@@ -689,6 +696,8 @@ class WalletState {
                 // No managed wallet yet. Keep the lock and fresh-open gate latched with no
                 // network authorization; the next authenticated open applies the latch.
                 synchronized(this) {
+                    // Onboarding may already have cleared its sensitive fields and dismissed this request.
+                    if (!pendingLockRequest) return false
                     _backgroundSync.value = true
                     freshWalletUnlockRequired = true
                     _offline.value = true
@@ -702,12 +711,14 @@ class WalletState {
                 return false
             }
             synchronized(this) {
+                if (!pendingLockRequest) return false
                 nativeBackgroundSync = NativeBackgroundSync.NOT_ATTEMPTED
             }
             return withOperationLocks {
                 val wallet = getWallet
                 if (wallet == null) {
                     synchronized(this) {
+                        if (!pendingLockRequest) return@withOperationLocks false
                         _backgroundSync.value = true
                         freshWalletUnlockRequired = true
                         _offline.value = true

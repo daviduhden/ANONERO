@@ -39,6 +39,11 @@ stops. A permission prompt or a file picker can leave it unlocked.
 Resizing the window or using another app alongside the wallet can
 leave sensitive screens visible.
 
+In the development build, finish choosing a document within 30 seconds.
+If the picker expires or Android signals screen-off, unlock again and
+restart the selection. Opening a browser, share target or settings
+screen follows the usual app-switch lock policy.
+
 ### What keeps running
 
 - **ANON with a full node** can continue scanning when the connection

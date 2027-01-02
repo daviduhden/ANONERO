@@ -242,6 +242,11 @@ exercise failures that a normal device walkthrough can miss.
   restore or onboarding. Deny clipboard access, check marker recovery
   and cancel single and multi-recipient preparation. Inspect recovery
   after partial wipe and restore on disposable devices.
+- [ ] Return a document before and after the 30-second deadline.
+  Check screen-off, sleep, cancellation and rotation during selection.
+  An expired result must never open a document or write a prepared file.
+  Recheck browser and share launches and a deferred lock during a
+  permission prompt. Verify ordinary selection still works in stealth.
 - [ ] Double-tap onboarding save. Interrupt node preference writes.
   Force account, subaddress and freeze store failures and check rollback.
   Exercise lock-screen cleanup, theme and system bar changes, offline

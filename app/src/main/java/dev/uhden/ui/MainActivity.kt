@@ -19,8 +19,11 @@ package dev.uhden.ui
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -29,12 +32,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -104,6 +109,7 @@ import timber.log.Timber
 import java.lang.ref.WeakReference
 
 private const val TAG = "MainActivity"
+private const val PERMISSION_PROMPT_MS = 5_000L
 
 /**
  * Single Android activity and Compose host.
@@ -209,6 +215,13 @@ class MainActivity : ComponentActivity() {
         // Only a live configuration change has the retained owners for restored routes.
         // After process death, restart from wallet discovery and require authentication.
         super.onCreate(savedInstanceState.takeIf { lastNonConfigurationInstance != null })
+        ContextCompat.registerReceiver(
+            this,
+            screenOffReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        schedulePickerExpiry()
         var walletExist by mutableStateOf<Boolean?>(null)
         // The per-app locale can change without a process restart; re-create the
         // channels so their user-visible names follow the selected language.
@@ -469,31 +482,73 @@ class MainActivity : ComponentActivity() {
         stopService(Intent(applicationContext, AnonNeroService::class.java))
     }
 
-    // set while a permission prompt or app-initiated external activity is in flight
-    private var permissionPrompt = false
-    private var externalActivityInFlight = false
+    private var permissionStartedAt: Long? = null
+    private var deferredPermissionLock = false
+    private val picker by viewModels<DocumentPickerGuard>()
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val permissionPromptTimeout = Runnable { permissionPrompt = false }
+    private val permissionPromptTimeout = Runnable { endPermissionPrompt() }
+    private val pickerTimeout = Runnable { schedulePickerExpiry() }
+    private val screenOffReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                if (intent.action != Intent.ACTION_SCREEN_OFF) return
+                expirePicker()
+                if (permissionStartedAt != null && shouldAutoLock()) {
+                    deferredPermissionLock = false
+                    endPermissionPrompt()
+                    requestWalletLock()
+                }
+            }
+        }
+
+    private fun shouldAutoLock(): Boolean = StealthMode.isEnabled(anonPrefs) && StealthMode.autoLock(anonPrefs)
+
+    private fun requestWalletLock() {
+        walletState.requestBackgroundSync(walletHandler.scope)
+        if (StealthMode.isEnabled(anonPrefs)) walletState.setHideAmounts(true)
+        torService.clearEventLogs()
+    }
+
+    private fun expirePicker() {
+        mainHandler.removeCallbacks(pickerTimeout)
+        if (picker.expire()) requestWalletLock()
+    }
+
+    private fun schedulePickerExpiry() {
+        mainHandler.removeCallbacks(pickerTimeout)
+        // Handler delays stop during deep sleep. Recheck elapsed time on every return.
+        val remaining = picker.remainingMillis(SystemClock.elapsedRealtime()) ?: return
+        if (remaining == 0L || !mainHandler.postDelayed(pickerTimeout, remaining)) expirePicker()
+    }
 
     internal fun beginPermissionPrompt() {
-        permissionPrompt = true
-        mainHandler.removeCallbacks(permissionPromptTimeout)
+        if (permissionStartedAt != null) return
+        permissionStartedAt = SystemClock.elapsedRealtime()
         // A permanently denied request can return without a resume or status change.
-        mainHandler.postDelayed(permissionPromptTimeout, 5_000L)
+        if (!mainHandler.postDelayed(permissionPromptTimeout, PERMISSION_PROMPT_MS)) endPermissionPrompt()
     }
 
     internal fun endPermissionPrompt() {
-        permissionPrompt = false
+        val started = permissionStartedAt ?: return
+        permissionStartedAt = null
         mainHandler.removeCallbacks(permissionPromptTimeout)
+        val missedLock = deferredPermissionLock && SystemClock.elapsedRealtime() - started !in 0L until PERMISSION_PROMPT_MS
+        deferredPermissionLock = false
+        if (missedLock) requestWalletLock()
     }
 
     override fun onResume() {
+        // Android normally returns the result before resuming. Never leave an
+        // outstanding exception to the lock policy if the wallet resumes without it.
+        expirePicker()
         super.onResume()
         // A permission dialog or another paused state has returned. Do not keep the
         // prompt guard armed after its result/cancel, and finish clipboard recovery now
         // that the process is foregrounded.
         endPermissionPrompt()
-        externalActivityInFlight = false
         registerActiveActivity(this)
         if (consumePendingNotificationServiceStart() && WalletManager.instance?.wallet != null) {
             startNotificationService()
@@ -508,60 +563,44 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // Keep the guard armed until the prompt result/cancel/teardown clears it, so a
-        // following onStop from the same permission activity is not treated as leaving.
-        if (permissionPrompt || externalActivityInFlight) return
-        torService.clearEventLogs()
-        walletHandler.scope.launch { walletState.enterBackgroundSync() }
+        if (permissionStartedAt != null) {
+            deferredPermissionLock = true
+            return
+        }
+        // Document launches set NO_USER_ACTION. A separate leave hint still locks.
+        if (picker.waiting) expirePicker() else requestWalletLock()
     }
 
     override fun onStop() {
         super.onStop()
-        if (isChangingConfigurations || isFinishing || permissionPrompt || externalActivityInFlight) return
+        if (isChangingConfigurations || isFinishing || picker.waiting) return
         // onUserLeaveHint covers Home/Recents; screen-off and some OEM app switches go
         // straight to onStop. Stealth mode opts into the stricter lock.
-        if (StealthMode.isEnabled(anonPrefs) && StealthMode.autoLock(anonPrefs)) {
-            walletState.setHideAmounts(true)
-            torService.clearEventLogs()
-            walletHandler.scope.launch { walletState.enterBackgroundSync() }
+        if (shouldAutoLock()) {
+            if (permissionStartedAt != null) deferredPermissionLock = true else requestWalletLock()
         }
     }
 
-    private fun launchGuardedExternalActivity(action: () -> Unit) {
-        externalActivityInFlight = true
-        try {
-            action()
-        } catch (failure: RuntimeException) {
-            externalActivityInFlight = false
-            throw failure
-        }
-    }
-
-    // Intercepts every app-initiated external activity (document pickers, permission
-    // and settings screens) so an in-flight picker is not treated as leaving the app.
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun startActivityForResult(
         intent: Intent,
         requestCode: Int,
         options: Bundle?,
     ) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        launchGuardedExternalActivity {
+        // Shares, settings and browsers follow the normal leave policy.
+        if (requestCode < 0 || (intent.action != Intent.ACTION_OPEN_DOCUMENT && intent.action != Intent.ACTION_CREATE_DOCUMENT)) {
             super.startActivityForResult(intent, requestCode, options)
+            return
         }
-    }
-
-    override fun startActivity(intent: Intent) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        launchGuardedExternalActivity { super.startActivity(intent) }
-    }
-
-    override fun startActivity(
-        intent: Intent,
-        options: Bundle?,
-    ) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-        launchGuardedExternalActivity { super.startActivity(intent, options) }
+        if (!picker.begin(requestCode, SystemClock.elapsedRealtime())) throw ActivityNotFoundException()
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+            super.startActivityForResult(intent, requestCode, options)
+            schedulePickerExpiry()
+        } catch (failure: RuntimeException) {
+            picker.finish(requestCode)
+            throw failure
+        }
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
@@ -570,14 +609,21 @@ class MainActivity : ComponentActivity() {
         resultCode: Int,
         data: Intent?,
     ) {
-        externalActivityInFlight = false
-        super.onActivityResult(requestCode, resultCode, data)
+        schedulePickerExpiry()
+        val discard = picker.finish(requestCode)
+        if (!picker.waiting) mainHandler.removeCallbacks(pickerTimeout)
+        if (discard) {
+            super.onActivityResult(requestCode, RESULT_CANCELED, null)
+        } else {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
     }
 
     override fun onDestroy() {
         unregisterActiveActivity(this)
         endPermissionPrompt()
-        externalActivityInFlight = false
+        mainHandler.removeCallbacks(pickerTimeout)
+        unregisterReceiver(screenOffReceiver)
         // A language change recreates the activity. Do not close the wallet, stop Tor
         // or kill the process for that internal configuration change.
         if (isChangingConfigurations) {

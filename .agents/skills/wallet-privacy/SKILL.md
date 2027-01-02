@@ -74,8 +74,13 @@ and values or leave the session blocked. Inspect rollback failures too.
   auto-lock defaults on. Both must be enabled for the extra stop check.
   A wrong-typed entry reads as enabled independently of the other.
   Test failed attempts to disable protection. Preserve guards for
-  rotation, finish and external prompts. Do not infer a lock from a
-  permission request, document picker, screen resize or hidden window.
+  rotation and shutdown. Only an Open or Create Document request gets
+  the 30-second picker allowance. Preserve its elapsed time during
+  recreation and cancel late results, including after screen-off or
+  sleep. Keep the five-second permission guard separate. A deferred
+  leave must still lock on expiry. Never exempt a share or browser.
+  Publish the lock before delivering a canceled result and leave
+  storage and native transitions on the process-owned wallet scope.
 - Trace `services/WalletState.kt` and `services/AnonWalletHandler.kt`.
   Publish the overlay and clear clipboard, spend cache and route drafts
   before waiting for network or transport locks, including during

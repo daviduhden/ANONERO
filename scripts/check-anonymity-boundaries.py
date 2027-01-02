@@ -638,7 +638,10 @@ if "Subaddress.normalizeLabel(labelString.text)" not in subaddress_label:
     failures.append("Subaddress labels must use the shared nonblank/trimmed validation")
 main_activity_source = (JAVA / "ui/MainActivity.kt").read_text(encoding="utf-8")
 if (
-    "walletHandler.scope.launch { walletState.enterBackgroundSync() }" not in main_activity_source
+    "walletState.requestBackgroundSync(walletHandler.scope)" not in main_activity_source
+    or "return scope.launch { finishBackgroundSyncRequest(latch) }" not in wallet_state_kt
+    or "picker.remainingMillis(SystemClock.elapsedRealtime())" not in main_activity_source
+    or "super.onActivityResult(requestCode, RESULT_CANCELED, null)" not in main_activity_source
     or "isSystemInDarkTheme()" not in main_activity_source
     or "walletState.walletNetworkMutex.withLock" not in main_activity_source
 ):

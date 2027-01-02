@@ -120,9 +120,14 @@ inputs before publishing a result.
 
 When the user leaves, `MainActivity.onUserLeaveHint` requests background
 sync. With stealth and auto-lock enabled, `onStop` also requests it.
-Both paths skip permission prompts and guarded external activities such
-as document pickers. The `onStop` path also skips configuration changes
-and activity shutdown.
+The `onStop` path skips configuration changes and activity shutdown.
+In development, a permission prompt can defer a lock for five seconds.
+A document picker has a separate 30-second grace period, retained across
+live activity recreation. The activity checks elapsed time including
+sleep before forwarding the result. Screen-off, expiry or resuming
+without a result requests a lock and invalidates the selection. A
+late response becomes a cancellation without document data. Shares,
+browsers and device settings follow the usual leave policy.
 
 The activity observes `backgroundSyncFlow`. A true value locks the UI.
 It does **not** prove that wallet2 is syncing. On lock,

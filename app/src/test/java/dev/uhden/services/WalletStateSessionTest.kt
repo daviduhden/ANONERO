@@ -104,6 +104,22 @@ class WalletStateSessionTest {
         }
 
     @Test
+    fun `activity request locks before its worker runs and respects completed onboarding cleanup`() =
+        runBlocking {
+            val state = WalletState()
+            state.managedWallet = { null }
+            val before = state.lockRequestGeneration
+            val worker = state.requestBackgroundSync(this)
+
+            assertTrue(state.backgroundSync)
+            assertEquals(before + 1L, state.lockRequestGeneration)
+            assertTrue(state.dismissLockWithoutWallet())
+            worker.join()
+            assertFalse(state.backgroundSync)
+            assertFalse(state.requiresFreshUnlock)
+        }
+
+    @Test
     fun `lock without a managed wallet clears payloads and latches fresh unlock`() =
         runBlocking {
             val state = WalletState()
