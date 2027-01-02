@@ -53,6 +53,7 @@ risks, compatibility, regression evidence and rollback **before** editing.
   endpoint. Treat LWS as untrusted. Never silently change servers.
 - Isolate MAIN and DECOY. Preserve lock behavior, authenticated backups,
   legacy readers, native ownership and atomic result conversion.
+  Require explicit approval for each version 1 backup restore.
 
 ## 5. Build, test and evidence policy
 

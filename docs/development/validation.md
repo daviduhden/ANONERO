@@ -140,6 +140,12 @@ exercise failures that a normal device walkthrough can miss.
   missing keys, low storage and process death before removing any recovery copy.
   Reject version 0 and mismatched legacy or authenticated envelopes.
   Try a duplicate restore and dismissal from outside the dialog.
+- [ ] On API 29 and 35, cancel the v1 warning and verify that no wallet
+  is installed. Confirm once, back out of PIN entry and require a new
+  confirmation while retaining the legacy passphrase. Check locking,
+  rotation, duplicate taps and a second file with identical metadata.
+  Verify that v2 through v4 keep their original prompts. Check all four
+  languages on a short screen and with a screen reader.
 
 ### Payments and offline exchange
 

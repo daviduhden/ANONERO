@@ -64,6 +64,9 @@ path from the [user features](../../../docs/user/features.md) to the
   and compare it with `EncryptUtil`, `BackupHelper` and the payload
   reader. Require the exact envelope before choosing any credential.
   Preserve the legacy read-only path. Never write unauthenticated backups.
+  Version 1 requires a separate trust decision for each restoration.
+  Match the staged object by identity, including when a second archive
+  has equal metadata. User approval cannot authenticate the file.
 - Keep version syntax separate from the supported-version check. Verify complete
   JSON strings and numbers in `BackupVersionTest`, including zero-only decimal
   suffixes and integer overflow, before changing credential selection.

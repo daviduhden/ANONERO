@@ -344,6 +344,13 @@ It recognizes integer versions and historical decimal spellings such
 as `"3.0"`. A nonzero fraction, trailing text, version zero or a
 mismatched envelope must fail before credential selection.
 
+The development build asks the user to confirm the origin of a version
+1 backup after reading its preview and before requesting the PIN. This
+decision cannot authenticate the file or protect the initial parsing
+step. Approval is valid for one submission with the exact staged payload.
+Canceling, returning from PIN entry, locking or leaving the preview
+discards it. No approval is written to storage.
+
 The v4 archive password must contain at least 12 Unicode code points
 after trimming and differ from the trimmed seed passphrase. A weak
 password can expose wallet data and activity metadata. Losing the

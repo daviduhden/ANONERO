@@ -99,7 +99,9 @@ for operation ownership and lock ordering.
 - Require an independent v4 archive password in both Compose and
   `BackupHelper`. Keep credentials out of saved state. Preserve older
   readers, distinguish PIN-keyed copies and never retry with a PIN
-  after a v4 seed credential failure. Reject a blank recovery seed.
+  after a v4 seed credential failure. For v1, require confirmation of
+  the file's origin before the PIN prompt and consume approval once
+  for the exact staged preview. Reject a blank recovery seed.
   See [migration checks](../.agents/skills/compatibility-migrations/SKILL.md).
 - Limit `anon.json` to 1 MiB of UTF-8 data on export, extraction and
   preview. Preserve the 256 MiB wallet entry and 512 MiB aggregate

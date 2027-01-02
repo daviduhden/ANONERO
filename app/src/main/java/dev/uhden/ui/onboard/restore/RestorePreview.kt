@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -56,7 +57,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -102,7 +105,64 @@ private const val TAG = "RestorePreview"
 /** Legacy backups reuse the archive passphrase as the seed credential; keep it on Back. */
 internal fun pinBackClearsCredential(payloadVersion: Int): Boolean = payloadVersion == 4
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Main-thread authorization for one attempt with the exact staged v1 preview. */
+internal class LegacyRestoreConsent(
+    payload: BackupPayload,
+) {
+    private var pending: BackupPayload? = payload
+    private var confirmed: BackupPayload? = null
+
+    init {
+        require(payload.version == 1)
+    }
+
+    fun confirm(current: BackupPayload?): Boolean {
+        val requested = pending ?: return false
+        pending = null
+        if (current !== requested) return false
+        confirmed = requested
+        return true
+    }
+
+    fun consume(current: BackupPayload): Boolean {
+        val allowed = confirmed === current
+        cancel()
+        return allowed
+    }
+
+    fun cancel() {
+        pending = null
+        confirmed = null
+    }
+}
+
+@Composable
+internal fun LegacyRestoreConfirmation(
+    onCancel: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    CenteredAlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.restore_v1_title)) },
+        text = { Text(stringResource(R.string.restore_v1_warning)) },
+        dismissButton = {
+            OutlinedButton(onClick = onCancel, shape = MaterialTheme.shapes.small) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm, shape = MaterialTheme.shapes.small) {
+                Text(stringResource(R.string.restore_v1_trust))
+            }
+        },
+        properties =
+            DialogProperties(
+                securePolicy = SecureFlagPolicy.SecureOn,
+                dismissOnClickOutside = false,
+            ),
+    )
+}
+
 @Composable
 fun RestorePreview(
     modifier: Modifier = Modifier,
@@ -112,12 +172,29 @@ fun RestorePreview(
     oNextPressed: () -> Unit = {},
     navigateTo: (route: Any) -> Unit = {},
 ) {
+    // A replacement document must dispose the old owner, credentials and pending approval.
+    key(backUpPath) {
+        RestorePreviewContent(modifier, backUpPath, locked, onBackPressed, oNextPressed, navigateTo)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RestorePreviewContent(
+    modifier: Modifier,
+    backUpPath: String?,
+    locked: Boolean,
+    onBackPressed: () -> Unit,
+    oNextPressed: () -> Unit,
+    navigateTo: (route: Any) -> Unit,
+) {
     val available = backUpPath != null
     val passPhraseState = remember { TextFieldState() }
     val seedState = remember { TextFieldState() }
     var loadingMessage by remember { mutableStateOf<Int?>(if (available) R.string.loading else null) }
     var errorMessage by remember { mutableStateOf<Int?>(if (available) null else R.string.restore_failed) }
-    var backupPayload by remember { mutableStateOf<BackupPayload?>(null) }
+    var backupPayload by remember { mutableStateOf<BackupPayload?>(null, referentialEqualityPolicy()) }
+    var legacyConsent by remember { mutableStateOf<LegacyRestoreConsent?>(null) }
     var passphraseDialog by remember { mutableStateOf(available) }
     var loading by remember { mutableStateOf(available) }
     var showPinSetup by remember { mutableStateOf(false) }
@@ -130,7 +207,13 @@ fun RestorePreview(
     val view = LocalView.current
     val currentLocked by rememberUpdatedState(locked)
 
+    fun clearConsent() {
+        legacyConsent?.cancel()
+        legacyConsent = null
+    }
+
     fun clearRestoreCredentials() {
+        clearConsent()
         passPhraseState.clearText()
         passPhraseState.undoState.clearHistory()
         seedState.clearText()
@@ -179,10 +262,11 @@ fun RestorePreview(
     }
 
     BackHandler(enabled = busy || loading) { }
-    BackHandler(enabled = !busy && !loading && !showPinSetup) { onBackPressed() }
+    BackHandler(enabled = !busy && !loading && !showPinSetup && legacyConsent == null) { onBackPressed() }
 
     fun restoreFromBackup() {
         if (busy) return
+        if (!passphraseDialog || currentLocked || !previewOwner.isActive) return
         val path = backUpPath
         if (path == null) {
             errorMessage = R.string.restore_failed
@@ -207,6 +291,7 @@ fun RestorePreview(
                     withContext(Dispatchers.IO) {
                         BackupHelper.extractBackUp(previewOwner, path, archivePassphrase)
                     }
+                if (currentLocked || !previewOwner.isActive) return@launch
                 if (payload.version == 4) {
                     passPhraseState.clearText()
                     passPhraseState.undoState.clearHistory()
@@ -357,11 +442,29 @@ fun RestorePreview(
         }
     }
 
+    val request = legacyConsent
+    if (request != null && !showPinSetup) {
+        LegacyRestoreConfirmation(
+            onCancel = {
+                if (legacyConsent === request && !showPinSetup) clearConsent()
+            },
+            onConfirm = {
+                if (legacyConsent === request && previewOwner.isActive && !currentLocked &&
+                    !busy && !loading && request.confirm(backupPayload)
+                ) {
+                    showPinSetup = true
+                }
+            },
+        )
+        return
+    }
+
     if (showPinSetup) {
         val payload = checkNotNull(backupPayload)
         dev.uhden.ui.onboard.PinSetup(
             onBackPress = {
-                if (!busy) {
+                if (!busy && legacyConsent === request && backupPayload === payload) {
+                    clearConsent()
                     if (pinBackClearsCredential(payload.version)) {
                         seedState.clearText()
                         seedState.undoState.clearHistory()
@@ -378,7 +481,10 @@ fun RestorePreview(
                     null
                 },
             onNext = { pin ->
-                if (!busy) {
+                if (!busy && showPinSetup && previewOwner.isActive && !currentLocked &&
+                    backupPayload === payload && legacyConsent === request &&
+                    (payload.version != 1 || request?.consume(payload) == true)
+                ) {
                     busy = true
                     showPinSetup = false
                     errorMessage = null
@@ -519,10 +625,11 @@ fun RestorePreview(
             }
         }
 
-        if (backupPayload != null && !loading) {
-            val wallet = backupPayload!!.backup.wallet
-            val node = backupPayload!!.backup.node
-            val meta = backupPayload!!.backup.meta
+        val payload = backupPayload
+        if (payload != null && !loading) {
+            val wallet = payload.backup.wallet
+            val node = payload.backup.node
+            val meta = payload.backup.meta
 
             LazyColumn(
                 modifier =
@@ -669,12 +776,17 @@ fun RestorePreview(
                 item {
                     if (errorMessage == null) {
                         AnonOutlineButton(
-                            enabled = !loading,
+                            enabled = !busy && !loading,
                             onClick = {
-                                if (backupPayload?.version == 4) {
-                                    passphraseDialog = true
-                                } else {
-                                    showPinSetup = true
+                                if (!busy && !loading && !currentLocked && previewOwner.isActive &&
+                                    backupPayload === payload && !showPinSetup && legacyConsent == null
+                                ) {
+                                    when (payload.version) {
+                                        1 -> legacyConsent = LegacyRestoreConsent(payload)
+                                        2, 3 -> showPinSetup = true
+                                        4 -> passphraseDialog = true
+                                        else -> errorMessage = R.string.restore_failed
+                                    }
                                 }
                             },
                         ) {

@@ -12,6 +12,8 @@ public availability.
   time and discard expired results.
 - Limit backup metadata to 1 MiB on export and restore. Preserve legacy
   readers and existing Android Keystore signing aliases.
+- Ask for confirmation before entering the PIN for each version 1
+  backup restore. Explain why the origin of the file matters.
 
 - Restore CodeQL Java/Kotlin compatibility by pinning Kotlin 2.4.21 below
   the hosted extractor's 2.4.30 limit, holding automatic Kotlin version

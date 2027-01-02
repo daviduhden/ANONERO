@@ -28,7 +28,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.uhden.AnonConfig
 import dev.uhden.R
+import dev.uhden.ui.onboard.restore.LegacyRestoreConfirmation
 import dev.uhden.ui.onboard.restore.RestorePreview
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +61,35 @@ class OnboardingLockTest {
         compose.runOnIdle { locked.value = true }
         compose.onNodeWithText(primary).assertIsNotEnabled()
         compose.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
+    fun legacyBackupWarningSeparatesCancelFromConfirmation() {
+        val visible = mutableStateOf(true)
+        var confirmations = 0
+        compose.setContent {
+            MaterialTheme {
+                if (visible.value) {
+                    LegacyRestoreConfirmation(
+                        onCancel = { visible.value = false },
+                        onConfirm = {
+                            confirmations++
+                            visible.value = false
+                        },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.restore_v1_warning)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.cancel)).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, confirmations)
+            visible.value = true
+        }
+        compose.onNodeWithText(context.getString(R.string.restore_v1_trust)).performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, confirmations) }
     }
 
     @Test

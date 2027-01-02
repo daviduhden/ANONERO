@@ -107,6 +107,9 @@
     <string name="confirm_pin">Confirm PIN</string>
     <string name="enter_seed_phrase">Enter the seed passphrase</string>
     <string name="backup_preview">Backup Preview</string>
+    <string name="restore_v1_title">Version 1 backup</string>
+    <string name="restore_v1_warning">This format cannot verify that the file is unchanged. Continue only if you know where this backup came from and trust this copy.</string>
+    <string name="restore_v1_trust">I trust this copy</string>
     <string name="host">Host</string>
     <string name="encrypted_backup">Encrypted Backup</string>
     <string name="generating_backup">Generating Backup</string>

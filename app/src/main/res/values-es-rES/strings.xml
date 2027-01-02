@@ -107,6 +107,9 @@
     <string name="confirm_pin">Confirma el PIN</string>
     <string name="enter_seed_phrase">Introduce la contraseña de la semilla</string>
     <string name="backup_preview">Vista previa de la copia de seguridad</string>
+    <string name="restore_v1_title">Copia de seguridad de la versión 1</string>
+    <string name="restore_v1_warning">Este formato no permite verificar que el archivo siga intacto. Continúa solo si conoces su procedencia y confías en esta copia.</string>
+    <string name="restore_v1_trust">Confío en esta copia</string>
     <string name="host">Servidor</string>
     <string name="encrypted_backup">Copia de seguridad cifrada</string>
     <string name="generating_backup">Generando copia de seguridad</string>

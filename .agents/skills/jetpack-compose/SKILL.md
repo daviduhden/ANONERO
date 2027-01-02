@@ -175,6 +175,11 @@ Center standalone network actions without moving toolbar controls.
   options when changing the action. Clear text and undo history.
   Recheck the submitted value and owner before revealing a result.
   A keyboard action must never bypass destructive confirmation.
+- Keep the version 1 backup warning in `RestorePreview` before PIN
+  entry. Discard its one-use approval on cancel, Back from PIN, lock,
+  document replacement or disposal. Returning to the preview from PIN
+  still needs the legacy passphrase. Check the warning and both actions
+  in all four languages.
 - Keep incomplete seed confirmation blocked with a visible retry.
   Retain an unacknowledged seed in memory across recreation and
   reauthenticate after a lock. Latch decoy, duress, restore and wipe

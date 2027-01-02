@@ -107,6 +107,9 @@
     <string name="confirm_pin">确认 PIN</string>
     <string name="enter_seed_phrase">输入助记词口令</string>
     <string name="backup_preview">备份预览</string>
+    <string name="restore_v1_title">版本 1 备份</string>
+    <string name="restore_v1_warning">此格式无法验证文件是否曾被修改。请仅在明确知道备份来源且信任此备份时继续。</string>
+    <string name="restore_v1_trust">我信任此备份</string>
     <string name="host">主机</string>
     <string name="encrypted_backup">加密备份</string>
     <string name="generating_backup">正在生成备份</string>

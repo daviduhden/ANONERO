@@ -107,6 +107,9 @@
     <string name="confirm_pin">Подтвердите PIN</string>
     <string name="enter_seed_phrase">Введите парольную фразу для сид-фразы</string>
     <string name="backup_preview">Предпросмотр резервной копии</string>
+    <string name="restore_v1_title">Резервная копия версии 1</string>
+    <string name="restore_v1_warning">Этот формат не позволяет проверить, изменялся ли файл. Продолжайте, только если знаете происхождение этой копии и доверяете ей.</string>
+    <string name="restore_v1_trust">Я доверяю этой копии</string>
     <string name="host">Хост</string>
     <string name="encrypted_backup">Зашифрованная резервная копия</string>
     <string name="generating_backup">Создание резервной копии</string>

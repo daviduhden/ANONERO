@@ -90,8 +90,12 @@ the file contains no server information.
 3. In **Backup Preview**, check the restore height and, when available,
    the shortened primary address and node host. A shortened address
    cannot establish the full wallet identity. Stop on any mismatch.
-4. Choose **Restore Wallet**. For version 4, supply the original seed
-   passphrase even if the wallet copy also needs its original PIN.
+4. Choose **Restore Wallet**. For version 1, the development build
+   asks you to confirm that you trust this copy before entering the
+   PIN. If you cannot verify its origin, choose **Cancel**. Going
+   back from PIN entry requires a new confirmation. For version 4,
+   supply the original seed passphrase even if the wallet copy also
+   needs its original PIN.
 5. If asked for the original PIN, enter the one that protected the copy.
    The original PIN prompt accepts older four-digit PINs. That PIN
    becomes the local PIN after restoration. Otherwise set a new PIN of
