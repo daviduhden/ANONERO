@@ -18,8 +18,10 @@
 package dev.uhden.util
 
 import dev.uhden.testutil.FakeSharedPreferences
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +33,21 @@ class WalletKeyStateTest {
     @get:Rule val directory = TemporaryFolder()
 
     private val key = "walletSecret-anon"
+
+    @Test
+    fun `legacy password blocks accept wrapped Base64 and reject malformed or oversized data`() {
+        for (size in listOf(256, 384, 512)) {
+            val block = ByteArray(size) { it.toByte() }
+            val encoded = Base64.getEncoder().encodeToString(block)
+            assertArrayEquals(block, decodeLegacyPasswordBlock(encoded))
+            assertArrayEquals(block, decodeLegacyPasswordBlock(encoded.chunked(76).joinToString("\r\n") + "\n"))
+        }
+        assertNull(decodeLegacyPasswordBlock(""))
+        assertNull(decodeLegacyPasswordBlock("  \r\n"))
+        assertNull(decodeLegacyPasswordBlock("invalid!"))
+        assertNull(decodeLegacyPasswordBlock("A".repeat(1025)))
+        assertNull(decodeLegacyPasswordBlock(Base64.getEncoder().encodeToString(ByteArray(513))))
+    }
 
     @Test
     fun `wrapped secret reference states distinguish absent corrupt and present`() {

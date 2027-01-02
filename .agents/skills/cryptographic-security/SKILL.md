@@ -74,9 +74,16 @@ affected path in [the Kotlin source tree](../../../app/src/main/java/dev/uhden/)
 - Prefer StrongBox. Only `StrongBoxUnavailableException` permits the
   existing platform fallback. Check that no partial alias remains
   before retrying. Other provider or cleanup failures stop creation.
-- Preserve the legacy `walletKey-` references, `MonerujoRSA` alias,
-  `SHA256withRSA` and native `slowHash` variant policy. Use type-safe
-  reads. Distinguish wrapped-secret `ABSENT`, `PRESENT` and `CORRUPT`
+- Keep the `MonerujoRSA` alias, `SHA256withRSA` and native `slowHash`
+  variant policy. Serialize key creation. Request 3072-bit signing-only
+  RSA for new keys and keep all existing keys unchanged. Test that the
+  verifier survives repeated initialization with an isolated test alias.
+- Read historical `walletKey-` passwords only from private preferences.
+  Bound Base64 before decoding and require one block matching the
+  stored key. Keep this compatibility reader separate from AES-GCM
+  wallet secrets. Never write new RSA-encrypted passwords or generate
+  replacement keys during reads.
+- Use type-safe reads. Distinguish wrapped-secret `ABSENT`, `PRESENT` and `CORRUPT`
   (empty, wrong type, malformed or too short). Only absence may restore
   legacy snapshots or select the PIN path; corrupt fails closed, keeps
   recovery files and rejects misleading backup classification. Check

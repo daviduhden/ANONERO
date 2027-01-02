@@ -26,16 +26,16 @@ import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.util.Base64
-import androidx.core.content.edit
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
-import java.security.PublicKey
 import java.security.Signature
+import java.security.interfaces.RSAKey
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -86,6 +86,52 @@ internal fun wrappedSecretState(
     }
     decoded.fill(0)
     return WrappedSecretState.PRESENT
+}
+
+/** Legacy preferences contain a single Base64-encoded RSA block, sometimes with line breaks. */
+internal fun decodeLegacyPasswordBlock(encoded: String): ByteArray? {
+    // At most 512 bytes for a 4096-bit key, with room for historical Base64 wrapping.
+    if (encoded.length !in 1..1024) return null
+    val block =
+        try {
+            java.util.Base64
+                .getDecoder()
+                .decode(encoded.filterNot { it == '\r' || it == '\n' || it == ' ' || it == '\t' })
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+    if (block.isEmpty() || block.size > 512) {
+        block.fill(0)
+        return null
+    }
+    return block
+}
+
+/**
+ * The deterministic signature is part of the stored passphrase verifier.
+ * Serialize lookup and creation so a second caller cannot replace an existing key.
+ */
+@Synchronized
+internal fun ensurePassphraseSigningKey(alias: String) {
+    val provider = KeyStoreHelper.SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE
+    val keyStore = KeyStore.getInstance(provider)
+    try {
+        keyStore.load(null)
+    } catch (failure: IOException) {
+        throw GeneralSecurityException("Could not load Keystore", failure)
+    }
+    if (keyStore.containsAlias(alias)) return
+
+    val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, provider)
+    generator.initialize(
+        KeyGenParameterSpec
+            .Builder(alias, KeyProperties.PURPOSE_SIGN)
+            .setKeySize(3072)
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+            .build(),
+    )
+    generator.generateKeyPair()
 }
 
 /**
@@ -173,7 +219,7 @@ object KeyStoreHelper {
     ): String {
         val data = password.toByteArray(StandardCharsets.UTF_8)
         try {
-            createKeys(context, RSA_ALIAS)
+            ensurePassphraseSigningKey(RSA_ALIAS)
             val signature =
                 signData(data)
                     ?: throw IllegalStateException("RSA signature is null")
@@ -196,42 +242,6 @@ object KeyStoreHelper {
         }
     }
 
-    fun saveWalletUserPass(
-        context: Context,
-        wallet: String,
-        password: String,
-    ) {
-        val walletKeyAlias = SecurityConstants.WALLET_PASS_KEY_PREFIX + wallet
-        val data = password.toByteArray(StandardCharsets.UTF_8)
-        try {
-            createKeys(context, walletKeyAlias)
-            val encrypted = encrypt(walletKeyAlias, data)
-            val editor =
-                context
-                    .getSharedPreferences(
-                        SecurityConstants.WALLET_PASS_PREFS_NAME,
-                        Context.MODE_PRIVATE,
-                    ).edit()
-            if (encrypted == null) {
-                editor.remove(wallet).apply()
-            } else {
-                try {
-                    editor
-                        .putString(
-                            wallet,
-                            Base64.encodeToString(encrypted, Base64.DEFAULT),
-                        ).apply()
-                } finally {
-                    encrypted.fill(0)
-                }
-            }
-        } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e("Keystore operation failed")
-        } finally {
-            data.fill(0)
-        }
-    }
-
     fun hasStoredPasswords(context: Context): Boolean =
         context
             .getSharedPreferences(
@@ -240,35 +250,49 @@ object KeyStoreHelper {
             ).all
             .isNotEmpty()
 
+    /**
+     * Read only the historical private preference with its original Keystore key.
+     * New wallet secrets use [saveWalletSecret]. Never recreate a lost legacy key or
+     * retry an authenticated wallet secret through this unauthenticated reader.
+     */
+    @Synchronized
     @Throws(BrokenPasswordStoreException::class)
     fun loadWalletUserPass(
         context: Context,
         wallet: String,
     ): String {
-        val walletKeyAlias = SecurityConstants.WALLET_PASS_KEY_PREFIX + wallet
         val encoded =
             context
                 .getSharedPreferences(
                     SecurityConstants.WALLET_PASS_PREFS_NAME,
                     Context.MODE_PRIVATE,
-                ).safeString(wallet, "")
-                .orEmpty()
-        if (encoded.isEmpty()) throw BrokenPasswordStoreException()
-        val data = Base64.decode(encoded, Base64.DEFAULT)
+                ).safeString(wallet, null)
+                ?: throw BrokenPasswordStoreException()
+        val data = decodeLegacyPasswordBlock(encoded) ?: throw BrokenPasswordStoreException()
         try {
-            val decrypted =
-                decrypt(walletKeyAlias, data)
-                    ?: throw BrokenPasswordStoreException()
+            val privateKey = getPrivateKey(SecurityConstants.WALLET_PASS_KEY_PREFIX + wallet)
+            if (privateKey !is RSAKey || data.size != (privateKey.modulus.bitLength() + 7) / 8) {
+                throw BrokenPasswordStoreException()
+            }
+            val cipher = Cipher.getInstance(SecurityConstants.CIPHER_RSA_ECB_PKCS1)
+            cipher.init(Cipher.DECRYPT_MODE, privateKey)
+            val decrypted = cipher.doFinal(data)
             try {
                 return String(decrypted, StandardCharsets.UTF_8)
             } finally {
                 decrypted.fill(0)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Give the caller one failure for missing keys, bad ciphertext and provider errors.
+            throw BrokenPasswordStoreException()
         } finally {
             data.fill(0)
         }
     }
 
+    @Synchronized
     @Throws(GeneralSecurityException::class)
     fun removeWalletUserPass(
         context: Context,
@@ -550,55 +574,6 @@ object KeyStoreHelper {
         }
     }
 
-    @Throws(BrokenPasswordStoreException::class)
-    fun copyWalletUserPass(
-        context: Context,
-        srcWallet: String,
-        dstWallet: String,
-    ) {
-        val pass = loadWalletUserPass(context, srcWallet)
-        saveWalletUserPass(context, dstWallet, pass)
-    }
-
-    private fun createKeys(
-        context: Context,
-        alias: String,
-    ) {
-        val keyStore =
-            KeyStore.getInstance(
-                SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE,
-            )
-        try {
-            keyStore.load(null)
-        } catch (e: Exception) {
-            throw IllegalStateException("Could not load KeyStore", e)
-        }
-        if (!keyStore.containsAlias(alias)) {
-            createKeysM(alias)
-        }
-    }
-
-    private fun createKeysM(alias: String) {
-        val keyPairGenerator =
-            KeyPairGenerator.getInstance(
-                KeyProperties.KEY_ALGORITHM_RSA,
-                SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE,
-            )
-        keyPairGenerator.initialize(
-            KeyGenParameterSpec
-                .Builder(
-                    alias,
-                    KeyProperties.PURPOSE_SIGN or
-                        KeyProperties.PURPOSE_ENCRYPT or
-                        KeyProperties.PURPOSE_DECRYPT,
-                ).setDigests(KeyProperties.DIGEST_SHA256)
-                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1)
-                .build(),
-        )
-        keyPairGenerator.generateKeyPair()
-    }
-
     private fun deleteKeys(alias: String) {
         val keyStore =
             KeyStore.getInstance(
@@ -632,52 +607,12 @@ object KeyStoreHelper {
                     SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE,
                 )
             ks.load(null)
-            val privateKey = ks.getKey(alias, null) as? PrivateKey
-            if (privateKey == null) {
-                Timber.tag(TAG).i("Keystore key unavailable")
-            }
-            privateKey
+            ks.getKey(alias, null) as? PrivateKey
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
-
-    private fun getPublicKey(alias: String): PublicKey {
-        val ks =
-            KeyStore.getInstance(
-                SecurityConstants.KEYSTORE_PROVIDER_ANDROID_KEYSTORE,
-            )
-        ks.load(null)
-        return ks.getCertificate(alias).publicKey
-    }
-
-    private fun encrypt(
-        alias: String,
-        data: ByteArray,
-    ): ByteArray? =
-        try {
-            val publicKey = getPublicKey(alias)
-            val cipher = Cipher.getInstance(SecurityConstants.CIPHER_RSA_ECB_PKCS1)
-            cipher.init(Cipher.ENCRYPT_MODE, publicKey)
-            cipher.doFinal(data)
-        } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e("Keystore operation failed")
-            null
-        }
-
-    private fun decrypt(
-        alias: String,
-        data: ByteArray,
-    ): ByteArray? {
-        return try {
-            val privateKey = getPrivateKey(alias) ?: return null
-            val cipher = Cipher.getInstance(SecurityConstants.CIPHER_RSA_ECB_PKCS1)
-            cipher.init(Cipher.DECRYPT_MODE, privateKey)
-            cipher.doFinal(data)
-        } catch (e: GeneralSecurityException) {
-            Timber.tag(TAG).e("Keystore operation failed")
-            null
-        }
-    }
 
     @Throws(GeneralSecurityException::class)
     private fun signData(data: ByteArray): ByteArray? {
