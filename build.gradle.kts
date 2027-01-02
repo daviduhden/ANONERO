@@ -35,7 +35,11 @@ buildscript {
         // Keep these literals in sync with `kotlin` and `agp` in gradle/libs.versions.toml;
         // the version catalog accessor is not available inside buildscript{}.
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
-        classpath("com.android.tools.build:gradle:9.5.3")
+        // CodeQL's Gradle autobuilder treats a contiguous Android Gradle plugin
+        // coordinate in the root build file as an Android project and runs
+        // `assemble`, which requires prebuilt native archives. Split the
+        // coordinate so it runs the root `testClasses` task below instead.
+        classpath(listOf("com.android.tools", "build:gradle:9.5.3").joinToString("."))
     }
 }
 

@@ -8,7 +8,8 @@ public availability.
 
 - Restore CodeQL Java/Kotlin compatibility by pinning Kotlin 2.4.21 below
   the hosted extractor's 2.4.30 limit, holding automatic Kotlin version
-  updates until CodeQL supports newer releases, and documenting the retry
+  updates until CodeQL supports newer releases, routing Gradle autobuild
+  through `testClasses` instead of `assemble`, and documenting the retry
   requirements.
 
 ## 2.5.2

@@ -210,6 +210,20 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
             f'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:{literal}")',
             build,
         )
+        for marker in (
+            "com.android.tools.build:gradle",
+            "com.android.application",
+            "com.android.library",
+        ):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, build)
+        agp = re.search(r'(?m)^agp = "(\d+\.\d+\.\d+)"$', catalog)
+        self.assertIsNotNone(agp)
+        assert agp is not None
+        self.assertIn(
+            f'classpath(listOf("com.android.tools", "build:gradle:{agp.group(1)}").joinToString("."))',
+            build,
+        )
         dependabot = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
         ignore = dependabot.split("\n    ignore:\n", 1)[1].split("\n    groups:\n", 1)[0]
         self.assertNotIn("versions:", ignore)

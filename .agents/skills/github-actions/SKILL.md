@@ -97,7 +97,10 @@ AGP's buildscript, lint, model and tooling configurations.
   Keep Kotlin at 2.4.21 while the hosted extractor supports only versions
   below 2.4.30. Sync the root buildscript pin and keep the Dependabot
   version-update hold until the extractor catches up; do not suppress
-  security updates.
+  security updates. Keep the root build file free of contiguous
+  `com.android.tools.build:gradle`, `com.android.application` or
+  `com.android.library` markers so autobuild runs `testClasses` instead of
+  `assemble`, which needs prebuilt native archives.
 - Reconcile Dependabot with the [manual inputs](../../../docs/development/github-security.md#dependabot-scope-decisions).
   Keep Dependency Review read-only and vulnerability-only. Record both
   comparison commits. Before release, verify one reviewed Bouncy Castle

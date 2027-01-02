@@ -90,6 +90,10 @@ eligible. After the Kotlin 2.4.21 change is pushed, re-enable
 `java-kotlin` with separate owner approval and require a successful
 analysis before claiming Java/Kotlin coverage. Recheck extractor
 support and the language readback whenever the pin or hold changes.
+Keep the root build file free of contiguous Android Gradle plugin
+markers (`com.android.tools.build:gradle`, `com.android.application`,
+`com.android.library`) so CodeQL autobuild runs `testClasses` instead of
+`assemble`, which requires prebuilt native archives.
 
 ## Check dependencies
 
