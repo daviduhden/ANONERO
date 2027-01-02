@@ -25,6 +25,7 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -50,6 +51,91 @@ class BackupArchiveTest {
             block()
             fail("Invalid backup must be rejected")
         } catch (_: IOException) {
+        }
+    }
+
+    @Test
+    fun `metadata limits count UTF-8 bytes at export extraction and read time`() {
+        val limit = BackupArchive.MAX_METADATA_BYTES.toInt()
+        val text = "é".repeat(limit / 2)
+        val export = tmp.newFolder()
+        val metadata = File(export, "anon.json")
+        expectRejected { BackupArchive.writeMetadata(export, text + "x") }
+        assertFalse(metadata.exists())
+        BackupArchive.writeMetadata(export, text)
+        assertEquals(text, BackupArchive.readMetadata(export))
+        File(export, "anon.keys").writeBytes(ByteArray(limit + 1))
+        assertEquals(2, BackupArchive.requireExportable(export, "anon").size)
+
+        fun archiveFromExport(): File =
+            tmp.newFile().also { file ->
+                ZipOutputStream(file.outputStream()).use { zip ->
+                    for (name in listOf("anon.keys", "anon.json")) {
+                        zip.putNextEntry(ZipEntry(name))
+                        File(export, name).inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            }
+
+        val destination = File(tmp.root, "bounded")
+        BackupArchive.extract(archiveFromExport(), destination, "anon")
+        assertEquals(text, BackupArchive.readMetadata(destination))
+        assertEquals(limit + 1L, File(destination, "anon.keys").length())
+
+        metadata.appendText("x")
+        expectRejected { BackupArchive.readMetadata(export) }
+        expectRejected { BackupArchive.requireExportable(export, "anon") }
+        val oversized = File(tmp.root, "too-large")
+        expectRejected { BackupArchive.extract(archiveFromExport(), oversized, "anon") }
+        assertFalse(oversized.exists())
+    }
+
+    @Test
+    fun `metadata copy counts actual bytes and rejects contradictory lengths`() {
+        val limit = BackupArchive.entryLimit("anon.json")
+        val bytes = ByteArray(limit.toInt() + 1)
+        val output = ByteArrayOutputStream()
+        expectRejected { copyBackupBytes(bytes.inputStream(), output, limit) }
+        assertTrue(output.size() <= limit)
+        expectRejected { copyBackupBytes(bytes.inputStream(), output, limit, expected = 1L) }
+        expectRejected { copyBackupBytes(byteArrayOf(1).inputStream(), output, limit, expected = 2L) }
+    }
+
+    @Test
+    fun `metadata refuses occupied files links and invalid UTF-8`() {
+        val staged = tmp.newFolder()
+        val metadata = File(staged, "anon.json")
+        val existing = tmp.newFile().apply { writeText("existing") }
+        Files.createSymbolicLink(metadata.toPath(), existing.toPath())
+        expectRejected { BackupArchive.readMetadata(staged) }
+        expectRejected { BackupArchive.writeMetadata(staged, "replacement") }
+        assertEquals("existing", existing.readText())
+        Files.delete(metadata.toPath())
+        metadata.writeBytes(byteArrayOf(0xc3.toByte()))
+        expectRejected { BackupArchive.readMetadata(staged) }
+    }
+
+    @Test
+    fun `restore installation rejects an occupied link and rolls back only new files`() {
+        val source = File(tmp.root, "source")
+        BackupArchive.extract(archive("anon.json", "anon", "anon.keys"), source, "anon")
+        val target = tmp.newFolder()
+        val existing = tmp.newFile().apply { writeText("existing") }
+        val link = File(target, "anon.keys").toPath()
+        Files.createSymbolicLink(link, existing.toPath())
+        expectRejected { BackupArchive.installWalletFiles(source, target, "anon") }
+        assertFalse(File(target, "anon").exists())
+        assertTrue(Files.isSymbolicLink(link))
+        assertEquals("existing", existing.readText())
+    }
+
+    @Test
+    fun `ambiguous wallet names cannot change the extraction layout`() {
+        listOf("", ".", "..", "anon.json").forEachIndexed { index, name ->
+            val destination = File(tmp.root, "ambiguous-$index")
+            expectRejected { BackupArchive.extract(archive("anon.json", "$name.keys"), destination, name) }
+            assertFalse(destination.exists())
         }
     }
 

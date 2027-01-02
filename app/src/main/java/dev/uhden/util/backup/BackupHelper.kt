@@ -292,8 +292,7 @@ object BackupHelper {
         val backupFile = File(tmpBackupDir, "backup.zip")
         check(tmpBackupDir.mkdir()) { "Could not create fresh backup staging" }
         try {
-            val tmpBackupFile = File(tmpBackupDir, "anon.json")
-            tmpBackupFile.writeText(json)
+            BackupArchive.writeMetadata(tmpBackupDir, json)
             val walletDir = File(context.filesDir, "wallets")
             // Pause refresh before storing the latest sync state to disk. Keep refresh
             // paused while the copy is made and any auxiliary wallet holds it open.
@@ -406,7 +405,7 @@ object BackupHelper {
         ZipOutputStream(BufferedOutputStream(FileOutputStream(destination))).use { output ->
             files.forEach { file ->
                 checkCurrent()
-                val size = requireBackupSize(file, BackupArchive.MAX_ENTRY_BYTES)
+                val size = requireBackupSize(file, BackupArchive.entryLimit(file.name))
                 Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS).use { input ->
                     output.putNextEntry(ZipEntry(file.name))
                     total += copyBackupBytes(input, output, BackupArchive.MAX_TOTAL_BYTES - total, size, checkCurrent)
@@ -585,7 +584,7 @@ object BackupHelper {
                         unZip(decryptedDestFile, extractDestination)
                         authenticatedEnvelope
                     }
-                val json = File(extractDestination, "anon.json").readText()
+                val json = BackupArchive.readMetadata(extractDestination)
                 val backup = Json.decodeFromString<BackupPayload>(json)
                 backup.validateCredentials(authenticated)
                 require(backup.backup.wallet.balanceAll >= 0L) { "Invalid backup wallet balance" }

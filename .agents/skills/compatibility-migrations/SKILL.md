@@ -68,10 +68,13 @@ path from the [user features](../../../docs/user/features.md) to the
   JSON strings and numbers in `BackupVersionTest`, including zero-only decimal
   suffixes and integer overflow, before changing credential selection.
 - Preserve the exact flat allowlist in `BackupArchive`. A name matching
-  a wallet prefix does not make an arbitrary sidecar valid. Cover
+  a wallet prefix does not make an arbitrary sidecar valid. Build output
+  paths from the local layout and create files exclusively. Check
   duplicate names, traversal, extra files, links and occupied staging.
-  Compare writer and reader bounds at the entry, aggregate, compressed
-  and encrypted layers. A valid ZIP does not prove a recoverable wallet.
+  Verify the 1 MiB UTF-8 manifest limit at export, extraction and read
+  time. Keep the 256 MiB wallet file limit independent. Compare the
+  aggregate, compressed and encrypted limits in both directions. A
+  valid ZIP does not prove a recoverable wallet.
 - Check empty-target proof, identity and role before treating restore
   as successful. The development path must never activate a legacy node
   or revive prior LWS approval. Keep optional candidates untrusted,
