@@ -34,7 +34,7 @@ buildscript {
     dependencies {
         // Keep these literals in sync with `kotlin` and `agp` in gradle/libs.versions.toml;
         // the version catalog accessor is not available inside buildscript{}.
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
         classpath("com.android.tools.build:gradle:9.5.3")
     }
 }

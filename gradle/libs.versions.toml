@@ -20,7 +20,9 @@
 monero = "0.18.5.5"
 moneroLws = "1.0.6"
 agp = "9.5.3"
-kotlin = "2.5.0"
+# Keep Kotlin below 2.4.30 until the hosted CodeQL Java/Kotlin extractor
+# supports newer releases. Dependabot ignores Kotlin version updates.
+kotlin = "2.4.21"
 coreKtx = "1.20.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"

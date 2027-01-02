@@ -82,6 +82,15 @@ support range with the compiler in the version catalog. Review the build
 and extraction logs separately. Require successful analysis and confirm
 the language remains enabled. Avoid duplicate scanning workflows.
 
+CodeQL 2.27.7 rejected Kotlin 2.5.0 because its Java/Kotlin extractor
+supports versions below 2.4.30. The project therefore keeps Kotlin at
+2.4.21 and holds automatic Kotlin version updates until the hosted
+extractor supports newer releases; Dependabot security updates remain
+eligible. After the Kotlin 2.4.21 change is pushed, re-enable
+`java-kotlin` with separate owner approval and require a successful
+analysis before claiming Java/Kotlin coverage. Recheck extractor
+support and the language readback whenever the pin or hold changes.
+
 ## Check dependencies
 
 Check the dependency graph, automatic submission, alerts and security
@@ -102,7 +111,9 @@ request comments.
 The [Dependabot configuration](../../.github/dependabot.yml) schedules
 weekly version updates for Gradle and GitHub Actions at the repository
 root. Each ecosystem groups minor and patch updates and leaves major
-updates separate. It has no `ignore` rule.
+updates separate. Gradle ignores version updates for the Kotlin
+compiler and its plugins while CodeQL cannot extract the newer compiler;
+this hold does not apply to security updates.
 
 - Check the root build, app module, catalog and Gradle wrapper. For
   Actions, verify each pin and inline version comment.

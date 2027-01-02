@@ -29,6 +29,25 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Hold Kotlin version updates while the hosted CodeQL Java/Kotlin
+    # extractor only supports versions below 2.4.30. Security updates
+    # remain unaffected by update-types.
+    ignore:
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+          - "version-update:semver-patch"
     groups:
       gradle-minor-patch:
         patterns:

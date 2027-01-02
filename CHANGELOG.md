@@ -4,6 +4,13 @@ Entries describe changes in source. Check [published releases](https://github.co
 for available APKs. A tag or successful build alone does not establish
 public availability.
 
+## Unreleased
+
+- Restore CodeQL Java/Kotlin compatibility by pinning Kotlin 2.4.21 below
+  the hosted extractor's 2.4.30 limit, holding automatic Kotlin version
+  updates until CodeQL supports newer releases, and documenting the retry
+  requirements.
+
 ## 2.5.2
 
 - Consolidate the ANONERO visual identity with original portal marks for ANONERO, ANON and NERO, vector adaptive/monochrome/splash icons and flavor-specific notification glyphs. Stealth Mode uses a neutral notification icon.

@@ -15,7 +15,7 @@ against the source revision under review.
 | --- | --- | --- |
 | Gradle wrapper | 9.9.4, binary distribution with a SHA-256 pin | [gradle/wrapper/gradle-wrapper.properties](../../gradle/wrapper/gradle-wrapper.properties) |
 | Java | Temurin JDK 17 in CI, Java 17 source and target compatibility | [.github/workflows/test.yml](../../.github/workflows/test.yml), [app/build.gradle.kts](../../app/build.gradle.kts) |
-| Android Gradle plugin and Kotlin | AGP 9.5.3, Kotlin 2.5.0 | [build.gradle.kts](../../build.gradle.kts), [gradle/libs.versions.toml](../../gradle/libs.versions.toml) |
+| Android Gradle plugin and Kotlin | AGP 9.5.3, Kotlin 2.4.21 | [build.gradle.kts](../../build.gradle.kts), [gradle/libs.versions.toml](../../gradle/libs.versions.toml) |
 | Android SDK | Compile 37.2, target 37, minimum 29 (Android 10) | [app/build.gradle.kts](../../app/build.gradle.kts) |
 | SDK packages installed by CI | Android Build Tools 37.0.0, CMake 4.1.2 for JNI | [.github/workflows/test.yml](../../.github/workflows/test.yml), [.github/workflows/release.yml](../../.github/workflows/release.yml) |
 | Android native toolchain | NDK r30 (30.0.16248370), API 29 for both ARM targets | [app/build.gradle.kts](../../app/build.gradle.kts), [external-libs/build.sh](../../external-libs/build.sh) |

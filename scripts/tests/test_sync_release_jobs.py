@@ -198,6 +198,36 @@ class ReleaseSuiteSynchronizationTest(unittest.TestCase):
         )
         self.assertIn('.name == "ANONERO 2.5.2"', self.release)
 
+    def test_kotlin_pin_stays_within_codeql_extractor_support(self):
+        catalog = (ROOT / "gradle/libs.versions.toml").read_text(encoding="utf-8")
+        match = re.search(r'(?m)^kotlin = "(\d+)\.(\d+)\.(\d+)"$', catalog)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertLess(tuple(int(part) for part in match.groups()), (2, 4, 30))
+        literal = ".".join(match.groups())
+        build = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn(
+            f'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:{literal}")',
+            build,
+        )
+        dependabot = (ROOT / ".github/dependabot.yml").read_text(encoding="utf-8")
+        ignore = dependabot.split("\n    ignore:\n", 1)[1].split("\n    groups:\n", 1)[0]
+        self.assertNotIn("versions:", ignore)
+        self.assertEqual(ignore.count("- dependency-name:"), 3)
+        for dependency in (
+            "org.jetbrains.kotlin:kotlin-gradle-plugin",
+            "org.jetbrains.kotlin.plugin.compose",
+            "org.jetbrains.kotlin.plugin.serialization",
+        ):
+            with self.subTest(dependency=dependency):
+                self.assertRegex(
+                    ignore,
+                    rf'- dependency-name: "{re.escape(dependency)}"\s+update-types:\s+'
+                    r'- "version-update:semver-minor"\s+'
+                    r'- "version-update:semver-major"\s+'
+                    r'- "version-update:semver-patch"',
+                )
+
     def test_mixed_flavor_artifacts_are_explicit(self):
         for workflow in (self.source, self.release):
             for expected in (
