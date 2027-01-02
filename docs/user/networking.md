@@ -26,6 +26,10 @@ asks for explicit one-time trust because the node can link outputs when the
 wallet checks which ones have been spent. A node can also record request
 timing or misreport chain state.
 
+In the development build, approval covers one NERO import at the
+displayed full node. The wallet keeps that node untrusted even during
+the import. If the route changes, check the endpoint before retrying.
+
 NERO requires a compatible full node during setup, even if you
 intend to switch to LWS. ANON can leave **Node** blank. Configure a
 light server separately in [LWS settings](light-wallet-server.md#enable-or-change-servers).

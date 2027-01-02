@@ -53,7 +53,7 @@ in dependencies means no prerequisite beyond the shared baseline.
 | T8 | B E P1 | native | T6 T10 | Share typed destinations and real balances, history, search, details and sync state | AWAITING_VALIDATION | Home, WalletOverview, Transactions, HistoryRows, HistoryPresentation, TransactionDetail, navigation, route validation, history account-label handling and JVM cases | UI integration implemented and statically reviewed; adaptive layout T23, TalkBack and device verification remain. See T23 and T30. |
 | T9 | B D P0 | privacy | T7 T10 | Protect settings, stealth, decoy and wipe actions against stale credentials | AWAITING_VALIDATION | Settings, SettingsComponents, SecureWipe, DecoySettings, LocaleController, PrivacySettings, decoy credential/transport isolation, NodeSettings credential clearing, catalogs and tests | Implemented and statically reviewed; authorized CI and devices must verify rollback, lock, cancellation, explicit confirmation and credential handling in both profiles. |
 | T10 | B C E P1 | supervisor | T1 T2 T3 | Unify theme, secure startup, masking and transaction review | AWAITING_VALIDATION | `ui/theme`, MainActivity, AppViewModel, AnonWalletHandler, WalletState, ReviewTransaction, SpendExportFile, localized strings and tests. Fresh-unlock readiness, lock latch, rotation-safe service start and review identity implemented | Statically reviewed; recheck recreation, visibility, startup failure and device UI before finalizing. T22 covers Expressive. |
-| T11 | A D P0 | supervisor | T2 T3 | Fail closed on invalid transports, avoid automatic RPC trust and isolate key image consent | BLOCKED | TransportModels, NodeSelectionPolicy, AnonWalletHandler, KeyImageApproval, QRScanner role guards, JNI init/login trust reset and patch 0011. Static wallet.cpp preimage comparison matched 46 hunks. Transport, approval and role tests prepared | Named technical blocker: native wallet2 trust remains wallet-wide and concurrent refresh isolation requires an upstream-compatible native patch plus both-ABI device evidence. Recheck rebind, reset and revocation; do not weaken guards. |
+| T11 | A D P0 | supervisor | T2 T3 | Fail closed on invalid transports, avoid automatic RPC trust and isolate key image consent | AWAITING_VALIDATION | One-shot approval passes the current RPC endpoint to the NERO import. Patch 0014 checks the native endpoint and watch-only mode without granting daemon trust. Source inventory has 132 Kotlin symbols, 135 JNI exports and 3 known orphan exports. | Build fresh native libraries and verify concurrent refresh, revocation, rebind, reset and both ARM ABIs on device. |
 | T12 | B D E P0 | android | T5 | Guide payment requests, subaddresses, QR and authorized exports | AWAITING_VALIDATION | Receive, subaddress screens, QR encoder/view/animation, SpendQRExchange, QrCamera result ordering, UR role guards, Receive retry and clipboard races, receive catalog and JVM cases | Implemented and statically reviewed; CI/devices must check readability, camera delivery, picker identity, cancellation and partial external writes. |
 | T13 | A D P0 | supervisor | T2 | Propagate JNI errors and revoke routes without stale sync success | AWAITING_VALIDATION | anonero.cpp, Wallet, WalletManager, WalletState, MoneroHandlerThread, native diagnostics guard, checked `-1` height readbacks, init/login trust reset, retained failed draft disposal and tests | Implemented and statically reviewed; wallet2 internal zero-height ambiguity, native lifetime and both-ABI runtime behavior still need authorized CI/device evidence. |
 | T14 | B D E P0 | privacy | T9 | Secure onboarding, PIN entry, restore and secret export | AWAITING_VALIDATION | OnboardingGraph, forms, PinPad, LockScreen, SeedSettings, RestorePreview PIN isolation/legacy credential retention, all onboarding/PIN/seed strings in four catalogs and tests | Resources complete and guards pass statically; authorized CI and device/accessibility checks remain. |
@@ -193,10 +193,9 @@ invariants instead of obsolete source shapes and exits 0:
 
 ### P0/P1 follow-up beyond the guards
 
-- T11. Native wallet2 trust remains wallet-wide; concurrent refresh isolation
-  still requires an upstream-compatible native patch and both-ABI evidence.
-  Native init/login reset trust/offline on failure, and QR direction is now
-  enforced in Kotlin, but the native trust window remains unresolved.
+- T11. Keep wallet2 untrusted throughout the approved import. Check the
+  native call against concurrent refresh, endpoint changes, VPN loss and
+  route revocation on both ABIs before closing this task.
 - T16/T17. Account add/select/label rollback is now verified with owner-bound
   address labels and fail-closed session closure on unsafe unsaved mutation.
   Failed LWS writes persist a per-profile repair marker and loadForSession
@@ -279,7 +278,7 @@ first. Previous permission never carries forward. The continuation pass
 H implemented the build fixes, draft binding, typed secret states,
 manager authorization, fresh-unlock/lock/teardown hardening, UI/privacy
 fixes and documentation updates recorded above. Next priorities are:
-T11 native trust isolation, T16 atomic rollback/readback, T17 durable
+T11 native consent validation, T16 atomic rollback/readback, T17 durable
 LWS failed-write repair, T22–T25 adaptive/Expressive UI, T26 verified
 native dependency updates, and authorized CI/device evidence (T30) for
 every `AWAITING_VALIDATION` row. Obtain explicit authorization for any

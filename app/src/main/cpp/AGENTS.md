@@ -117,7 +117,9 @@ Never weaken validation to accommodate a test or screen.
   fallback. Report native exceptions with a fixed Java error.
 - Keep trust disabled for RPC and LWS initialization. Check the
   actual wallet2 flag. A full-node key image decision applies to
-  one reviewed import. Check concurrent refresh and failed reset.
+  one reviewed import. Patch 0014 must compare the approved endpoint
+  inside the native watch-only operation. Reject attempts to enable
+  daemon trust through JNI. Check concurrent refresh and failed reset.
   No LWS path may elevate trust.
 - Forward the explicit TLS flag and wallet mode. Keep patch 0008
   enforcing HTTPS. Keep manager-level RPC methods out of HTTPS

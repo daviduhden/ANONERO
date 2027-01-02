@@ -42,6 +42,12 @@ The encrypted file has a separate limit of 512 MiB plus 64 KiB.
 A small encrypted file can still expand beyond an extraction limit.
 Preserve the original and your recovery words if a restore fails.
 
+The development build also limits the metadata file (`anon.json`) to
+1 MiB of UTF-8 data. It checks the limits before export and during
+restore. An older copy with more metadata can be rejected. Keep the
+previous working installation and every verified backup until you
+have checked recovery on another trusted device.
+
 ## Identify the credentials
 
 | Backup version | What to keep |

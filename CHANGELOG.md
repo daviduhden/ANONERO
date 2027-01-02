@@ -6,6 +6,13 @@ public availability.
 
 ## Unreleased
 
+- Bind direct VPN traffic to the selected network and scope NERO key
+  image approval to one import at the reviewed full node.
+- Reject obscured gestures in the main window, bound document selection
+  time and discard expired results.
+- Limit backup metadata to 1 MiB on export and restore. Preserve legacy
+  readers and existing Android Keystore signing aliases.
+
 - Restore CodeQL Java/Kotlin compatibility by pinning Kotlin 2.4.21 below
   the hosted extractor's 2.4.30 limit, holding automatic Kotlin version
   updates until CodeQL supports newer releases, routing Gradle autobuild

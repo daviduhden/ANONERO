@@ -263,6 +263,13 @@ exercise failures that a normal device walkthrough can miss.
   notification cleanup. Switch to another app and return, then tap the returned
   PIN keypad with slight finger movement and confirm gaps remain blocked. Check
   KeyStore failures with and without StrongBox.
+- [ ] Check new Android Keystore signing keys and existing signing aliases
+  on upgrade. Verify that a provider refusal leaves old keys and wrapped
+  credentials usable. Exercise current and legacy profile reads.
+- [ ] Restore known-good copies of each supported archive version on a
+  separate device. Check export and restore at the 1 MiB metadata limit,
+  including multibyte text, the wallet file and total limits, interrupted
+  writes and a failed authentication check. Preserve the previous copy.
 - [ ] Check confirmation with Android reporting full and partial
   obscuration on press, movement and release. Require a fresh clear
   gesture after cancellation. Verify overlay hiding on Android 12 and

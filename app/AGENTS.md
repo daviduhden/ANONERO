@@ -101,11 +101,20 @@ for operation ownership and lock ordering.
   readers, distinguish PIN-keyed copies and never retry with a PIN
   after a v4 seed credential failure. Reject a blank recovery seed.
   See [migration checks](../.agents/skills/compatibility-migrations/SKILL.md).
+- Limit `anon.json` to 1 MiB of UTF-8 data on export, extraction and
+  preview. Preserve the 256 MiB wallet entry and 512 MiB aggregate
+  limits and reject symbolic links. Keep legacy archive and Keystore
+  readers separate from new writes. Never replace a signing alias
+  while upgrading a profile.
 - Keep wallet files, secrets and decrypted archives in app-private
   storage. Share only fresh diagnostics under `cache/logs` through
   FileProvider. Use the document picker for approved encrypted backups
   and transaction exports. Cover temporary exchange files in
   `AnonConfig.clearSpendCacheFiles` and wipe cleanup.
+- Preserve the document deadline across activity recreation and reject
+  stale results after screen-off, timeout or a session change. Keep the
+  permission grace period separate. Cancel obscured gestures in the
+  main window and review separate windows independently.
 
 ## 5. Anonymity, privacy, and security in the Android layer
 
@@ -227,9 +236,11 @@ the development tree.
    untrusted LWS login. A catalog label cannot authorize wallet2 trust.
    `KeyImageApproval` grants one explicit full-node import. Verify the
    endpoint, wallet, profile, account and route under the network lock.
-   Reset in `finally`. On reset failure fault the session and revoke
-   the route. Trust applies to the whole native wallet. Concurrent
-   refresh isolation still needs evidence.
+   Keep the daemon untrusted throughout the call and recheck in
+   `finally`. On failure fault the session and revoke the route. For
+   direct VPN access verify the process network before authorization.
+   Do not unbind a lost VPN until the old route is revoked and a new
+   proxy route is being established.
 4. An archive cannot grant connection consent. After a successful
    restore, optional legacy nodes can enter the shared catalog only as
    validated untrusted candidates without credentials, and only if

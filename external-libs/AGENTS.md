@@ -34,7 +34,7 @@ The build is intended to be reproducible. Treat every pin as a security input.
   wallet API patches to the official submodule and dependency patches to its
   container copy. Never commit a locally modified Monero tree.
 
-The eight wallet API patches and patches 0011 and 0012 apply before
+Wallet API patches 0001 through 0008, 0011, 0012 and 0014 apply before
 recursive submodule initialization. Three dependency patches, 0009,
 0010 and 0013, apply only in the container. Keep the toolchain and
 dependency fetch layers independent of those patches. Verify all three
@@ -43,7 +43,7 @@ whole-file SHA-256 pairs against the pinned sources and review the
 
 Keep the LGPL-3.0 license with the seven patches adapted from
 `monero_c`. Preserve the original license for each upstream source.
-Local changes in 0008, 0011, 0012 and the three dependency fixes
+Local changes in 0008, 0011, 0012, 0014 and the three dependency fixes
 are Apache-2.0.
 
 ## 3. Hard rules
@@ -196,7 +196,8 @@ copies the local adapter alongside wallet2. Keep the transport in wallet2,
 remove response snippets from the upstream JSON error path, and review the exact
 wire source list in patch 0011. The Linux contract executable is a CI input
 only. Authenticate the adapter, build script and patches in every native
-manifest. Check 0011 and 0012 against a fresh tree and reject stale applications.
+manifest. Check 0011, 0012 and 0014 against a fresh tree and reject
+stale applications. Verify reverse applicability in the final tree.
 
 Review 0011 for **both** RPC and LWS. Keep the untrusted argument to
 `wallet2::init`, the checked JNI postcondition and the removal of
@@ -204,7 +205,7 @@ implicit local-address trust together. Compare against the pinned
 `WalletImpl::doInit` after patch 0008. An old TLS marker cannot verify
 these changes. Preserve the reverse index checks in `patches/apply.sh`.
 Changing a patch requires fresh archives for each ABI. Verify the
-[temporary key image approval](../docs/architecture/network-transport.md#full-rpc-node)
+[single-use key image approval](../docs/architecture/network-transport.md#full-rpc-node)
 against concurrent native refresh, revocation and trust reset failure.
 
 For each new or renamed REST path, compare wallet2 calls in 0012,

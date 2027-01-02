@@ -361,8 +361,10 @@ additional field.
 - `BackupArchive` requires `anon.json` and `<wallet>.keys`. It also accepts
   `<wallet>` and `<wallet>.address.txt`. It checks the flat directory before
   writing regular files to fresh staging, rejects duplicate names and path
-  traversal, and ignores ZIP attributes. Extraction limits are 256 MiB per
-  entry and 512 MiB total. Android opens the ZIP directory before the app can
+  traversal, and ignores ZIP attributes. The development build limits
+  `anon.json` to 1 MiB of UTF-8 data, each wallet file to 256 MiB and
+  all entries together to 512 MiB. It checks the same limits on export.
+  Android opens the ZIP directory before the app can
   check the four-entry limit.
 - Restore stages the decrypted ZIP under app-private `tmp_backup` and removes it
   before publishing the preview. Extracted plaintext `anon.json` and wallet files
@@ -575,7 +577,8 @@ Stealth mode and automatic locking have separate preferences. If either
 has the wrong type, the app treats that setting as enabled. A malformed
 stealth setting preserves redaction, but an explicit choice to disable
 auto-lock still applies. [Activity lifecycle exceptions](../architecture/overview.md#ownership-during-refresh-lock-and-close)
-also apply while a permission dialog or document picker is open.
+in development allow five seconds for a permission dialog and 30 seconds
+for a document picker. The app discards late results.
 A corrupt PIN or passphrase hash cannot match a credential, so the
 affected unlock or secret flow fails closed.
 
