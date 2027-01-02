@@ -253,6 +253,10 @@ exercise failures that a normal device walkthrough can miss.
   notification cleanup. Switch to another app and return, then tap the returned
   PIN keypad with slight finger movement and confirm gaps remain blocked. Check
   KeyStore failures with and without StrongBox.
+- [ ] Check confirmation with Android reporting full and partial
+  obscuration on press, movement and release. Require a fresh clear
+  gesture after cancellation. Verify overlay hiding on Android 12 and
+  later, normal touch input on Android 10, and TalkBack on both apps.
 - [ ] Exercise process death during onboarding credential commit before wallet
   creation, backup restore before binding, and profile wipe after native close.
   Verify startup recovery or a retryable cleanup path. A partial profile

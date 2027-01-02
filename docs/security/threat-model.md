@@ -577,10 +577,14 @@ A corrupt PIN or passphrase hash cannot match a credential, so the
 affected unlock or secret flow fails closed.
 
 The activity requests `FLAG_SECURE` for screenshots and recent-app
-snapshots even when stealth is off. A dialog or sheet in another
-window must also leave no sensitive content above the lock. Check
-overlays, document pickers, permission prompts and screen readers
-on the target device.
+snapshots even when stealth is off. The development build also rejects
+touches that Android reports as fully or partially obscured in the
+activity window, including transaction confirmation. It cancels an
+active press and requires a new gesture. On Android 12 and later it
+asks Android to hide non-system overlays over that window. A legitimate
+floating window can also interrupt a gesture. A dialog or sheet in a
+separate window needs independent checks. Verify those windows,
+document pickers, permission prompts and screen readers on the device.
 
 Stealth mode cannot hide network activity, prevent transaction linkage, or
 protect against root access, accessibility services, or a camera.

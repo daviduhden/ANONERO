@@ -1024,6 +1024,7 @@ if (
 expected_permissions = {
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
+    "android.permission.HIDE_OVERLAY_WINDOWS",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
@@ -1138,6 +1139,12 @@ if not re.search(
     main_activity_source,
 ) or re.search(r"clearFlags\([^)]*FLAG_SECURE", main_activity_source):
     failures.append("MainActivity must keep FLAG_SECURE set for every window")
+if (
+    "window.setHideOverlayWindows(true)" not in main_activity_source
+    or "touchGuard.onEvent(event.actionMasked, event.flags)" not in main_activity_source
+    or "cancel.action = MotionEvent.ACTION_CANCEL" not in main_activity_source
+):
+    failures.append("MainActivity must hide overlays where supported and cancel obscured touches")
 if (
     "clearAndSetSemantics" not in main_activity_source
     or "PointerEventPass.Final" not in main_activity_source

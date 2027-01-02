@@ -48,6 +48,12 @@ previews. Use synthetic data for previews and fixtures. Inspect
 semantics when hiding data. A mask alone cannot protect the underlying
 screen, semantics or confirmation action.
 
+Keep the activity's full and partial occlusion checks on API 29 and
+later. A covered move or release must cancel any press already sent
+to Compose. Only a fresh, unobscured press may start a new gesture.
+Preserve overlay hiding on API 31 and later. Check new dialog windows
+separately because they can receive their own touch events.
+
 Follow the [screen observation rules](../../../docs/architecture/design-system.md#observing-a-screen).
 Check the Koin owner and lifecycle at each `koinViewModel` and
 `koinInject` call. Inspect any use of `collectAsState` during lock,

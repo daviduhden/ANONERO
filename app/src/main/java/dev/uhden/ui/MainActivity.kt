@@ -29,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -173,11 +174,35 @@ class MainActivity : ComponentActivity() {
     private val walletState: WalletState by inject()
     private val walletHandler: AnonWalletHandler by inject()
     private val torService: TorService by inject()
+    private val touchGuard = WindowTouchGuard()
     val anonPrefs: SharedPreferences by inject(named(WALLET_PREFERENCES))
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleController.wrap(newBase))
     }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        when (touchGuard.onEvent(event.actionMasked, event.flags)) {
+            WindowTouchGuard.Action.DELIVER -> {
+                super.dispatchTouchEvent(event)
+            }
+
+            WindowTouchGuard.Action.CONSUME -> {
+                true
+            }
+
+            WindowTouchGuard.Action.CANCEL -> {
+                // End any press already delivered to Compose without changing Android's event.
+                val cancel = MotionEvent.obtainNoHistory(event)
+                try {
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel)
+                } finally {
+                    cancel.recycle()
+                }
+                true
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashscreen = installSplashScreen()
@@ -197,6 +222,9 @@ class MainActivity : ComponentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SECURE,
             android.view.WindowManager.LayoutParams.FLAG_SECURE,
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setHideOverlayWindows(true)
+        }
 
         val scrimColor = Color.Black.copy(alpha = 0.1f).toArgb()
 
